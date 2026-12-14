@@ -46,20 +46,21 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 .tab .fav .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-2); animation: spin .7s linear infinite; }
 .tab .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 12.5px; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); }
 .tab .mute { display: none; color: var(--accent-2); width: 20px; height: 20px; border-radius: 6px; align-items: center; justify-content: center; flex: none; }
-.tab .mute svg { width: 14px; height: 14px; }
+.tab .mute svg { width: 14px; height: 14px; display: block; }
+.tab .mute .off, .tab .mute .hov, .tab .mute .on { align-items: center; justify-content: center; height: 100%; }
 .tab .mute .off, .tab .mute .hov { display: none; }
 .tab.audio .mute, .tab.muted .mute { display: flex; }
 .tab.muted .mute { color: var(--muted); }
 .tab.muted .mute .on, .tab.muted .mute .hov { display: none; }
-.tab.muted .mute .off { display: block; }
+.tab.muted .mute .off { display: flex; }
 .tab .mute:hover { background: var(--hover); color: var(--text); }
 /* Playing: moving bars. Pointer over it: the speaker, which mutes when pressed. */
-.tab .mute .on { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+.tab .mute .on { display: flex; align-items: flex-end; gap: 2px; height: 12px; margin: auto; }
 .tab .mute .on i { width: 2.5px; border-radius: 2px; background: currentColor; animation: eq .9s ease-in-out infinite; }
 .tab .mute .on i:nth-child(2) { animation-delay: .25s; } .tab .mute .on i:nth-child(3) { animation-delay: .5s; }
 @keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
 .tab.audio:not(.muted) .mute:hover .on { display: none; }
-.tab.audio:not(.muted) .mute:hover .hov { display: block; }
+.tab.audio:not(.muted) .mute:hover .hov { display: flex; }
 .tab .x { width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); opacity: 0; flex: none; transition: opacity var(--dur), background var(--dur); }
 .tab:hover .x, .tab.active .x { opacity: 1; }
 .tab .x:hover { background: var(--hover); color: var(--text); }

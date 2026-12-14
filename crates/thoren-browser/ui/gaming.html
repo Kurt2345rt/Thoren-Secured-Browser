@@ -104,6 +104,11 @@ input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-wid
 input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(var(--gx2), var(--gx2)) 0 0 / var(--p, 50%) 100% no-repeat, var(--hover); }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #0009; transition: transform var(--dur) var(--ease); }
 input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.25); }
+#subtabs { flex: none; display: flex; gap: 2px; padding: 6px 10px 0; }
+#subtabs[hidden] { display: none; }
+#subtabs button { flex: 1; min-width: 0; height: 28px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--muted); transition: color var(--dur), background var(--dur); }
+#subtabs button:hover { color: var(--text); background: var(--hover); }
+#subtabs button.on { color: var(--gx); background: color-mix(in srgb, var(--gx) 14%, transparent); }
 .btn { width: 100%; height: 34px; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-size: 12px; font-weight: 600; transition: background var(--dur), border-color var(--dur), transform var(--dur) var(--ease); }
 .btn:hover { background: var(--hover); border-color: var(--gx2); }
 .btn:active { transform: scale(.98); }
@@ -164,8 +169,8 @@ h3:first-child { margin-top: 2px; }
 #gauge > svg { width: 100%; height: auto; aspect-ratio: 200 / 124; display: block; overflow: visible; }
 #spArc { transition: stroke-dasharray .35s cubic-bezier(.3, .7, .3, 1); filter: drop-shadow(0 0 6px #22e5ff66); }
 #spNeedle { transition: transform .35s cubic-bezier(.3, .7, .3, 1); }
-#spTicks text { fill: var(--muted); font-size: 7.5px; text-anchor: middle; }
-#spTicks line { stroke: #ffffff22; stroke-width: 1; }
+#spTicks text { fill: var(--muted); font-size: 9px; text-anchor: middle; dominant-baseline: middle; }
+#spTicks line { stroke: #ffffff40; stroke-width: 1.2; }
 #spBig { text-align: center; line-height: 1; margin-top: 4px; }
 #spBig b { display: block; font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
 #spBig span { font-size: 12px; color: var(--muted); }
@@ -202,8 +207,11 @@ h3:first-child { margin-top: 2px; }
 #themes .bgc i { height: 58px; border-radius: 8px; }
 #themes .bgc.on { border-color: var(--gx2); font-weight: 600; }
 #themes .bgc.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--gx2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 1px 5px #000a; }
-#amgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
-.amb { display: flex; align-items: center; gap: 9px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+#amgrid, #mugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+#ambient h4 { margin: 16px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+#ambient .set { margin-bottom: 8px; }
+#amstop { margin-top: 18px; width: 100%; }
+.amb { display: flex; align-items: center; gap: 9px; padding: 10px 10px; min-width: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
 .amb:hover { background: var(--hover); }
 .amb.on { border-color: var(--accent-2, #22c5eb); background: color-mix(in srgb, var(--accent-2, #22c5eb) 16%, transparent); }
 .amb i { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex: none; font-style: normal; font-size: 15px; background: var(--hover); }
@@ -240,6 +248,7 @@ h3:first-child { margin-top: 2px; }
     <button class="hb" id="mode" data-cmd="mode"></button>
     <button class="hb" id="shut" data-cmd="close-panel" title="Hide panel"></button>
   </header>
+  <div id="subtabs" hidden></div>
   <div class="page" id="app"><div id="loading"></div></div>
 
   <div class="page" id="control">
@@ -332,7 +341,7 @@ h3:first-child { margin-top: 2px; }
 
   <div class="page" id="speed">
     <div id="gauge">
-      <svg viewBox="0 0 200 124" aria-hidden="true">
+      <svg viewBox="-22 0 244 126" aria-hidden="true">
         <defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3d7bff"/><stop offset="1" stop-color="#22e5ff"/></linearGradient></defs>
         <path d="M20 104 A80 80 0 0 1 180 104" pathLength="100" fill="none" stroke="#ffffff14" stroke-width="11" stroke-linecap="round"/>
         <path id="spArc" d="M20 104 A80 80 0 0 1 180 104" pathLength="100" fill="none" stroke="url(#spg)" stroke-width="11" stroke-linecap="round" stroke-dasharray="0 100"/>
@@ -353,9 +362,14 @@ h3:first-child { margin-top: 2px; }
     <p class="lead small">Uses Cloudflare's speed servers. They see your internet address, like any website does, and nothing else about you. It runs only when you press Start.</p>
   </div>
   <div class="page" id="ambient">
-    <p class="lead">Calm sounds that play over and over, made on your PC. Nothing is downloaded, and they are off until you press one.</p>
+    <p class="lead">Calm sounds and soft music, made on your PC. Nothing is downloaded, and they are off until you press one. Pick one sound and one tune to mix them.</p>
+    <h4>Nature</h4>
     <div id="amgrid"></div>
-    <div class="set"><span>Volume</span><input type="range" id="amvol" min="5" max="100" step="5" value="40" aria-label="Ambient volume"><b id="amvolv">40%</b></div>
+    <div class="set"><span>Volume</span><input type="range" id="amvol" min="5" max="100" step="5" value="40" aria-label="Nature volume"><b id="amvolv">40%</b></div>
+    <h4>Music</h4>
+    <div id="mugrid"></div>
+    <div class="set"><span>Volume</span><input type="range" id="muvol" min="5" max="100" step="5" value="50" aria-label="Music volume"><b id="muvolv">50%</b></div>
+    <h4>Timer</h4>
     <div class="set"><span>Stop after</span><select id="amtimer" aria-label="Stop after"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
     <button class="btn" id="amstop" disabled>Stop the sound</button>
     <p id="amnote" class="muted"></p>
@@ -432,8 +446,13 @@ const APPS = [
 const APP = Object.fromEntries(APPS.map((a) => [a[0], a]));
 const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', speed: 'Speed test', ambient: 'Calm sounds', setup: 'Sidebar apps' };
 const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
-$('g-gx').innerHTML = ['control', 'tabs', 'cleaner', 'themes'].map((p) => button('data-panel="' + p + '"', TITLES[p], I[p])).join('');
-$('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-panel="speed"', 'Speed test', I.speed) + button('data-panel="ambient"', 'Calm sounds', I.ambient) + button('data-cmd="snapshot"', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-cmd="keys" id="keys"', 'Typing sounds', I.keys) + button('data-cmd="mute-all" id="muteall"', 'Mute everything', I.sound);
+/* Panels that belong together share one icon and a small bar of tabs at the top, so the strip stays short. */
+const GROUPS = { perf: ['control', 'tabs', 'cleaner'], tools: ['notes', 'speed', 'ambient'] };
+const SUBNAME = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', notes: 'Notes', speed: 'Speed test', ambient: 'Sounds' };
+const HEAD = { control: 'perf', notes: 'tools' };
+const groupOf = (id) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(id));
+$('g-gx').innerHTML = button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes);
+$('g-tools').innerHTML = button('data-panel="notes"', 'Tools: notes, speed test, calm sounds', I.notes) + button('data-cmd="snapshot"', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-cmd="keys" id="keys"', 'Typing sounds', I.keys) + button('data-cmd="mute-all" id="muteall"', 'Mute everything', I.sound);
 $('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit);
 for (const id of ['back', 'reload', 'totab']) $(id).innerHTML = icon(I[id]);
 $('unload').innerHTML = icon(I.power);
@@ -639,9 +658,11 @@ const spPos = (v) => Math.max(0, Math.min(1, Math.log10(1 + Math.max(0, v)) / Ma
   // The marks on the dial: the scale is not even, so slow speeds are easy to read.
   const ns = 'http://www.w3.org/2000/svg';
   for (const v of [0, 10, 50, 100, 250, 500, 1000]) {
+    const named = [0, 10, 100, 1000].includes(v); // only a few are named, so the numbers never touch
     const a = Math.PI * (1 - spPos(v)), c = Math.cos(a), s = Math.sin(a);
-    const l = document.createElementNS(ns, 'line'); l.setAttribute('x1', 100 + c * 74); l.setAttribute('y1', 104 - s * 74); l.setAttribute('x2', 100 + c * 88); l.setAttribute('y2', 104 - s * 88); $('spTicks').appendChild(l);
-    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', 100 + c * 97); t.setAttribute('y', 106 - s * 97); t.textContent = v; $('spTicks').appendChild(t);
+    const l = document.createElementNS(ns, 'line'); l.setAttribute('x1', 100 + c * 89); l.setAttribute('y1', 104 - s * 89); l.setAttribute('x2', 100 + c * (named ? 96 : 93)); l.setAttribute('y2', 104 - s * (named ? 96 : 93)); $('spTicks').appendChild(l);
+    if (!named) continue;
+    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', 100 + c * 108); t.setAttribute('y', 104 - s * 108); t.textContent = v; $('spTicks').appendChild(t);
   }
 })();
 function spDraw(v) {
@@ -683,98 +704,241 @@ window.__speed = (o) => {
   if (o.phase === 'up' && o.live === undefined) { spSamples = []; $('spPoly').setAttribute('points', ''); }
   if (done) { spTarget = o.down || 0; spEase(); }
   $('spnote').textContent = fail ? o.msg : done ? spWords(o.down, o.up, o.ping) : { ping: 'Measuring the round trip…', down: 'Measuring download…', up: 'Measuring upload…' }[o.phase] || '';
-};/* ---- calm sounds: made here with the audio engine, so they loop with no join and need no files */
-const AMBIENT = [
+};/* ---- calm sounds and music: made here with the audio engine, so they loop with no join and need no files.
+   One nature sound and one piece of music can play together. Notes are placed on the audio clock a minute
+   ahead, so a busy or hidden page cannot make them stop. */
+const NATURE = [
   ['rain', 'Rain', '\u{1F327}'], ['ocean', 'Ocean waves', '\u{1F30A}'], ['wind', 'Wind', '\u{1F343}'], ['fire', 'Campfire', '\u{1F525}'],
-  ['night', 'Summer night', '\u{1F319}'], ['stream', 'Stream', '\u{1F4A7}'], ['brown', 'Deep calm', '\u{1F54A}'], ['pad', 'Soft pads', '\u{1F3B5}'],
+  ['night', 'Summer night', '\u{1F319}'], ['stream', 'Stream', '\u{1F4A7}'], ['brown', 'Deep calm', '\u{1F54A}'],
 ];
-let am = null, amKind = '', amTimer = 0;
-function amBuild(kind) {
-  const ctx = new (window.AudioContext || window.webkitAudioContext)();
-  const master = ctx.createGain(); master.gain.value = (+$('amvol').value) / 100 * 0.8; master.connect(ctx.destination);
-  const stops = [], timers = [];
-  const buf = (type) => {
-    const n = ctx.sampleRate * 6, b = ctx.createBuffer(2, n, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) {
-      const d = b.getChannelData(c); let last = 0;
-      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (type === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
-      // The ends are faded into each other so the loop has no click.
-      const f = Math.floor(ctx.sampleRate * 0.25);
-      for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); }
-    }
-    return b;
-  };
-  const noise = (type) => { const s = ctx.createBufferSource(); s.buffer = buf(type); s.loop = true; s.loopStart = 0; s.loopEnd = s.buffer.duration - 0.25; s.start(); stops.push(s); return s; };
+const MUSIC = [
+  ['lofi', 'Lo-fi chill', '\u{1F3A7}'], ['piano', 'Quiet piano', '\u{1F3B9}'], ['box', 'Music box', '\u{1F3BC}'],
+  ['dream', 'Dream synth', '\u{1F30C}'], ['focus', 'Deep focus', '\u{1F9E0}'], ['pad', 'Soft pads', '\u{1F3B5}'],
+];
+const AM_LOOK = 120;
+const layers = { nature: null, music: null };
+let actx = null, amMaster = null, amNoise = null, amEnd = 0, amWatch = 0;
+const amVol = (layer) => (+$(layer === 'nature' ? 'amvol' : 'muvol').value) / 100 * (layer === 'nature' ? 0.8 : 1.5);
+
+function amCtx() {
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    amMaster = actx.createGain(); amMaster.connect(actx.destination);
+    // A page that goes to the background must not take the sound with it.
+    actx.onstatechange = () => { if (actx.state !== 'running' && (layers.nature || layers.music)) actx.resume().catch(() => {}); };
+  }
+  if (actx.state !== 'running') actx.resume().catch(() => {});
+  return actx;
+}
+function amNoiseBuf(ctx, type) {
+  const n = ctx.sampleRate * 6, b = ctx.createBuffer(2, n, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c); let last = 0;
+    for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (type === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+    // The ends are faded into each other so the loop has no click.
+    const f = Math.floor(ctx.sampleRate * 0.25);
+    for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); }
+  }
+  return b;
+}
+/* The small tools both kinds of sound use. */
+function amTools(ctx, out, stops, timers) {
   const filt = (type, f, q) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q) x.Q.value = q; return x; };
-  const lfo = (rate, depth, target, base) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(target); if (base != null) target.value = base; o.start(); stops.push(o); return o; };
   const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
-  const tick = (every, make) => { const f = () => { if (ctx.state === 'running') make(); timers.push(setTimeout(f, every() )); }; f(); };
-  const burst = (hp, vol, len) => { const s = ctx.createBufferSource(); s.buffer = amBurst || (amBurst = buf('white')); const g = ctx.createGain(), h = filt('highpass', hp); const t = ctx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(h); h.connect(g); g.connect(master); s.start(t, Math.random() * 4, len + 0.05); };
+  const lfo = (rate, depth, target, base) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(target); if (base != null) target.value = base; o.start(); stops.push(o); return o; };
+  // Calls make(time) for events on the audio clock, two minutes ahead, and keeps that filled.
+  const every = (step, make) => { let n = 0, next = ctx.currentTime + 0.1; const run = () => { while (next < ctx.currentTime + AM_LOOK) { make(next, n); next += step(n) / 1000; n++; } }; run(); timers.push(setInterval(run, 4000)); };
+  return { filt, gain, lfo, every };
+}
+
+function amNature(kind, ctx, out, stops, timers) {
+  const { filt, gain, lfo, every } = amTools(ctx, out, stops, timers);
+  const noise = (type) => { const s = ctx.createBufferSource(); s.buffer = amNoiseBuf(ctx, type); s.loop = true; s.loopStart = 0; s.loopEnd = s.buffer.duration - 0.25; s.start(); stops.push(s); return s; };
+  const burst = (hp, vol, len, t) => {
+    const s = ctx.createBufferSource(); s.buffer = amNoise || (amNoise = amNoiseBuf(ctx, 'white'));
+    const g = ctx.createGain(), h = filt('highpass', hp);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    s.connect(h); h.connect(g); g.connect(out); s.start(t, Math.random() * 4, len + 0.05);
+  };
   if (kind === 'rain') {
-    const n = noise('white'), bp = filt('bandpass', 1500, 0.4), hp = filt('highpass', 400), g = gain(0.5); n.connect(bp); bp.connect(hp); hp.connect(g); g.connect(master);
-    const n2 = noise('white'), lp = filt('lowpass', 500), g2 = gain(0.25); n2.connect(lp); lp.connect(g2); g2.connect(master);
-    tick(() => 60 + Math.random() * 220, () => burst(3000 + Math.random() * 3000, 0.05 + Math.random() * 0.06, 0.03));
+    const n = noise('white'), bp = filt('bandpass', 1500, 0.4), hp = filt('highpass', 400), g = gain(0.5); n.connect(bp); bp.connect(hp); hp.connect(g); g.connect(out);
+    const n2 = noise('white'), lp = filt('lowpass', 500), g2 = gain(0.25); n2.connect(lp); lp.connect(g2); g2.connect(out);
+    every(() => 60 + Math.random() * 220, (t) => burst(3000 + Math.random() * 3000, 0.05 + Math.random() * 0.06, 0.03, t));
   } else if (kind === 'ocean') {
-    const n = noise('brown'), lp = filt('lowpass', 600), g = gain(0.5); n.connect(lp); lp.connect(g); g.connect(master);
+    const n = noise('brown'), lp = filt('lowpass', 600), g = gain(0.5); n.connect(lp); lp.connect(g); g.connect(out);
     lfo(0.11, 0.35, g.gain, 0.45); lfo(0.11, 350, lp.frequency, 650);
-    const n2 = noise('white'), hp = filt('highpass', 2500), g2 = gain(0.0); n2.connect(hp); hp.connect(g2); g2.connect(master); lfo(0.11, 0.05, g2.gain, 0.06);
+    const n2 = noise('white'), hp = filt('highpass', 2500), g2 = gain(0.0); n2.connect(hp); hp.connect(g2); g2.connect(out); lfo(0.11, 0.05, g2.gain, 0.06);
   } else if (kind === 'wind') {
-    const n = noise('brown'), bp = filt('bandpass', 500, 0.8), g = gain(1.2); n.connect(bp); bp.connect(g); g.connect(master);
+    const n = noise('brown'), bp = filt('bandpass', 500, 0.8), g = gain(1.2); n.connect(bp); bp.connect(g); g.connect(out);
     lfo(0.07, 250, bp.frequency, 520); lfo(0.05, 0.4, g.gain, 0.9);
   } else if (kind === 'fire') {
-    const n = noise('brown'), lp = filt('lowpass', 420), g = gain(0.9); n.connect(lp); lp.connect(g); g.connect(master);
-    tick(() => 40 + Math.random() * 380, () => burst(800 + Math.random() * 3000, 0.1 + Math.random() * 0.35, 0.02 + Math.random() * 0.05));
+    const n = noise('brown'), lp = filt('lowpass', 420), g = gain(0.9); n.connect(lp); lp.connect(g); g.connect(out);
+    every(() => 40 + Math.random() * 380, (t) => burst(800 + Math.random() * 3000, 0.1 + Math.random() * 0.35, 0.02 + Math.random() * 0.05, t));
   } else if (kind === 'night') {
-    const n = noise('brown'), lp = filt('lowpass', 300), g = gain(0.3); n.connect(lp); lp.connect(g); g.connect(master);
+    const n = noise('brown'), lp = filt('lowpass', 300), g = gain(0.3); n.connect(lp); lp.connect(g); g.connect(out);
     for (const [f, rate] of [[4300, 24], [4650, 21], [5100, 27]]) {
       const o = ctx.createOscillator(), a = ctx.createGain(), slow = ctx.createGain(); o.frequency.value = f; o.type = 'sine'; a.gain.value = 0;
       const pulse = ctx.createOscillator(), pg = ctx.createGain(); pulse.frequency.value = rate; pg.gain.value = 0.045; pulse.connect(pg); pg.connect(a.gain); pulse.start();
       const gate = ctx.createOscillator(), gg = ctx.createGain(); gate.frequency.value = 0.4 + Math.random() * 0.3; gg.gain.value = 0.03; gate.connect(gg); gg.connect(slow.gain); slow.gain.value = 0.035; gate.start();
-      o.connect(a); a.connect(slow); slow.connect(master); o.start(); stops.push(o, pulse, gate);
+      o.connect(a); a.connect(slow); slow.connect(out); o.start(); stops.push(o, pulse, gate);
     }
   } else if (kind === 'stream') {
-    const n = noise('white'), bp = filt('bandpass', 1800, 1.1), g = gain(0.55); n.connect(bp); bp.connect(g); g.connect(master);
+    const n = noise('white'), bp = filt('bandpass', 1800, 1.1), g = gain(0.55); n.connect(bp); bp.connect(g); g.connect(out);
     lfo(0.9, 500, bp.frequency, 1800); lfo(1.7, 0.12, g.gain, 0.5);
-    const n2 = noise('brown'), lp = filt('lowpass', 400), g2 = gain(0.5); n2.connect(lp); lp.connect(g2); g2.connect(master);
-  } else if (kind === 'brown') {
-    const n = noise('brown'), lp = filt('lowpass', 900), g = gain(0.8); n.connect(lp); lp.connect(g); g.connect(master);
+    const n2 = noise('brown'), lp = filt('lowpass', 400), g2 = gain(0.5); n2.connect(lp); lp.connect(g2); g2.connect(out);
+  } else {
+    const n = noise('brown'), lp = filt('lowpass', 900), g = gain(0.8); n.connect(lp); lp.connect(g); g.connect(out);
+  }
+}
+
+/* Music: soft instruments built from oscillators, a gentle room (reverb), and tunes that never repeat exactly. */
+const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+function amMusic(kind, ctx, out, stops, timers) {
+  const { filt, gain, lfo, every } = amTools(ctx, out, stops, timers);
+  const wetAmount = { piano: 0.55, box: 0.5, focus: 0.6, dream: 0.4, lofi: 0.25, pad: 0.35 }[kind];
+  // The room: noise that fades away, played back as a long tail.
+  const tail = ctx.sampleRate * 2.8, ir = ctx.createBuffer(2, tail, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < tail; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / tail, 2.6); }
+  const room = ctx.createConvolver(); room.buffer = ir; const wet = gain(wetAmount); room.connect(wet); wet.connect(out);
+  const bus = gain(1); bus.connect(out); bus.connect(room);
+  const note = (osc, t, len) => { osc.start(t); osc.stop(t + len + 0.2); stops.push(osc); };
+  const tone = (type, f, t, len) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; note(o, t, len); return o; };
+  const shape = (g, t, attack, peak, decay) => { g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(peak, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay); };
+  // Electric piano: a soft sine with a little brightness that fades quicker than the body.
+  const epiano = (m, t, vel, len, to = bus) => {
+    const f = mtof(m), g = ctx.createGain(), lp = filt('lowpass', 1500 + vel * 3500), tine = gain(0.22);
+    shape(g, t, 0.004, vel * 0.22, len);
+    tone('sine', f, t, len).connect(g); tone('triangle', f * 2, t, len * 0.5).connect(tine); tine.connect(g); g.connect(lp); lp.connect(to);
+  };
+  // Music box: a bright, short ping.
+  const ping = (m, t, vel, len) => {
+    const f = mtof(m), g = ctx.createGain(), h = gain(0.18);
+    shape(g, t, 0.002, vel * 0.2, len);
+    tone('sine', f, t, len).connect(g); tone('sine', f * 3.01, t, len * 0.4).connect(h); h.connect(g); g.connect(bus);
+  };
+  // Pad: two slightly different saw waves behind a soft filter that swells in and out.
+  const pad = (m, t, len, vol) => {
+    const g = ctx.createGain(), lp = filt('lowpass', 650);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + len * 0.4); g.gain.linearRampToValueAtTime(0.0001, t + len);
+    for (const d of [-7, 7]) { const o = tone('sawtooth', mtof(m), t, len); o.detune.value = d; o.connect(lp); }
+    lp.connect(g); g.connect(bus);
+  };
+  const kick = (t, v) => {
+    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(125, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g); g.connect(out); note(o, t, 0.3);
+  };
+  const tick = (t, v, hp, len) => {
+    const s = ctx.createBufferSource(); s.buffer = amNoise || (amNoise = amNoiseBuf(ctx, 'white'));
+    const g = ctx.createGain(), h = filt('highpass', hp); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    s.connect(h); h.connect(g); g.connect(out); s.start(t, Math.random() * 4, len + 0.05);
+  };
+  const walk = (scale, at, reach) => Math.max(0, Math.min(scale.length - 1, at + Math.round((Math.random() - 0.5) * reach)));
+
+  if (kind === 'lofi') {
+    const beat = 60 / 76, eighth = beat / 2;
+    const chords = [{ bass: 45, v: [57, 60, 64, 67] }, { bass: 50, v: [53, 57, 60, 65] }, { bass: 43, v: [55, 59, 62, 65] }, { bass: 48, v: [55, 59, 60, 64] }];
+    const scale = [69, 72, 74, 76, 79, 81]; let at = 2, last = 0;
+    every(() => eighth * 1000, (t, n) => {
+      const bar = Math.floor(n / 8), pos = n % 8, c = chords[bar % 4];
+      const when = t + (pos % 2 ? eighth * 0.16 : 0);   // a lazy swing
+      if (pos === 0) { c.v.forEach((m, i) => epiano(m, when + i * 0.03, 0.5, 3, bus)); epiano(c.bass, when, 0.7, 1.4); kick(when, 0.5); }
+      if (pos === 4) { epiano(c.bass + (Math.random() < 0.5 ? 7 : 0), when, 0.5, 1); kick(when, 0.35); }
+      if (pos === 2 || pos === 6) tick(when, 0.05, 1800, 0.09);
+      tick(when, 0.015 + Math.random() * 0.012, 7500, 0.04);
+      if (pos !== 1 && Math.random() < 0.34) { at = walk(scale, at, 3); epiano(scale[at], when, 0.32 + Math.random() * 0.15, 1.4); last = at; }
+    });
+  } else if (kind === 'piano') {
+    const eighth = 60 / 56 / 2;
+    const chords = [{ b: 48, v: [60, 64, 67] }, { b: 45, v: [57, 60, 64] }, { b: 41, v: [57, 60, 65] }, { b: 43, v: [59, 62, 67] }];
+    const scale = [72, 74, 76, 79, 81, 84]; let at = 2;
+    every(() => eighth * 1000, (t, n) => {
+      const c = chords[Math.floor(n / 8) % 4], pos = n % 8, v = c.v;
+      const line = [c.b, v[0], v[1], v[2], v[1] + 12, v[2], v[1], v[0] + 12];
+      epiano(line[pos], t + (Math.random() - 0.5) * 0.02, pos === 0 ? 0.55 : 0.3 + Math.random() * 0.1, pos === 0 ? 4 : 2.6);
+      if (pos === 0) epiano(c.b - 12, t, 0.4, 4);
+      if (pos % 2 === 1 && Math.random() < 0.18) { at = walk(scale, at, 3); epiano(scale[at], t + eighth * 0.5, 0.3, 3); }
+    });
+  } else if (kind === 'box') {
+    const eighth = 0.3, scale = [72, 74, 76, 79, 81, 84, 86, 88]; let at = 3;
+    every(() => eighth * 1000, (t, n) => {
+      if (Math.random() < 0.58) { at = walk(scale, at, 4); ping(scale[at], t, 0.5 + Math.random() * 0.4, 1.8); if (Math.random() < 0.2) ping(scale[at] - 12, t + eighth, 0.35, 2); }
+      if (n % 16 === 0) ping(60, t, 0.3, 3);
+    });
+  } else if (kind === 'dream') {
+    const chords = [[53, 57, 60, 64], [57, 60, 64, 67], [50, 57, 60, 64], [48, 55, 59, 64]], bar = 8;
+    // A soft echo that follows the notes.
+    const echo = ctx.createDelay(1); echo.delayTime.value = 0.45; const back = gain(0.38); bus.connect(echo); echo.connect(back); back.connect(echo); echo.connect(room); echo.connect(out);
+    every(() => 500, (t, n) => {
+      const c = chords[Math.floor(n / (bar * 2)) % 4];
+      if (n % (bar * 2) === 0) { c.forEach((m) => pad(m - 12, t, bar + 3, 0.05)); pad(c[0] - 24, t, bar + 3, 0.06); }
+      if (Math.random() < 0.5) ping(pick(c) + 12 * pick([1, 1, 2]), t, 0.35 + Math.random() * 0.2, 2.4);
+    });
+  } else if (kind === 'focus') {
+    const drone = (m, v) => { const o = tone('sine', mtof(m), ctx.currentTime, 36000); const g = gain(v); o.connect(g); g.connect(bus); lfo(0.03 + Math.random() * 0.03, v * 0.5, g.gain, v); };
+    drone(38, 0.12); drone(45, 0.08); drone(50, 0.05);
+    const scale = [62, 65, 67, 69, 72, 74, 77]; let at = 3;
+    every(() => 2000, (t) => { if (Math.random() < 0.32) { at = walk(scale, at, 4); ping(scale[at], t, 0.32, 5); } });
   } else {
     // Soft pads: a slow chord of A minor, each note drifting a little.
     for (const [f, v] of [[110, 0.22], [164.81, 0.16], [220, 0.16], [261.63, 0.12], [329.63, 0.1], [392, 0.07]]) {
       for (const d of [-4, 4]) {
-        const o = ctx.createOscillator(), g = gain(0), lp = filt('lowpass', 900); o.type = 'sine'; o.frequency.value = f; o.detune.value = d; o.connect(lp); lp.connect(g); g.connect(master);
+        const o = ctx.createOscillator(), g = gain(0), lp = filt('lowpass', 900); o.type = 'sine'; o.frequency.value = f; o.detune.value = d; o.connect(lp); lp.connect(g); g.connect(bus);
         lfo(0.04 + Math.random() * 0.05, v * 0.5, g.gain, v * 0.55); o.start(); stops.push(o);
       }
     }
   }
-  return { ctx, master, stop() { timers.forEach(clearTimeout); try { master.gain.setTargetAtTime(0, ctx.currentTime, 0.15); } catch (e) {} setTimeout(() => { stops.forEach((s) => { try { s.stop(); } catch (e) {} }); ctx.close().catch(() => {}); }, 600); } };
 }
-let amBurst = null;
-function amStop() {
-  if (am) am.stop();
-  am = null; amKind = ''; clearTimeout(amTimer);
-  document.querySelectorAll('.amb.on').forEach((b) => b.classList.remove('on'));
-  $('amstop').disabled = true; $('amnote').textContent = '';
+
+function amLayerOf(kind) { return NATURE.some((n) => n[0] === kind) ? 'nature' : 'music'; }
+function amStopLayer(layer) {
+  const L = layers[layer]; if (!L) return;
+  layers[layer] = null;
+  L.timers.forEach(clearInterval);
+  try { L.out.gain.setTargetAtTime(0, actx.currentTime, 0.15); } catch (e) {}
+  setTimeout(() => { L.stops.forEach((s) => { try { s.stop(); } catch (e) {} }); try { L.out.disconnect(); } catch (e) {} }, 700);
 }
+function amPaint() {
+  for (const b of document.querySelectorAll('.amb')) b.classList.toggle('on', !!(layers.nature && layers.nature.kind === b.dataset.k) || !!(layers.music && layers.music.kind === b.dataset.k));
+  const any = !!(layers.nature || layers.music);
+  $('amstop').disabled = !any;
+  const m = +$('amtimer').value;
+  $('amnote').textContent = any ? (m ? 'Stops by itself in ' + m + ' minutes.' : 'Plays until you stop it.') : '';
+  clearInterval(amWatch);
+  if (any) amWatch = setInterval(amCheck, 1000); // not a long timer: a hidden page runs these late, so the time is checked against the clock
+}
+function amCheck() {
+  if (amEnd && Date.now() >= amEnd) { amStopAll(); return; }
+  if (actx && actx.state !== 'running' && (layers.nature || layers.music)) actx.resume().catch(() => {});
+}
+function amStopAll() { amStopLayer('nature'); amStopLayer('music'); amEnd = 0; amPaint(); if (actx) setTimeout(() => { if (!layers.nature && !layers.music) actx.suspend().catch(() => {}); }, 900); }
 function amPlay(kind) {
-  if (amKind === kind) { amStop(); return; }
-  if (am) am.stop();
-  amKind = kind; am = amBuild(kind);
-  document.querySelectorAll('.amb').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
-  $('amstop').disabled = false;
+  const layer = amLayerOf(kind);
+  if (layers[layer] && layers[layer].kind === kind) { amStopLayer(layer); amPaint(); return; }
+  amStopLayer(layer);
+  const ctx = amCtx(), out = ctx.createGain();
+  out.gain.value = 0; out.gain.setTargetAtTime(amVol(layer), ctx.currentTime, 0.4); out.connect(amMaster);
+  const stops = [], timers = [];
+  (layer === 'nature' ? amNature : amMusic)(kind, ctx, out, stops, timers);
+  layers[layer] = { kind, out, stops, timers };
   amSetTimer();
 }
 function amSetTimer() {
-  clearTimeout(amTimer);
   const m = +$('amtimer').value;
-  $('amnote').textContent = amKind ? (m ? 'Stops by itself in ' + m + ' minutes.' : 'Plays until you stop it.') : '';
-  if (amKind && m) amTimer = setTimeout(amStop, m * 60000);
+  amEnd = m ? Date.now() + m * 60000 : 0;
+  amPaint();
 }
-$('amgrid').innerHTML = AMBIENT.map(([k, n, e]) => '<button class="amb" data-k="' + k + '"><i>' + e + '</i>' + n + '</button>').join('');
-$('amgrid').addEventListener('click', (e) => { const b = e.target.closest('.amb'); if (b && e.isTrusted) amPlay(b.dataset.k); });
-$('amstop').addEventListener('click', amStop);
+const amTile = ([k, n, e]) => '<button class="amb" data-k="' + k + '"><i>' + e + '</i><span>' + n + '</span></button>';
+$('amgrid').innerHTML = NATURE.map(amTile).join('');
+$('mugrid').innerHTML = MUSIC.map(amTile).join('');
+for (const id of ['amgrid', 'mugrid']) $(id).addEventListener('click', (e) => { const b = e.target.closest('.amb'); if (b && e.isTrusted) amPlay(b.dataset.k); });
+$('amstop').addEventListener('click', amStopAll);
 $('amtimer').addEventListener('change', amSetTimer);
-$('amvol').addEventListener('input', () => { $('amvolv').textContent = $('amvol').value + '%'; if (am) am.master.gain.setTargetAtTime(+$('amvol').value / 100 * 0.8, am.ctx.currentTime, 0.05); });
+for (const [id, layer] of [['amvol', 'nature'], ['muvol', 'music']]) $(id).addEventListener('input', () => {
+  $(id + 'v').textContent = $(id).value + '%';
+  const L = layers[layer]; if (L) L.out.gain.setTargetAtTime(amVol(layer), actx.currentTime, 0.05);
+});
+document.addEventListener('visibilitychange', amCheck);
 $('spgo').addEventListener('click', () => { if (spBusy) return; for (const id of ['sp-ping', 'sp-down', 'sp-up']) spShow(id); spSamples = []; spTarget = 0; spEase(); spBusy = true; $('spgo').disabled = true; post({ cmd: 'speed' }); });
 /* ---- limiters. Speed sliders move through useful steps (KB per second) instead of every number. */
 const STEPS = {
@@ -844,7 +1008,7 @@ window.__gx = (d) => {
   iconSize(s.gx_icon_size);
   for (const b of document.querySelectorAll('#rail [data-panel]')) {
     const id = b.dataset.panel, n = d.unread[id] || 0;
-    b.classList.toggle('on', d.open && id === d.panel);
+    b.classList.toggle('on', d.open && (id === d.panel || (!!HEAD[id] && groupOf(d.panel) === HEAD[id])));
     b.classList.toggle('live', d.loaded.includes(id));
     mark(b, 'count', n ? (n > 99 ? '99+' : String(n)) : '');
     mark(b, 'hush', d.muted.includes(id) ? icon(I.muted) : '');
@@ -866,6 +1030,7 @@ window.__gx = (d) => {
   $('mode').title = floating ? 'Overlay mode: the panel floats over the page. Click for multitask mode' : 'Multitask mode: the page makes room for the panel. Click for overlay mode';
   $('mode').setAttribute('aria-label', $('mode').title);
   $('title').textContent = d.app ? d.app.name : TITLES[page] || 'Gaming mode';
+  { const g = d.app ? '' : groupOf(page); const sub = $('subtabs'); sub.hidden = !g; if (g) { const html = GROUPS[g].map((id) => '<button data-panel="' + id + '"' + (id === page ? ' class="on"' : '') + '>' + SUBNAME[id] + '</button>').join(''); if (sub.dataset.k !== html) { sub.dataset.k = html; sub.innerHTML = html; } } }
   if (d.app) { $('back').disabled = !d.app.canBack; $('loading').textContent = 'Opening ' + d.app.name + '…'; }
   if (page !== last) {
     last = page;

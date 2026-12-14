@@ -175,6 +175,8 @@ pub enum Ev {
     /// A picture of a tab for Screenshot to text, and later the words read from it.
     OcrShot(u32, Vec<u8>),
     OcrDone(Result<String, String>),
+    /// Where the picture that was right-clicked is on the page (ocr.rs).
+    OcrRect(u32, String),
     /// file as downloaded, file now, state, why
     Scanned(PathBuf, PathBuf, &'static str, String),
     FindCount(i64),
@@ -373,6 +375,9 @@ struct App {
     tasks_at: Option<Instant>,
     /// The picture Screenshot to text is being drawn on, and how many were taken.
     ocr_png: Option<Vec<u8>>,
+    /// A picture was right-clicked: its box on the page (x y w h) and the page's size, read at once.
+    ocr_direct: Option<(f64, f64, f64, f64, f64, f64)>,
+    ocr_waiting: bool,
     /// Each tab's own volume (percent), the tabs making sound, and when that was last looked at.
     volumes: std::collections::HashMap<u32, u8>,
     audio_ids: Vec<u32>,
@@ -1646,7 +1651,7 @@ impl App {
             "settings" => self.open_settings(""),
             "history" => self.open_history(),
             "openfile" => self.pick_media(),
-            "ocr" => self.start_ocr(),
+            "ocr" => { self.ocr_direct = None; self.start_ocr() }
             "gaming" => self.toggle_gaming(),
             "focusmode" => self.set_focus_mode(!self.modes.focus),
             k if k.starts_with("tab") => {
@@ -2971,6 +2976,7 @@ impl App {
             Ev::OpenFile(tab, paths) => self.open_media(tab, paths),
             Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
             Ev::OcrDone(result) => self.ocr_done(result),
+            Ev::OcrRect(tab, answer) => self.ocr_rect(tab, &answer),
             Ev::TabIcon(site, bytes) => {
                 let mut icons = self.assets.tab_icons.write().unwrap();
                 if icons.len() >= icons::TAB_ICONS_KEPT {
@@ -3384,6 +3390,8 @@ fn main() {
         clarity_sent: 0,
         tasks_at: None,
         ocr_png: None,
+        ocr_direct: None,
+        ocr_waiting: false,
         volumes: Default::default(),
         audio_ids: Vec::new(),
         audio_looked: None,

@@ -112,6 +112,16 @@ fn flip(bitmap: &SoftwareBitmap, change: bool) -> windows::core::Result<f64> {
     }
 }
 
+/// Asked of the page after a right-click: where the thing that was clicked is, inside the visible page.
+const PICTURE_JS: &str = r#"(() => {
+  const e = window.__thorenCtx;
+  if (!e || !e.isConnected) return null;
+  const r = e.getBoundingClientRect();
+  const x0 = Math.max(0, r.left), y0 = Math.max(0, r.top), x1 = Math.min(innerWidth, r.right), y1 = Math.min(innerHeight, r.bottom);
+  if (x1 - x0 < 8 || y1 - y0 < 8) return null;
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0, vw: innerWidth, vh: innerHeight };
+})()"#;
+
 /// Reads the words in a box of a PNG picture. Blocks, so it runs on a thread of its own.
 pub fn recognise(png: &[u8], (x, y, w, h): (u32, u32, u32, u32)) -> Result<String, String> {
     const SORRY: &str = "Windows has no text-reading language installed. Add one in Settings, Time and language, Language and region.";
@@ -195,9 +205,41 @@ impl App {
         }
     }
 
-    /// The picture arrived: dim the page and let the box be drawn.
+    /// Right-click on a picture, "photo to text": finds the picture's box on the page, then reads it.
+    pub(crate) fn ocr_picture(&mut self, tab: u32) {
+        let Some(i) = self.tab_index(tab) else { return };
+        let proxy = self.proxy.clone();
+        let _ = self.tabs[i].view.evaluate_script_with_callback(PICTURE_JS, move |answer| {
+            let _ = proxy.send_event(Ev::OcrRect(tab, answer));
+        });
+    }
+
+    pub(crate) fn ocr_rect(&mut self, tab: u32, answer: &str) {
+        let v: Value = serde_json::from_str(answer).unwrap_or(Value::Null);
+        let n = |k: &str| v.get(k).and_then(Value::as_f64);
+        let (Some(x), Some(y), Some(w), Some(h), Some(vw), Some(vh)) = (n("x"), n("y"), n("w"), n("h"), n("vw"), n("vh")) else {
+            self.ask_bar("Could not find the picture", "Right-click right on the picture and try again, or use Screenshot to text to draw a box.", &[("close", "OK")]);
+            return;
+        };
+        self.ocr_direct = Some((x, y, w, h, vw, vh));
+        self.start_ocr();
+    }
+
+    /// The picture arrived: dim the page and let the box be drawn (or, for a right-clicked picture, read it).
     pub(crate) fn ocr_shot(&mut self, tab: u32, png: Vec<u8>) {
         if tab != self.active || png_size(&png).is_none() {
+            return;
+        }
+        if let Some((x, y, w, h, vw, vh)) = self.ocr_direct.take() {
+            let Some(region) = png_size(&png).and_then(|size| map_region((x, y, w, h), (vw, vh), size)) else {
+                self.ask_bar("Could not read the picture", "It is too small or off the page. Scroll it into view and try again.", &[("close", "OK")]);
+                return;
+            };
+            self.ocr_waiting = true;
+            let proxy = self.proxy.clone();
+            std::thread::spawn(move || {
+                let _ = proxy.send_event(Ev::OcrDone(recognise(&png, region)));
+            });
             return;
         }
         self.ocr_png = Some(png.clone());
@@ -224,10 +266,13 @@ impl App {
     }
 
     pub(crate) fn ocr_done(&mut self, result: Result<String, String>) {
-        if self.mode != Mode::Ocr {
+        if self.mode != Mode::Ocr && !self.ocr_waiting {
             return;
         }
-        self.finish_ocr();
+        self.ocr_waiting = false;
+        if self.mode == Mode::Ocr {
+            self.finish_ocr();
+        }
         match result {
             Ok(text) if !text.is_empty() => {
                 crate::pagemenu::set_clipboard(&text);

@@ -21,6 +21,7 @@ use crate::{pages, shields, store, tabtools, App, Ev, Mode};
 pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
+  addEventListener('contextmenu', (e) => { window.__thorenCtx = e.composedPath()[0]; }, true);
   const tell = () => {
     const m = document.querySelector('meta[http-equiv="content-language" i]');
     const lang = (document.documentElement && document.documentElement.lang) || (m && m.content) || '';
@@ -112,6 +113,9 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
             let words = target.cast::<ICoreWebView2ContextMenuTarget>().ok().filter(|_| !link.is_empty()).map(|t| text(&|p| t.LinkText(p))).unwrap_or_default();
             let page = text(&|p| target.PageUri(p));
             let web_page = store::is_web_url(&page) && !pages::is_internal(&page);
+            let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE;
+            let _ = target.Kind(&mut kind);
+            let on_picture = kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE;
 
             // (what to do, what with, the label). An empty action is a dividing line.
             let mut rows: Vec<(&'static str, String, String)> = Vec::new();
@@ -143,6 +147,16 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                 rows.push(("block", String::new(), "Block an element\u{2026}".into()));
                 rows.push(("unblock", page.clone(), "Show blocked elements again".into()));
                 rows.push(("source", page.clone(), "View page source".into()));
+            }
+            // Thoren OCR: words in a picture, or words anywhere on the page, copied as text.
+            if web_page && !editable {
+                if !rows.is_empty() {
+                    rows.push(("", String::new(), String::new()));
+                }
+                if on_picture {
+                    rows.push(("ocr-pic", String::new(), "Thoren OCR: photo to text".into()));
+                }
+                rows.push(("ocr", String::new(), "Thoren OCR: pick text on the page\u{2026}".into()));
             }
             // Scanning comes first in the whole menu, so it is easy to find: the link under the
             // pointer (highlighted or not), or else a highlighted address.
@@ -375,6 +389,8 @@ impl App {
             "translate-text" => self.open_tab_from(&translate_text_url(arg, &to), private, false, true, None),
             "translate" => { self.translate_from.clear(); self.translate_here(tab, &to) }
             "deep" => self.deep_scan_page(tab),
+            "ocr" => { self.ocr_direct = None; self.start_ocr() }
+            "ocr-pic" => self.ocr_picture(tab),
             "qr" => self.show_qr(arg),
             "cast" => self.open_cast(),
             "source" => self.open_tab_from(&format!("view-source:{arg}"), private, false, true, None),

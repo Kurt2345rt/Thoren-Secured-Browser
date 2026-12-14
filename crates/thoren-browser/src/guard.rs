@@ -661,6 +661,23 @@ const PAGE_JS: &str = r#"
       if (isFinite(video.duration) && video.duration > 0 && video.duration < 600 && video.currentTime < video.duration - 0.2) video.currentTime = video.duration;
       document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
     }, 200);
+
+    // With the ads cut out the player can sit and wait for them. Start the video at once, like
+    // Brave does, unless the person paused it themselves or the tab is in the background.
+    let userAt = 0, userPaused = false, startedFor = '', tries = 0, since = Date.now();
+    for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { userAt = Date.now(); }, true);
+    const mainVideo = () => document.querySelector('video.html5-main-video');
+    document.addEventListener('pause', (e) => { if (e.target === mainVideo() && Date.now() - userAt < 600) userPaused = true; }, true);
+    document.addEventListener('play', (e) => { if (e.target === mainVideo()) userPaused = false; }, true);
+    setInterval(() => {
+      if (!/^\/(watch|shorts\/)/.test(location.pathname)) return;
+      const now = location.pathname + location.search;
+      if (now !== startedFor) { startedFor = now; tries = 0; userPaused = false; since = Date.now(); }
+      const v = mainVideo();
+      if (!v || document.visibilityState !== 'visible') return;
+      if (document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting')) return;
+      if (v.paused && !v.ended && !userPaused && tries < 8 && Date.now() - since < 15000 && Date.now() - userAt > 1500 && v.readyState >= 1) { tries++; v.play().catch(() => {}); }
+    }, 400);
   }
   // Hide what the block lists say: report the class names and ids in use, get the rules back.
   if (window.top !== window) return;
