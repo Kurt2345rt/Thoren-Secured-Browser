@@ -21,7 +21,7 @@ pub const NAMESPACE: &str = "urn:x-cast:com.google.cast.webrtc";
 const PICTURE_APP: &str = "0F5096E8";
 const SOUND_APP: &str = "85CDB22F";
 /// How far behind the device plays, so that a lost piece can still be sent again.
-const DELAY_MS: u16 = 200;
+const DELAY_MS: u16 = 100;
 /// What fits in one network packet beside the headers.
 const MOST_PAYLOAD: usize = 1472 - 23;
 /// Frames kept in case the device asks for them again.
