@@ -21,6 +21,7 @@ use crate::{pages, shields, App};
 /// The Discord application this shows up as (discord.com/developers, "Application ID"). It is not
 /// a secret. While it is empty nothing is sent.
 pub const APP_ID: &str = "1581854924705108131";
+const DOWNLOAD: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 const LOGO: &str = "https://raw.githubusercontent.com/Kurt2345rt/Thoren-Secured-Browser/main/assets/logo.png";
 
 /// Sites whose page titles and links may be shown.
@@ -159,7 +160,9 @@ pub fn card(address: &str, title: &str, private: bool) -> Option<Card> {
 
 fn activity(card: &Card, since: u64) -> Value {
     let mut a = json!({
-        "type": card.kind,
+        // Always "playing": Discord leaves "watching" and "listening" out from under your name
+        // in a voice channel.
+        "type": 0,
         "details": card.details,
         "timestamps": {"start": since},
         "assets": {"large_image": LOGO, "large_text": "Thoren Browser"},
@@ -181,7 +184,7 @@ fn activity(card: &Card, since: u64) -> Value {
             (_, visit) if visit.chars().count() <= 32 => visit,
             _ => "Visit this site".to_string(),
         };
-        a["buttons"] = json!([{"label": label, "url": link}]);
+        a["buttons"] = json!([{"label": label, "url": link}, {"label": "Get Thoren Browser", "url": DOWNLOAD}]);
         // Newer Discord also opens it from the title and the picture.
         a["details_url"] = link.clone().into();
         a["assets"]["large_url"] = link.clone().into();
@@ -238,6 +241,9 @@ fn run() -> Sender<Option<Value>> {
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
+            // Said again now and then: if Discord was restarted (or had only just started, as after
+            // an update), the card comes back without having to open another page.
+            dirty |= want.is_some() && sent.is_some_and(|t| t.elapsed() > Duration::from_secs(20));
             // Discord allows only a few changes a minute, and may not be running at all.
             if !dirty || sent.is_some_and(|t| t.elapsed() < Duration::from_secs(5)) {
                 continue;

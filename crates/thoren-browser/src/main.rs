@@ -176,6 +176,8 @@ pub enum Ev {
     OcrDone(Result<String, String>),
     /// Where the picture that was right-clicked is on the page (ocr.rs).
     OcrRect(u32, String),
+    /// What video the tab shows, asked before casting it (cast.rs).
+    CastVideo(String, String),
     /// file as downloaded, file now, state, why
     Scanned(PathBuf, PathBuf, &'static str, String),
     FindCount(i64),
@@ -2755,6 +2757,8 @@ impl App {
             "link-leave" => self.end_link_tip(),
             "page-ready" => self.page_ready(id, page, &v),
             "block-element" => self.element_blocked(id, page, &v),
+            // The Cast button on a video. It only opens the list of TVs.
+            "cast-video" if id == self.active => self.open_cast(),
             // Class names and ids on the page, to be answered with what to hide.
             "cosmetic" => self.hide_ads(id, page, &v),
             // Sent by the click-trap remover; it only moves a counter.
@@ -2977,6 +2981,7 @@ impl App {
             Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
             Ev::OcrDone(result) => self.ocr_done(result),
             Ev::OcrRect(tab, answer) => self.ocr_rect(tab, &answer),
+            Ev::CastVideo(device, answer) => self.cast_video(&device, &answer),
             Ev::TabIcon(site, bytes) => {
                 let mut icons = self.assets.tab_icons.write().unwrap();
                 if icons.len() >= icons::TAB_ICONS_KEPT {

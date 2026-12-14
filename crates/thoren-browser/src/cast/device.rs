@@ -381,6 +381,129 @@ fn mirroring(at: SocketAddr, offer: &live::Offer, stop: &AtomicBool, join: &dyn 
     }
 }
 
+/// What the device can fetch and play by itself: no recording here, so no delay (as when a
+/// video's own Cast button is used).
+pub enum Own {
+    YouTube { video: String, at: f64 },
+    File { url: String, kind: &'static str, at: f64 },
+}
+
+/// YouTube's player on Cast devices, and how it is told which screen it is.
+const YOUTUBE: &str = "233637DE";
+const MDX: &str = "urn:x-cast:com.google.youtube.mdx";
+
+/// Has the device play it until `stop` is set or the device moves on. None: it did not start,
+/// so mirroring should be used instead.
+pub fn own(at: SocketAddr, what: &Own, stop: &AtomicBool, report: &dyn Fn(&str)) -> Option<&'static str> {
+    let mut playing = false;
+    match owning(at, what, stop, report, &mut playing) {
+        Ok(why) => why,
+        Err(_) if playing => Some("Lost the device"),
+        Err(_) => None,
+    }
+}
+
+fn owning(at: SocketAddr, what: &Own, stop: &AtomicBool, report: &dyn Fn(&str), playing: &mut bool) -> io::Result<Option<&'static str>> {
+    let app = match what {
+        Own::YouTube { .. } => YOUTUBE,
+        Own::File { .. } => PLAYER,
+    };
+    let mut link = Link::open(at)?;
+    link.send(HOME, RECEIVER, &json!({"type": "LAUNCH", "appId": app, "requestId": 1}))?;
+    let (mut session, mut told) = (String::new(), false);
+    let (started, mut pinged) = (Instant::now(), Instant::now());
+    loop {
+        if stop.load(Ordering::Relaxed) {
+            if !session.is_empty() {
+                link.send(HOME, RECEIVER, &json!({"type": "STOP", "sessionId": session, "requestId": 9}))?;
+            }
+            return Ok(Some(""));
+        }
+        if pinged.elapsed() > Duration::from_secs(5) {
+            link.send(HOME, HEARTBEAT, &json!({"type": "PING"}))?;
+            pinged = Instant::now();
+        }
+        if !*playing && started.elapsed() > Duration::from_secs(15) {
+            if !session.is_empty() {
+                link.send(HOME, RECEIVER, &json!({"type": "STOP", "sessionId": session, "requestId": 9}))?;
+            }
+            return Ok(None);
+        }
+        let Some((space, m)) = link.receive()? else { continue };
+        match (space.as_str(), m["type"].as_str().unwrap_or("")) {
+            (RECEIVER, "LAUNCH_ERROR") => return Ok(None),
+            (RECEIVER, "RECEIVER_STATUS") => match running(&m) {
+                Some((id, _, s, t)) if id == app && session.is_empty() => {
+                    session = s.to_string();
+                    let transport = t.to_string();
+                    link.send(&transport, CONNECTION, &json!({"type": "CONNECT"}))?;
+                    match what {
+                        Own::YouTube { .. } => link.send(&transport, MDX, &json!({"type": "getMdxSessionStatus"}))?,
+                        Own::File { url, kind, at } => link.send(&transport, MEDIA, &json!({
+                            "type": "LOAD", "requestId": 2, "sessionId": session, "autoplay": true, "currentTime": at,
+                            "media": {"contentId": url, "contentType": kind, "streamType": "BUFFERED", "metadata": {"metadataType": 0, "title": "Thoren Browser"}},
+                        }))?,
+                    }
+                }
+                Some((_, _, s, _)) if !session.is_empty() && s != session => return Ok(Some("Something else started on it")),
+                None if *playing => return Ok(Some("Stopped on the device")),
+                _ => {}
+            },
+            (MDX, "mdxSessionStatus") if !told => {
+                told = true;
+                let Own::YouTube { video, at } = what else { continue };
+                let screen = m["data"]["screenId"].as_str().unwrap_or("");
+                if screen.is_empty() || !lounge(screen, video, *at) {
+                    link.send(HOME, RECEIVER, &json!({"type": "STOP", "sessionId": session, "requestId": 9}))?;
+                    return Ok(None);
+                }
+                *playing = true;
+                report("direct");
+            }
+            (MEDIA, "LOAD_FAILED" | "LOAD_CANCELLED" | "INVALID_REQUEST") if !*playing => return Ok(None),
+            (MEDIA, "MEDIA_STATUS") => {
+                let state = &m["status"][0];
+                if state["playerState"] == "PLAYING" && !*playing {
+                    *playing = true;
+                    report("direct");
+                } else if state["playerState"] == "IDLE" && state["idleReason"] == "ERROR" {
+                    return Ok(playing.then_some("The device could not play it"));
+                }
+            }
+            (CONNECTION, "CLOSE") if *playing => return Ok(Some("Stopped on the device")),
+            _ => {}
+        }
+    }
+}
+
+/// Tells the YouTube player on the TV which video to play, the way YouTube's own remote does.
+/// Only the video's number, the place in it and the TV's screen number are sent to YouTube.
+fn lounge(screen: &str, video: &str, at: f64) -> bool {
+    const API: &str = "https://www.youtube.com/api/lounge";
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).https_only(true).build();
+    let post = |url: &str| agent.post(url).set("Origin", "https://www.youtube.com");
+    let run = || -> Option<()> {
+        let answer = post(&format!("{API}/pairing/get_lounge_token_batch")).send_form(&[("screen_ids", screen)]).ok()?.into_string().ok()?;
+        let token = serde_json::from_str::<Value>(&answer).ok()?["screens"][0]["loungeToken"].as_str()?.to_string();
+        let answer = post(&format!("{API}/bc/bind?RID=1&VER=8&CVER=1"))
+            .set("X-YouTube-LoungeId-Token", &token)
+            .send_form(&[("device", "REMOTE_CONTROL"), ("id", "thorenbrowserthorenbrowser"), ("name", "Thoren Browser"), ("mdx-version", "3"), ("pairing_type", "cast"), ("app", "android-phone-13.14.55")])
+            .ok()?
+            .into_string()
+            .ok()?;
+        let after = |mark: &str| Some(answer.split_once(mark)?.1.split_once('"')?.0.to_string());
+        let (sid, session) = (after("[\"c\",\"")?, after("[\"S\",\"")?);
+        post(&format!("{API}/bc/bind?RID=2&VER=8&CVER=1"))
+            .query("SID", &sid)
+            .query("gsessionid", &session)
+            .set("X-YouTube-LoungeId-Token", &token)
+            .send_form(&[("count", "1"), ("req0__sc", "setPlaylist"), ("req0_videoId", video), ("req0_currentTime", &format!("{}", at as u64)), ("req0_currentIndex", "-1"), ("req0_listId", "")])
+            .ok()?;
+        Some(())
+    };
+    run().is_some()
+}
+
 /// Plays a stream on the device until `stop` is set or the device moves on to something else.
 /// `report` is told "playing" once it plays. Returns why it ended, empty when asked to stop.
 pub fn play(at: SocketAddr, url: &str, kind: &str, stop: &AtomicBool, report: &dyn Fn(&str)) -> &'static str {

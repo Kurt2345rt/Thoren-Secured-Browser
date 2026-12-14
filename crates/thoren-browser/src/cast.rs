@@ -161,6 +161,8 @@ struct Playing {
     live: bool,
     /// It would not mirror live, so it plays the stream a few seconds behind.
     slow: bool,
+    /// The device plays the video itself.
+    direct: bool,
 }
 
 #[derive(Default)]
@@ -190,6 +192,31 @@ pub struct Cast {
     title: Option<(String, String)>,
     /// The part of the window last given to the recording.
     crop: std::cell::RefCell<String>,
+}
+
+/// Which video the tab shows: YouTube's number, or the address of a plain video file.
+const VIDEO_JS: &str = r#"(() => {
+  const all = [...document.querySelectorAll('video')].filter((v) => v.videoWidth).sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight);
+  const v = all[0];
+  const yt = /(^|\.)youtube\.com$/.test(location.hostname) ? new URLSearchParams(location.search).get('v') || (location.pathname.match(/^\/shorts\/([\w-]+)/) || [])[1] : '';
+  return { yt: yt || '', src: v ? v.currentSrc : '', time: v ? v.currentTime : 0 };
+})()"#;
+/// Stops the video on this PC once the TV has it, and keeps it from being started again.
+const PAUSE_JS: &str = "document.documentElement.dataset.thorenCast = location.pathname + location.search; document.querySelectorAll('video').forEach((v) => v.pause());";
+
+fn own_video(page: &Value) -> Option<device::Own> {
+    let at = page["time"].as_f64().filter(|t| t.is_finite() && *t > 0.0).unwrap_or(0.0);
+    let id = page["yt"].as_str().unwrap_or("");
+    if !id.is_empty() && id.len() <= 20 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return Some(device::Own::YouTube { video: id.to_string(), at });
+    }
+    let url = url::Url::parse(page["src"].as_str()?).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    let path = url.path().to_ascii_lowercase();
+    let kind = [(".mp4", "video/mp4"), (".webm", "video/webm"), (".m3u8", "application/x-mpegURL")].iter().find(|(end, _)| path.ends_with(end))?.1;
+    Some(device::Own::File { url: url.to_string(), kind, at })
 }
 
 /// Only addresses of a home or office network.
@@ -403,6 +430,7 @@ impl App {
                 let playing = self.cast.playing.iter().find(|p| p.id == d.id);
                 let note = match (playing, &self.cast.note) {
                     (Some(p), _) if !p.live => "Connecting...".to_string(),
+                    (Some(p), _) if p.direct => "The TV is playing the video itself: no delay".to_string(),
                     (Some(p), _) => format!(
                         "{}{}{}",
                         if p.picture { "Casting" } else { "Casting sound" },
@@ -458,7 +486,53 @@ impl App {
         }
     }
 
+    /// From the list: a video in the tab is handed to the TV to play itself (no delay); anything
+    /// else is mirrored.
     fn cast_to(&mut self, id: &str) {
+        let Some(device) = self.cast.found.iter().find(|d| d.id == id).cloned() else { return };
+        if self.cast.playing.iter().any(|p| p.id == id) {
+            return;
+        }
+        if self.cast.source == Source::Tab && device.video {
+            if let Some(t) = self.active_tab() {
+                let (proxy, id) = (self.proxy.clone(), device.id.clone());
+                let asked = t.view.evaluate_script_with_callback(VIDEO_JS, move |answer| {
+                    let _ = proxy.send_event(Ev::CastVideo(id.clone(), answer));
+                });
+                if asked.is_ok() {
+                    return;
+                }
+            }
+        }
+        self.cast_mirror(id);
+    }
+
+    /// The page answered what video it shows.
+    pub(crate) fn cast_video(&mut self, id: &str, answer: &str) {
+        let Some(device) = self.cast.found.iter().find(|d| d.id == id).cloned() else { return };
+        if self.cast.playing.iter().any(|p| p.id == id) {
+            return;
+        }
+        let Some(what) = own_video(&serde_json::from_str::<Value>(answer).unwrap_or(Value::Null)) else {
+            self.cast_mirror(id);
+            return;
+        };
+        let stop = Arc::new(AtomicBool::new(false));
+        self.cast.playing.push(Playing { id: device.id.clone(), stop: stop.clone(), picture: true, live: false, slow: false, direct: true });
+        self.cast.note = None;
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let tell = |what: &str| {
+                let _ = proxy.send_event(Ev::CastNews(News::Device(device.id.clone(), what.to_string())));
+            };
+            let why = device::own(device.at, &what, &stop, &tell).unwrap_or(if stop.load(Ordering::Relaxed) { "" } else { "mirror" });
+            tell(why);
+        });
+        self.push_cast();
+        self.push_state();
+    }
+
+    fn cast_mirror(&mut self, id: &str) {
         let Some(device) = self.cast.found.iter().find(|d| d.id == id).cloned() else { return };
         if self.cast.playing.iter().any(|p| p.id == id) {
             return;
@@ -496,7 +570,7 @@ impl App {
         let (Some(offer), Some(shared)) = (live::Offer::new(picture), self.cast.server.as_ref().map(|s| s.shared.clone())) else { return };
         let steady = self.cast.steady;
         let stop = Arc::new(AtomicBool::new(false));
-        self.cast.playing.push(Playing { id: device.id.clone(), stop: stop.clone(), picture, live: false, slow: false });
+        self.cast.playing.push(Playing { id: device.id.clone(), stop: stop.clone(), picture, live: false, slow: false, direct: false });
         self.cast.note = None;
         let proxy = self.proxy.clone();
         std::thread::spawn(move || {
@@ -550,7 +624,18 @@ impl App {
                 self.push_cast();
             }
             News::Device(id, what) => {
-                if what == "playing" || what == "playing-slow" {
+                if what == "direct" {
+                    if let Some(p) = self.cast.playing.iter_mut().find(|p| p.id == id) {
+                        p.live = true;
+                        // The TV has it now: the video here stops.
+                        if let Some(t) = self.active_tab() {
+                            let _ = t.view.evaluate_script(PAUSE_JS);
+                        }
+                    }
+                } else if what == "mirror" {
+                    self.cast.playing.retain(|p| p.id != id);
+                    self.cast_mirror(&id);
+                } else if what == "playing" || what == "playing-slow" {
                     if let Some(p) = self.cast.playing.iter_mut().find(|p| p.id == id) {
                         p.live = true;
                         p.slow = what == "playing-slow";

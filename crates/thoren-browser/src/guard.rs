@@ -670,7 +670,7 @@ const PAGE_JS: &str = r#"
     document.addEventListener('pause', (e) => { if (e.target === mainVideo() && Date.now() - userAt < 600) userPaused = true; }, true);
     document.addEventListener('play', (e) => { if (e.target === mainVideo()) userPaused = false; }, true);
     setInterval(() => {
-      if (!/^\/(watch|shorts\/)/.test(location.pathname)) return;
+      if (!/^\/(watch|shorts\/)/.test(location.pathname) || document.documentElement.dataset.thorenCast === location.pathname + location.search) return;
       const now = location.pathname + location.search;
       if (now !== startedFor) { startedFor = now; tries = 0; userPaused = false; since = Date.now(); }
       const v = mainVideo();

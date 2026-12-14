@@ -22,6 +22,49 @@ pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
   addEventListener('contextmenu', (e) => { window.__thorenCtx = e.composedPath()[0]; }, true);
+  // A Cast button on videos: in YouTube's own control bar, and floating over other players.
+  const castIcon = (size) => {
+    const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
+    for (const [k, v] of [['viewBox', '0 0 24 24'], ['width', size], ['height', size], ['fill', 'none'], ['stroke', '#fff'], ['stroke-width', '2'], ['stroke-linecap', 'round'], ['stroke-linejoin', 'round']]) svg.setAttribute(k, v);
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a8 8 0 0 1 8 8M2 16a4 4 0 0 1 4 4M2 20h.01');
+    svg.appendChild(path);
+    return svg;
+  };
+  const castButton = (size) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.title = 'Cast to TV'; b.setAttribute('aria-label', 'Cast to TV'); b.dataset.thorenCastButton = '1';
+    b.appendChild(castIcon(size));
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); if (e.isTrusted) try { window.ipc.postMessage(JSON.stringify({ cmd: 'cast-video' })); } catch (error) {} }, true);
+    return b;
+  };
+  const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+  if (youtube) setInterval(() => {
+    const bar = document.querySelector('.ytp-right-controls');
+    if (!bar || bar.querySelector('[data-thoren-cast-button]')) return;
+    const b = castButton('24');
+    b.className = 'ytp-button';
+    b.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;vertical-align:top;';
+    bar.prepend(b);
+  }, 1000);
+  else {
+    let floating = null, hideTimer = 0;
+    addEventListener('mousemove', (e) => {
+      const v = [...document.querySelectorAll('video')].find((v) => { const r = v.getBoundingClientRect(); return r.width >= 320 && r.height >= 180 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (!v) return;
+      if (!floating) {
+        floating = castButton('20');
+        floating.style.cssText = 'position:fixed;z-index:2147483647;width:36px;height:36px;border:0;border-radius:8px;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;';
+      }
+      const r = v.getBoundingClientRect(), home = document.fullscreenElement && document.fullscreenElement.tagName !== 'VIDEO' ? document.fullscreenElement : document.documentElement;
+      if (floating.parentNode !== home) home.appendChild(floating);
+      floating.style.left = Math.max(8, r.right - 46) + 'px';
+      floating.style.top = Math.max(8, r.top + 10) + 'px';
+      floating.style.display = 'flex';
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(() => { floating.style.display = 'none'; }, 2500);
+    }, true);
+  }
   const tell = () => {
     const m = document.querySelector('meta[http-equiv="content-language" i]');
     const lang = (document.documentElement && document.documentElement.lang) || (m && m.content) || '';
