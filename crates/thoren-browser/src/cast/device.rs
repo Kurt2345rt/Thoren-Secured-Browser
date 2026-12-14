@@ -308,24 +308,48 @@ pub fn busy_with(at: SocketAddr) -> io::Result<String> {
 
 /// Mirrors live until `stop` is set or the device moves on. `join` is handed the sender once the
 /// device is ready for frames. None: it would not do it live, so the other way should be tried.
-pub fn mirror(at: SocketAddr, offer: &live::Offer, stop: &AtomicBool, join: &dyn Fn(Arc<live::Mirror>), report: &dyn Fn(&str)) -> Option<&'static str> {
-    let mut sender: Option<Arc<live::Mirror>> = None;
-    let mut playing = false;
-    let ended = mirroring(at, offer, stop, join, report, &mut sender, &mut playing);
-    if let Some(m) = sender {
-        m.stop();
-    }
-    match ended {
-        Ok(why) => why,
-        Err(_) if playing => Some("Lost the device"),
-        Err(_) => None,
+///
+/// Wi-Fi and speakers hiccup, so a failed start is tried again, and a lost connection is made
+/// again, a few times before giving up.
+pub fn mirror(at: SocketAddr, screen: bool, picture: bool, stop: &AtomicBool, join: &dyn Fn(Arc<live::Mirror>), report: &dyn Fn(&str)) -> Option<&'static str> {
+    let (mut failed, mut played_before) = (0usize, false);
+    loop {
+        // Fresh keys for every connection.
+        let offer = live::Offer::new(picture)?;
+        let apps = offer.apps(screen);
+        let mut sender: Option<Arc<live::Mirror>> = None;
+        let mut playing = false;
+        let ended = mirroring(at, apps[failed % apps.len()], &offer, stop, join, report, &mut sender, &mut playing);
+        if let Some(m) = sender {
+            m.stop();
+        }
+        let lost = match ended {
+            Ok(Some(why)) => return Some(why),
+            Ok(None) => false,
+            Err(_) => playing || played_before,
+        };
+        if playing {
+            (failed, played_before) = (0, true);
+        } else {
+            failed += 1;
+        }
+        if stop.load(Ordering::Relaxed) {
+            return Some("");
+        }
+        // Each player twice before giving up on the live way.
+        if failed >= apps.len() * 2 {
+            return (lost || played_before).then_some("Lost the device");
+        }
+        report("connecting");
+        std::thread::sleep(Duration::from_millis(800));
     }
 }
 
-fn mirroring(at: SocketAddr, offer: &live::Offer, stop: &AtomicBool, join: &dyn Fn(Arc<live::Mirror>), report: &dyn Fn(&str), sender: &mut Option<Arc<live::Mirror>>, playing: &mut bool) -> io::Result<Option<&'static str>> {
+fn mirroring(at: SocketAddr, app_id: &str, offer: &live::Offer, stop: &AtomicBool, join: &dyn Fn(Arc<live::Mirror>), report: &dyn Fn(&str), sender: &mut Option<Arc<live::Mirror>>, playing: &mut bool) -> io::Result<Option<&'static str>> {
     let mut link = Link::open(at)?;
-    link.send(HOME, RECEIVER, &json!({"type": "LAUNCH", "appId": offer.app(), "requestId": 1}))?;
+    link.send(HOME, RECEIVER, &json!({"type": "LAUNCH", "appId": app_id, "requestId": 1}))?;
     let mut session = String::new();
+    let (mut transport, mut offered) = (String::new(), Instant::now());
     let (started, mut pinged, mut sending) = (Instant::now(), Instant::now(), Instant::now());
     let give_up = |link: &mut Link, session: &str| -> io::Result<Option<&'static str>> {
         if !session.is_empty() {
@@ -348,19 +372,25 @@ fn mirroring(at: SocketAddr, offer: &live::Offer, stop: &AtomicBool, join: &dyn 
                 report("playing");
             }
             // Frames are going out and nothing comes back: the network does not carry them.
-            Some(_) if !*playing && sending.elapsed() > Duration::from_secs(6) => return give_up(&mut link, &session),
-            None if started.elapsed() > Duration::from_secs(10) => return give_up(&mut link, &session),
+            Some(_) if !*playing && sending.elapsed() > Duration::from_secs(8) => return give_up(&mut link, &session),
+            None if started.elapsed() > Duration::from_secs(12) => return give_up(&mut link, &session),
+            // A player that has only just opened can miss the first offer: it is made again.
+            None if !transport.is_empty() && offered.elapsed() > Duration::from_secs(3) => {
+                link.send(&transport, live::NAMESPACE, &offer.message())?;
+                offered = Instant::now();
+            }
             _ => {}
         }
         let Some((space, m)) = link.receive()? else { continue };
         match (space.as_str(), m["type"].as_str().unwrap_or("")) {
             (RECEIVER, "LAUNCH_ERROR") => return Ok(None),
             (RECEIVER, "RECEIVER_STATUS") => match running(&m) {
-                Some((app, _, s, t)) if app == offer.app() && session.is_empty() => {
+                Some((app, _, s, t)) if app == app_id && session.is_empty() => {
                     session = s.to_string();
-                    let transport = t.to_string();
+                    transport = t.to_string();
                     link.send(&transport, CONNECTION, &json!({"type": "CONNECT"}))?;
                     link.send(&transport, live::NAMESPACE, &offer.message())?;
+                    offered = Instant::now();
                 }
                 Some((_, _, s, _)) if !session.is_empty() && s != session => return Ok(Some("Something else started on it")),
                 None if *playing => return Ok(Some("Stopped on the device")),

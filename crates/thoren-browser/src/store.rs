@@ -181,6 +181,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // Screenshot to text (ocr.rs): the letter after Ctrl+Shift
     // While casting: does this PC go quiet ("pc") or keep playing ("off")? (cast/process.rs)
     ("cast_mute", Kind::Choice(&["pc", "off"]), "pc"),
+    // What a box drawn with the OCR tool does.
+    ("ocr_mode", Kind::Choice(&["select", "copy", "qr"]), "select"),
     ("ocr_key", Kind::Choice(&["X", "E", "S", "Y", "Z", "K", "U", "M"]), "X"),
     // volume booster for every tab, in percent (volume.rs)
     ("gx_boost", Kind::Num(100, 300), "100"),

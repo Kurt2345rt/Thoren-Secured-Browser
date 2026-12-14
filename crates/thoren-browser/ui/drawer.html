@@ -141,14 +141,21 @@ function trustButtons(sh) {
   const note = sh.trust === 'once' ? 'Shields come back when you leave this site.' : sh.trust === 'always' ? 'Remembered. Stop any time here or in Settings.' : 'Stops blocking here. "Once" lasts until you leave.';
   return '<div style="display:flex;gap:8px;margin-top:12px">' + row + '</div><div class="muted" style="margin-top:6px">' + note + ' Dangerous-site warnings stay on.</div>';
 }
+// Switching protection off is asked about first: what was pressed waits here for the answer.
+let asking = null;
+const warning = (sh) => '<div style="margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--amber);background:#f5a52417" role="alertdialog">' +
+  '<b style="color:var(--amber)">\u26A0 Turn protection off on ' + esc(sh.host) + '?</b>' +
+  '<div class="muted" style="margin:6px 0 10px">Ads, trackers and fingerprinting scripts will be allowed to load here, so the site can follow what you do. Only do this for a site you trust, or to fix a page that breaks.</div>' +
+  '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-warn="keep">Keep it on</button><button class="btn danger" data-warn="off">Turn off</button></div></div>';
 function shields() {
   const sh = S.shields;
+  if (asking && (asking.host !== sh.host || !sh.on)) asking = null;
   let h = '';
   if (sh.webPage) {
     h += '<div class="card hero"><div class="site"><div class="h">' + esc(sh.host) + '</div>' +
       '<div class="sw' + (sh.on ? ' on' : '') + '" id="siteSw" title="Shields for this site"></div></div>' +
       '<div style="margin-top:6px">' + (sh.on ? '<span class="chip">' + I.shield.replace('<svg', '<svg style="width:13px;height:13px"') + 'Shields up</span>' : '<span class="chip off">' + (sh.trust === 'once' ? 'Trusted until you leave' : sh.trust === 'always' ? 'Always trusted' : 'Shields down for this site') + '</span>') + '</div>' +
-      trustButtons(sh) +
+      (asking ? warning(sh) : trustButtons(sh)) +
       '<div style="margin-top:14px" class="big">' + sh.blocked + '</div><div class="sub">ads, trackers and fingerprinting scripts blocked on this page</div>' +
       (sh.hosts.length ? '<div class="list">' + sh.hosts.map((x) => '<div>' + esc(x) + '</div>').join('') + '</div>' : '') + '</div>';
     if (sh.adsOk !== undefined) h += '<div class="card"><div class="row" style="padding-top:0;padding-bottom:0"><div class="t"><b>Allow ads on this site</b><span>' + (sh.adsOk ? 'Its ads show, so it can earn money. Pop-up and dangerous-site protection stays on' : 'Turn on to support a site or fix a page that breaks. Reloads the page') + '</span></div>' +
@@ -316,8 +323,15 @@ document.addEventListener('click', (e) => {
   const q = (s) => e.target.closest(s);
   let el;
   if ((el = q('[data-set]'))) post({ cmd: 'set', key: el.dataset.set, value: !el.classList.contains('on') });
-  else if ((el = q('#siteSw'))) post({ cmd: 'site-shields', value: !el.classList.contains('on') });
-  else if ((el = q('[data-trust]'))) post({ cmd: 'site-trust', value: el.dataset.trust });
+  else if ((el = q('[data-warn]'))) { if (el.dataset.warn === 'off' && asking && e.isTrusted) post(asking.message); asking = null; render(); }
+  else if ((el = q('#siteSw'))) {
+    if (!el.classList.contains('on')) post({ cmd: 'site-shields', value: true });
+    else { asking = { host: S.shields.host, message: { cmd: 'site-shields', value: false } }; render(); }
+  } else if ((el = q('[data-trust]'))) {
+    const message = { cmd: 'site-trust', value: el.dataset.trust };
+    if (el.dataset.trust === 'no' || !S.shields.on) post(message);
+    else { asking = { host: S.shields.host, message }; render(); }
+  }
   else if ((el = q('#adsSw'))) post({ cmd: 'site-ads', value: !el.classList.contains('on') });
   else if ((el = q('#jsSw'))) post({ cmd: 'site-scripts', value: !el.classList.contains('on') });
   else if ((el = q('#forgetSw'))) post({ cmd: 'site-forget', value: !el.classList.contains('on') });

@@ -715,7 +715,7 @@ function three() {
     return top;
   };
   const end = () => { const w = winner(board); if (!w) return false; game.over = true; game.won = w === 'X'; game.score = w === 'X' ? 1 : 0; msg = w === 'draw' ? 'A draw' : w === 'X' ? 'You win' : 'The computer wins'; if (w === 'draw') { game.over = true; } return true; };
-  const place = (i) => { if (turn !== 'X' || board[i] || pause) return; board[i] = 'X'; beep(660, 60); if (end()) return; turn = 'O'; pause = 0.45; };
+  const place = (i) => { if (turn !== 'X' || board[i] || game.over) return; board[i] = 'X'; beep(660, 60); if (end()) return; turn = 'O'; pause = 0.45; };
   game.key = (k) => { if (k === 'left') cur = cur % 3 ? cur - 1 : cur + 2; else if (k === 'right') cur = cur % 3 < 2 ? cur + 1 : cur - 2; else if (k === 'up') cur = (cur + 6) % 9; else if (k === 'down') cur = (cur + 3) % 9; else if (k === 'fire') place(cur); };
   game.pointer = (px, py, down) => { const x = Math.floor((px - OFF) / S), y = Math.floor((py - OFF) / S); if (x >= 0 && x < 3 && y >= 0 && y < 3) { cur = y * 3 + x; if (down) place(cur); } };
   game.step = (dt) => {

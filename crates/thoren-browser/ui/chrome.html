@@ -88,6 +88,9 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #omni:hover { border-color: var(--line-soft); }
 #omni.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 #lock { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 12px; font-size: 12px; color: var(--sub); white-space: nowrap; flex: none; transition: background var(--dur), color var(--dur); }
+#lock { border: 0; background: transparent; font-family: inherit; cursor: pointer; }
+#lock:hover { background: var(--field); }
+#lock.thoren, #lock.private { cursor: default; }
 #lock svg { width: 15px; height: 15px; }
 #lock.https { color: var(--green); }
 #lock.http { color: var(--red); background: #f0475a1a; }
@@ -223,12 +226,13 @@ body.column.small #wname { display: none; }
   <button id="reload" class="icon" title="Reload (F5)"></button>
   <button id="home" class="icon" title="Home"><svg viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5"/><path d="M6 10v9h4v-5h4v5h4v-9"/></svg></button>
   <div id="omni">
-    <div id="lock"></div>
+    <button id="lock" type="button"></button>
     <input id="addr" spellcheck="false" autocomplete="off">
     <button id="redir" title="Thoren stopped a pop-up or redirect. Click to see it"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg><span></span></button>
     <button id="upd">Update</button>
     <button id="zoomchip" title="Reset zoom"></button>
     <button id="pwkey" class="icon" title="Fill your saved password" style="display:none"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/></svg></button>
+    <button id="mic" class="icon" title="Speak instead of typing (Windows voice typing, Win+H)" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button id="star" class="icon" title="Save this page (Ctrl+D bookmarks it)"><svg viewBox="0 0 24 24"><path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/></svg></button>
   </div>
   <button id="shields" class="icon" title="Thoren Shields"><svg class="s" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span id="count"></span></button>
@@ -771,6 +775,8 @@ $('zoomchip').onclick = () => post({ cmd: 'zoom', delta: 0 });
 $('upd').onclick = () => post({ cmd: 'update-get' });
 $('redir').onclick = () => { const r = $('redir').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'redirect', x: r.left, y: r.bottom + 6 }); };
 $('shields').onclick = () => post({ cmd: 'drawer', name: 'shields' });
+$('lock').onclick = () => post({ cmd: 'site-info' });
+$('mic').onclick = () => post({ cmd: 'voice' });
 // Tells the browser where the maximize button is, so Windows can offer its window layouts there.
 window.maxHover = (on) => $('wmax').classList.toggle('hover', on);
 let maxAt = '';

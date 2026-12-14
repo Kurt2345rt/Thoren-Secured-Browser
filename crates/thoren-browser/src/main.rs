@@ -30,6 +30,7 @@ mod translate;
 mod devices;
 mod discord;
 mod ocr;
+mod voice;
 mod tasks;
 mod unzip;
 mod clarity;
@@ -173,7 +174,8 @@ pub enum Ev {
     OpenFile(u32, Vec<PathBuf>),
     /// A picture of a tab for Screenshot to text, and later the words read from it.
     OcrShot(u32, Vec<u8>),
-    OcrDone(Result<String, String>),
+    OcrDone(u32, Result<ocr::Seen, String>),
+    OcrTranslated(u32, Result<Vec<String>, String>),
     /// Where the picture that was right-clicked is on the page (ocr.rs).
     OcrRect(u32, String),
     /// What video the tab shows, asked before casting it (cast.rs).
@@ -379,7 +381,12 @@ struct App {
     presence: discord::Presence,
     /// A picture was right-clicked: its box on the page (x y w h) and the page's size, read at once.
     ocr_direct: Option<(f64, f64, f64, f64, f64, f64)>,
-    ocr_waiting: bool,
+    /// The lines read off the picture, and what the last QR code said (ocr.rs).
+    ocr_lines: Vec<String>,
+    qr_text: String,
+    /// What this use of the OCR tool does, and what a right-click asked for.
+    ocr_now: String,
+    ocr_as: Option<&'static str>,
     /// Each tab's own volume (percent), the tabs making sound, and when that was last looked at.
     volumes: std::collections::HashMap<u32, u8>,
     audio_ids: Vec<u32>,
@@ -2449,6 +2456,8 @@ impl App {
             "gaming" => self.toggle_gaming(),
             "gaming-side" => self.toggle_side_panel(),
             "cast" if !from_drawer => self.toggle_cast(),
+            "site-info" if !from_drawer => self.site_info(),
+            "voice" if !from_drawer => self.voice_typing(None),
             // window controls (the browser has no system title bar)
             "drag" => {
                 let _ = self.window.drag_window();
@@ -2673,6 +2682,16 @@ impl App {
             "cap-raise" | "cap-keep" if self.mode == Mode::Notice => self.cap_answer(&s("cmd"), b("check")),
             "ocr-again" if self.mode == Mode::Notice => self.start_ocr(),
             "ocr-pick" if self.mode == Mode::Ocr => self.ocr_pick(&v),
+            "ocr-mode" if self.mode == Mode::Ocr => {
+                self.ocr_now = s("mode");
+                self.change_setting("ocr_mode", &json!(s("mode")));
+                self.settings.save();
+            }
+            "ocr-copy" | "ocr-search" | "ocr-link" | "ocr-translate" | "ocr-again" if self.mode == Mode::Ocr => self.ocr_command(&s("cmd"), &v),
+            "qr-copy" if self.mode == Mode::Notice => {
+                pagemenu::set_clipboard(&self.qr_text);
+                self.hide_overlay(true);
+            }
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
@@ -2700,6 +2719,7 @@ impl App {
             "devtools-ok" => self.accept_devtools(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
             "close-ok" => self.close_confirmed(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
             "safety-deep" => self.deep_scan(None),
+            "site-shields" | "site-clear" => self.site_command(&s("cmd")),
             "safety-open" => self.open_checked(v.get("private").and_then(Value::as_bool).unwrap_or(false)),
             "tab-pick" if self.mode == Mode::TabSearch => self.tab_search_pick(&v),
             "prompt-ok" => {
@@ -2831,6 +2851,7 @@ impl App {
                 self.newtab_suggest(id, &s("text"), seq);
             }
             "nt-suggest-end" if internal("newtab") => self.forget_sources(),
+            "voice" if internal("newtab") => self.voice_typing(Some(id)),
             "sc-save" if internal("newtab") => {
                 if self.settings.save_shortcut(&s("orig"), &s("title"), &s("url")) {
                     self.lists_changed();
@@ -2979,7 +3000,8 @@ impl App {
             Ev::DownloadHeld(tab, url, refused) => self.download_held(tab, url, refused),
             Ev::OpenFile(tab, paths) => self.open_media(tab, paths),
             Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
-            Ev::OcrDone(result) => self.ocr_done(result),
+            Ev::OcrDone(version, result) => self.ocr_done(version, result),
+            Ev::OcrTranslated(version, result) => self.ocr_translated(version, result),
             Ev::OcrRect(tab, answer) => self.ocr_rect(tab, &answer),
             Ev::CastVideo(device, answer) => self.cast_video(&device, &answer),
             Ev::TabIcon(site, bytes) => {
@@ -3397,7 +3419,10 @@ fn main() {
         ocr_png: None,
         presence: Default::default(),
         ocr_direct: None,
-        ocr_waiting: false,
+        ocr_lines: Vec::new(),
+        qr_text: String::new(),
+        ocr_now: String::new(),
+        ocr_as: None,
         volumes: Default::default(),
         audio_ids: Vec::new(),
         audio_looked: None,

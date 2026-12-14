@@ -229,6 +229,12 @@ impl App {
         store::save_recent(&self.recent);
         self.closed.retain(|(u, _)| !of_site(u));
 
+        self.wipe_site_data(&url, host, &site, private);
+        self.push_state();
+    }
+
+    /// Removes a site's cookies and stored data, which signs you out of it.
+    pub(crate) fn wipe_site_data(&self, url: &str, host: String, site: &str, private: bool) {
         // Any loaded tab of the same kind reaches the same stored data.
         let Some(core) = self.tabs.iter().filter(|t| t.private == private).find_map(|t| t.view.webview()) else { return };
         let scheme = if url.starts_with("http://") { "http" } else { "https" };
@@ -261,7 +267,6 @@ impl App {
         unsafe {
             let _ = manager.GetCookies(&HSTRING::new(), &found);
         }
-        self.push_state();
     }
 }
 

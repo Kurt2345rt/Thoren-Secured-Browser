@@ -197,7 +197,8 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                     rows.push(("", String::new(), String::new()));
                 }
                 if on_picture {
-                    rows.push(("ocr-pic", String::new(), "Thoren OCR: photo to text".into()));
+                    rows.push(("ocr-pic", String::new(), "Thoren OCR: select or translate text".into()));
+                    rows.push(("qr-scan", String::new(), "Scan QR code (safety checked)".into()));
                 }
                 rows.push(("ocr", String::new(), "Thoren OCR: pick text on the page\u{2026}".into()));
             }
@@ -433,7 +434,14 @@ impl App {
             "translate" => { self.translate_from.clear(); self.translate_here(tab, &to) }
             "deep" => self.deep_scan_page(tab),
             "ocr" => { self.ocr_direct = None; self.start_ocr() }
-            "ocr-pic" => self.ocr_picture(tab),
+            "ocr-pic" => {
+                self.ocr_as = Some("select");
+                self.ocr_picture(tab);
+            }
+            "qr-scan" => {
+                self.ocr_as = Some("qr");
+                self.ocr_picture(tab);
+            }
             "qr" => self.show_qr(arg),
             "cast" => self.open_cast(),
             "source" => self.open_tab_from(&format!("view-source:{arg}"), private, false, true, None),

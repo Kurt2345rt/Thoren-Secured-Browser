@@ -221,6 +221,79 @@ impl Sources {
     }
 }
 
+/// The answer to a sum such as "12*(3+4)" or "15% * 80"; None when the text is not a sum.
+pub fn calculate(typed: &str) -> Option<String> {
+    let s: Vec<char> = typed.chars().filter(|c| !c.is_whitespace() && *c != ',').map(|c| match c { 'x' | 'X' | '×' => '*', '÷' => '/', c => c }).collect();
+    if s.len() > 60 || !s.iter().all(|c| c.is_ascii_digit() || "+-*/().^%".contains(*c)) || !s.windows(2).any(|w| "+-*/^%".contains(w[1]) && (w[0].is_ascii_digit() || w[0] == ')')) {
+        return None;
+    }
+    let mut at = 0;
+    let v = sum(&s, &mut at, 0)?;
+    if at != s.len() || !v.is_finite() || v.abs() >= 1e15 {
+        return None;
+    }
+    let text = format!("{v:.10}");
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    Some(if text == "-0" { "0".into() } else { text.into() })
+}
+
+/// Reads a sum: `floor` is how tightly the sign before it holds (0 adding, 1 multiplying, 2 powers).
+fn sum(s: &[char], at: &mut usize, floor: u8) -> Option<f64> {
+    if *at > s.len() {
+        return None;
+    }
+    let mut left = match *s.get(*at)? {
+        '-' => {
+            *at += 1;
+            -sum(s, at, 2)?
+        }
+        '(' => {
+            *at += 1;
+            let v = sum(s, at, 0)?;
+            if s.get(*at) != Some(&')') {
+                return None;
+            }
+            *at += 1;
+            v
+        }
+        _ => {
+            let from = *at;
+            while s.get(*at).is_some_and(|c| c.is_ascii_digit() || *c == '.') {
+                *at += 1;
+            }
+            s[from..*at].iter().collect::<String>().parse().ok()?
+        }
+    };
+    loop {
+        if s.get(*at) == Some(&'%') {
+            *at += 1;
+            left /= 100.0;
+            continue;
+        }
+        let Some(&sign) = s.get(*at) else { break };
+        let strength = match sign {
+            '+' | '-' => 0,
+            '*' | '/' => 1,
+            '^' => 2,
+            _ => break,
+        };
+        if strength < floor {
+            break;
+        }
+        *at += 1;
+        // Powers group from the right, the others from the left.
+        let right = sum(s, at, if sign == '^' { 2 } else { strength + 1 })?;
+        left = match sign {
+            '+' => left + right,
+            '-' => left - right,
+            '*' => left * right,
+            '/' => left / right,
+            _ => left.powf(right),
+        };
+    }
+    Some(left)
+}
+
 fn page_row(p: &Page) -> Row {
     let title = if p.title.is_empty() { plain(&p.url).to_string() } else { p.title.clone() };
     Row { kind: if p.saved { "bookmark" } else { "history" }, title, url: p.url.clone(), show: plain(&p.url).to_string() }
@@ -238,6 +311,7 @@ pub fn rows(typed: &str, from: &Sources, address: Option<&str>, search: &str, no
     let short = short.strip_prefix("www.").unwrap_or(short);
     let (sites, sure) = if short.is_empty() || short.contains([' ', '/']) { (Vec::new(), false) } else { from.sites(short, now) };
     let mut sites = sites.into_iter();
+    let answer = calculate(text);
     let mut list = Vec::new();
     let searching = Row { kind: "search", title: String::new(), url: search.to_string(), show: text.to_string() };
     match address {
@@ -248,6 +322,10 @@ pub fn rows(typed: &str, from: &Sources, address: Option<&str>, search: &str, no
             }
             list.push(searching);
         }
+    }
+    // A sum is answered as it is typed; a click on the answer copies it.
+    if let Some(a) = answer {
+        list.push(Row { kind: "calc", title: "Click to copy".into(), url: search.to_string(), show: format!("= {a}") });
     }
     for row in sites.chain(from.matches(short, now)) {
         if list.len() < MAX_ROWS && !list.iter().any(|r| r.kind != "search" && plain(&r.url) == plain(&row.url)) {
@@ -348,6 +426,11 @@ impl App {
     /// A row was clicked; the middle button opens it in a new tab.
     pub(crate) fn suggestion_clicked(&mut self, i: usize, new_tab: bool) {
         if self.mode != Mode::Suggest {
+            return;
+        }
+        if let Some(answer) = self.sugg.rows.get(i).filter(|r| r.kind == "calc").map(|r| r.show.trim_start_matches("= ").to_string()) {
+            crate::pagemenu::set_clipboard(&answer);
+            self.end_suggestions();
             return;
         }
         let Some(url) = self.sugg.rows.get(i).map(|r| r.url.clone()) else { return };
@@ -480,6 +563,16 @@ fn parse_ideas(body: &str, asked: &str) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sums_are_answered() {
+        for (typed, want) in [("12*(3+4)", "84"), ("2 + 3 x 4", "14"), ("2^3^2", "512"), ("15% * 80", "12"), ("10/4", "2.5"), ("-3+1", "-2")] {
+            assert_eq!(super::calculate(typed).as_deref(), Some(want), "{typed}");
+        }
+        for typed in ["rust", "42", "-5", "1/0", "2+", "(1+2", "192.168.1.1", "youtube.com/x"] {
+            assert_eq!(super::calculate(typed), None, "{typed}");
+        }
+    }
 
     #[test]
     fn ideas_from_the_search_engine() {

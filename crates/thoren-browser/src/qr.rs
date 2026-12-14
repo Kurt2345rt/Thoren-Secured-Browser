@@ -1,4 +1,4 @@
-//! A QR code of a page's address, made on this PC (byte mode, error correction level M, every
+//! QR codes, made and read on this PC. Making: a page's address (byte mode, error correction level M, every
 //! size from 1 to 40), so no address is sent to a QR website.
 
 /// Check words in each block, and the number of blocks, for sizes 1 to 40 at level M.
@@ -286,6 +286,382 @@ fn encode(text: &[u8]) -> Option<Grid> {
     Some(grid)
 }
 
+/* Reading a QR code out of a picture of the screen. Codes on a screen are flat and sharp, so
+   there is no correction for perspective: a photo of a code at an angle is not read. */
+
+/// Check words in each block, and the number of blocks, for levels L, M, Q and H.
+const EC_CHECK: [[usize; 40]; 4] = [
+    [7, 10, 15, 20, 26, 18, 20, 24, 30, 18, 20, 24, 26, 30, 22, 24, 28, 30, 28, 28, 28, 28, 30, 30, 26, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    CHECK,
+    [13, 22, 18, 26, 18, 24, 18, 22, 20, 24, 28, 26, 24, 20, 30, 24, 28, 28, 26, 30, 28, 30, 30, 30, 30, 28, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+    [17, 28, 22, 16, 22, 28, 26, 26, 24, 28, 24, 28, 22, 24, 24, 30, 28, 28, 26, 28, 30, 24, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30, 30],
+];
+const EC_BLOCKS: [[usize; 40]; 4] = [
+    [1, 1, 1, 1, 1, 2, 2, 2, 2, 4, 4, 4, 4, 4, 6, 6, 6, 6, 7, 8, 8, 9, 9, 10, 12, 12, 12, 13, 14, 15, 16, 17, 18, 19, 19, 20, 21, 22, 24, 25],
+    BLOCKS,
+    [1, 1, 2, 2, 4, 4, 6, 6, 8, 8, 8, 10, 12, 16, 12, 17, 16, 18, 21, 20, 23, 23, 25, 27, 29, 34, 34, 35, 38, 40, 43, 45, 48, 51, 53, 56, 59, 62, 65, 68],
+    [1, 1, 2, 4, 4, 4, 5, 6, 8, 8, 11, 11, 16, 16, 18, 16, 19, 21, 25, 25, 25, 34, 30, 32, 35, 37, 40, 42, 45, 48, 51, 54, 57, 60, 63, 66, 70, 74, 77, 81],
+];
+
+fn power(mut n: usize) -> u8 {
+    let mut x = 1u8;
+    n %= 255;
+    while n > 0 {
+        x = times(x, 2);
+        n -= 1;
+    }
+    x
+}
+
+fn inverse(x: u8) -> u8 {
+    (1..=255u8).find(|y| times(x, *y) == 1).unwrap_or(0)
+}
+
+/// Reed-Solomon: repairs a block (words followed by `check` check words) in place.
+fn repair(block: &mut [u8], check: usize) -> Option<()> {
+    let syndromes = |b: &[u8]| -> Vec<u8> { (0..check).map(|i| b.iter().fold(0, |a, v| times(a, power(i)) ^ v)).collect() };
+    let s = syndromes(block);
+    if s.iter().all(|v| *v == 0) {
+        return Some(());
+    }
+    // Berlekamp-Massey: the shortest rule the syndromes follow.
+    let (mut now, mut before) = (vec![1u8], vec![1u8]);
+    let (mut length, mut gap, mut last) = (0usize, 1usize, 1u8);
+    for n in 0..check {
+        let off = (1..=length).fold(s[n], |a, i| a ^ times(now.get(i).copied().unwrap_or(0), s[n - i]));
+        if off == 0 {
+            gap += 1;
+            continue;
+        }
+        let kept = now.clone();
+        let scale = times(off, inverse(last));
+        now.resize(now.len().max(before.len() + gap), 0);
+        for (i, v) in before.iter().enumerate() {
+            now[i + gap] ^= times(scale, *v);
+        }
+        if 2 * length <= n {
+            (length, before, last, gap) = (n + 1 - length, kept, off, 1);
+        } else {
+            gap += 1;
+        }
+    }
+    if length * 2 > check {
+        return None;
+    }
+    // Which words are wrong: those whose position satisfies the rule.
+    let wrong: Vec<(usize, u8)> = (0..block.len())
+        .filter_map(|at| {
+            let x = power(block.len() - 1 - at);
+            let back = inverse(x);
+            let (sum, _) = now.iter().fold((0u8, 1u8), |(sum, p), c| (sum ^ times(*c, p), times(p, back)));
+            (sum == 0).then_some((at, x))
+        })
+        .collect();
+    if wrong.len() != length {
+        return None;
+    }
+    // How wrong each is: solve the first `length` syndromes.
+    let n = wrong.len();
+    let mut table: Vec<Vec<u8>> = (0..n)
+        .map(|row| {
+            let mut line: Vec<u8> = wrong.iter().map(|(_, x)| (0..row).fold(1, |a, _| times(a, *x))).collect();
+            line.push(s[row]);
+            line
+        })
+        .collect();
+    for col in 0..n {
+        let pivot = (col..n).find(|r| table[*r][col] != 0)?;
+        table.swap(col, pivot);
+        let scale = inverse(table[col][col]);
+        table[col].iter_mut().for_each(|v| *v = times(*v, scale));
+        let top = table[col].clone();
+        for (r, line) in table.iter_mut().enumerate() {
+            let f = line[col];
+            if r != col && f != 0 {
+                line.iter_mut().zip(&top).for_each(|(v, t)| *v ^= times(*t, f));
+            }
+        }
+    }
+    for (i, (at, _)) in wrong.iter().enumerate() {
+        block[*at] ^= table[i][n];
+    }
+    syndromes(block).iter().all(|v| *v == 0).then_some(())
+}
+
+/// The words of the data, from the data words: numbers, letters and bytes.
+fn words_of(data: &[u8], version: usize) -> Option<String> {
+    const ALNUM: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:";
+    let mut at = 0usize;
+    let mut take = |n: usize| -> Option<usize> {
+        if at + n > data.len() * 8 {
+            return None;
+        }
+        let v = (at..at + n).fold(0, |a, i| a << 1 | usize::from((data[i / 8] >> (7 - i % 8)) & 1));
+        at += n;
+        Some(v)
+    };
+    let group = if version <= 9 { 0 } else if version <= 26 { 1 } else { 2 };
+    let mut out: Vec<u8> = Vec::new();
+    loop {
+        match take(4).unwrap_or(0) {
+            0 => break,
+            0b0001 => {
+                let mut left = take([10, 12, 14][group])?;
+                while left > 0 {
+                    let n = left.min(3);
+                    let v = take([4, 7, 10][n - 1])?;
+                    out.extend(format!("{v:0n$}").bytes());
+                    left -= n;
+                }
+            }
+            0b0010 => {
+                let mut left = take([9, 11, 13][group])?;
+                while left >= 2 {
+                    let v = take(11)?;
+                    out.push(*ALNUM.get(v / 45)?);
+                    out.push(ALNUM[v % 45]);
+                    left -= 2;
+                }
+                if left == 1 {
+                    out.push(*ALNUM.get(take(6)?)?);
+                }
+            }
+            0b0100 => {
+                for _ in 0..take([8, 16, 16][group])? {
+                    out.push(take(8)? as u8);
+                }
+            }
+            // Which alphabet follows: what is read is taken as UTF-8 anyway.
+            0b0111 => {
+                let first = take(8)?;
+                if first & 0x80 != 0 {
+                    take(if first & 0xC0 == 0x80 { 8 } else { 16 })?;
+                }
+            }
+            0b0011 => {
+                take(16)?;
+            }
+            0b0101 => {}
+            0b1001 => {
+                take(8)?;
+            }
+            _ => return None,
+        }
+    }
+    (!out.is_empty()).then(|| String::from_utf8_lossy(&out).into_owned())
+}
+
+/// Reads the code from its squares (dark or not), `size` to a side.
+fn decode(size: usize, dark: &[bool]) -> Option<String> {
+    let version = (size.checked_sub(17)?) / 4;
+    if !(1..=40).contains(&version) || size != version * 4 + 17 {
+        return None;
+    }
+    let at = |x: usize, y: usize| dark[y * size + x];
+    // The level and mask are written twice beside the corner squares.
+    let first: Vec<(usize, usize)> = (0..15).map(|i| match i { 0..=5 => (8, i), 6 => (8, 7), 7 => (8, 8), 8 => (7, 8), _ => (14 - i, 8) }).collect();
+    let second: Vec<(usize, usize)> = (0..15).map(|i| if i < 8 { (size - 1 - i, 8) } else { (8, size - 15 + i) }).collect();
+    let read: Vec<u32> = [first, second].iter().map(|places| places.iter().enumerate().fold(0, |a, (i, (x, y))| a | u32::from(at(*x, *y)) << i)).collect();
+    let (wrong, data) = (0..32u32)
+        .map(|data| {
+            let mut rest = data;
+            for _ in 0..10 {
+                rest = (rest << 1) ^ ((rest >> 9) * 0x537);
+            }
+            let bits = (data << 10 | rest) ^ 0x5412;
+            (read.iter().map(|r| (r ^ bits).count_ones()).min().unwrap_or(15), data)
+        })
+        .min()?;
+    if wrong > 3 {
+        return None;
+    }
+    // The two level bits as written: 01 L, 00 M, 11 Q, 10 H.
+    let level = [1usize, 0, 3, 2][(data >> 3) as usize];
+    let mask = data & 7;
+
+    let mut grid = Grid { size, dark: vec![false; size * size], fixed: vec![false; size * size] };
+    grid.patterns(version);
+    grid.dark.copy_from_slice(dark);
+    grid.mask(mask);
+    let total = raw_modules(version) / 8;
+    let mut words = vec![0u8; total];
+    let mut i = 0;
+    let mut right = size as isize - 1;
+    while right >= 1 {
+        if right == 6 {
+            right = 5;
+        }
+        for step in 0..size {
+            for j in 0..2 {
+                let x = (right - j) as usize;
+                let y = if (right + 1) & 2 == 0 { size - 1 - step } else { step };
+                if !grid.fixed[y * size + x] && i < total * 8 {
+                    words[i / 8] |= u8::from(grid.dark[y * size + x]) << (7 - i % 8);
+                    i += 1;
+                }
+            }
+        }
+        right -= 2;
+    }
+
+    // Unweave the blocks, repair each, and put the data words back in order.
+    let (blocks, check) = (EC_BLOCKS[level][version - 1], EC_CHECK[level][version - 1]);
+    let short = blocks - total % blocks;
+    let short_data = total / blocks - check;
+    let mut parts: Vec<Vec<u8>> = vec![Vec::new(); blocks];
+    let mut next = words.into_iter();
+    for i in 0..=short_data {
+        for (b, part) in parts.iter_mut().enumerate() {
+            if i < short_data + usize::from(b >= short) {
+                part.push(next.next()?);
+            }
+        }
+    }
+    for _ in 0..check {
+        for part in &mut parts {
+            part.push(next.next()?);
+        }
+    }
+    let mut out = Vec::new();
+    for part in &mut parts {
+        repair(part, check)?;
+        out.extend_from_slice(&part[..part.len() - check]);
+    }
+    words_of(&out, version)
+}
+
+/// The five stripes through the middle of a corner square are 1, 1, 3, 1, 1 wide.
+fn finder(runs: &[usize]) -> Option<f64> {
+    let unit = runs.iter().sum::<usize>() as f64 / 7.0;
+    let fits = runs.iter().zip([1.0, 1.0, 3.0, 1.0, 1.0]).all(|(r, want)| (*r as f64 - want * unit).abs() <= unit * if want > 1.0 { 1.2 } else { 0.6 });
+    (unit >= 1.0 && fits).then_some(unit)
+}
+
+/// Checks the stripes along a line through `(x, y)`, and gives the true middle along it.
+fn across(dark: &[bool], w: usize, h: usize, x: usize, y: usize, down: bool) -> Option<(f64, f64)> {
+    let (at, end) = if down { (y, h) } else { (x, w) };
+    let get = |i: usize| if down { dark[i * w + x] } else { dark[y * w + i] };
+    if !get(at) {
+        return None;
+    }
+    let mut runs = [0usize; 5];
+    let (mut i, mut start) = (at as isize, at);
+    for (slot, colour) in [(2, true), (1, false), (0, true)] {
+        while i >= 0 && get(i as usize) == colour {
+            runs[slot] += 1;
+            if slot == 2 {
+                start = i as usize;
+            }
+            i -= 1;
+        }
+    }
+    let mut i = at + 1;
+    for (slot, colour) in [(2, true), (3, false), (4, true)] {
+        while i < end && get(i) == colour {
+            runs[slot] += 1;
+            i += 1;
+        }
+    }
+    let unit = finder(&runs)?;
+    Some((start as f64 + runs[2] as f64 / 2.0, unit))
+}
+
+/// The corner squares of codes in the picture: middle and width of one small square.
+fn corners(dark: &[bool], w: usize, h: usize) -> Vec<(f64, f64, f64)> {
+    let mut found: Vec<(f64, f64, f64, u32)> = Vec::new();
+    for y in 0..h {
+        let line = &dark[y * w..(y + 1) * w];
+        // The row as stripes: (colour, where it starts, how long).
+        let mut runs: Vec<(bool, usize, usize)> = Vec::new();
+        for (x, d) in line.iter().enumerate() {
+            match runs.last_mut() {
+                Some(r) if r.0 == *d => r.2 += 1,
+                _ => runs.push((*d, x, 1)),
+            }
+        }
+        for five in runs.windows(5) {
+            if !five[0].0 || finder(&five.iter().map(|r| r.2).collect::<Vec<_>>()).is_none() {
+                continue;
+            }
+            let middle = five[2].1 + five[2].2 / 2;
+            let Some((cy, _)) = across(dark, w, h, middle, y, true) else { continue };
+            let Some((cx, unit)) = across(dark, w, h, middle, cy as usize, false) else { continue };
+            match found.iter_mut().find(|c| (c.0 - cx).abs() < c.2 * 4.0 && (c.1 - cy).abs() < c.2 * 4.0) {
+                Some(c) => {
+                    let n = f64::from(c.3);
+                    *c = ((c.0 * n + cx) / (n + 1.0), (c.1 * n + cy) / (n + 1.0), (c.2 * n + unit) / (n + 1.0), c.3 + 1);
+                }
+                None => found.push((cx, cy, unit, 1)),
+            }
+        }
+    }
+    found.sort_by(|a, b| b.3.cmp(&a.3));
+    found.truncate(12);
+    found.into_iter().map(|c| (c.0, c.1, c.2)).collect()
+}
+
+fn read_dark(dark: &[bool], w: usize, h: usize) -> Option<String> {
+    let marks = corners(dark, w, h);
+    for (a, corner) in marks.iter().enumerate() {
+        for (b, right) in marks.iter().enumerate() {
+            for (c, low) in marks.iter().enumerate() {
+                if a == b || a == c || b == c {
+                    continue;
+                }
+                let (ux, uy) = (right.0 - corner.0, right.1 - corner.1);
+                let (vx, vy) = (low.0 - corner.0, low.1 - corner.1);
+                let (u, v) = (ux.hypot(uy), vx.hypot(vy));
+                // Two sides of the same length, square to each other, turning the right way.
+                if (u - v).abs() > u * 0.08 || (ux * vx + uy * vy).abs() > u * v * 0.08 || ux * vy - uy * vx <= 0.0 {
+                    continue;
+                }
+                let unit = (corner.2 + right.2 + low.2) / 3.0;
+                let guess = ((u / unit + 7.0 - 17.0) / 4.0).round() as i64;
+                for version in [guess, guess - 1, guess + 1] {
+                    if !(1..=40).contains(&version) {
+                        continue;
+                    }
+                    let size = version as usize * 4 + 17;
+                    let span = (size - 7) as f64;
+                    let mut grid = Vec::with_capacity(size * size);
+                    for j in 0..size {
+                        for i in 0..size {
+                            let (s, t) = ((i as f64 - 3.0) / span, (j as f64 - 3.0) / span);
+                            let x = corner.0 + s * ux + t * vx;
+                            let y = corner.1 + s * uy + t * vy;
+                            let inside = x >= 0.0 && y >= 0.0 && (x as usize) < w && (y as usize) < h;
+                            grid.push(inside && dark[y as usize * w + x as usize]);
+                        }
+                    }
+                    if let Some(text) = decode(size, &grid) {
+                        return Some(text);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+/// What a QR code in the picture says, if there is one. `gray` is one brightness per pixel.
+pub fn read(gray: &[u8], w: usize, h: usize) -> Option<String> {
+    if w < 21 || h < 21 || gray.len() < w * h {
+        return None;
+    }
+    let (low, high) = gray.iter().fold((255u8, 0u8), |(l, hi), v| (l.min(*v), hi.max(*v)));
+    if high - low < 60 {
+        return None;
+    }
+    let middle = ((u16::from(low) + u16::from(high)) / 2) as u8;
+    let mut dark: Vec<bool> = gray[..w * h].iter().map(|v| *v < middle).collect();
+    if let Some(text) = read_dark(&dark, w, h) {
+        return Some(text);
+    }
+    // A light code on a dark page.
+    dark.iter_mut().for_each(|d| *d = !*d);
+    read_dark(&dark, w, h)
+}
+
 /// The code as a picture, black on white with the quiet border cameras need.
 pub fn svg(text: &str) -> Option<String> {
     let grid = encode(text.as_bytes())?;
@@ -304,6 +680,67 @@ pub fn svg(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A picture of the code, `scale` pixels to a square, turned a quarter `turns` times.
+    fn picture(grid: &Grid, scale: usize, turns: usize) -> (Vec<u8>, usize) {
+        let side = (grid.size + 8) * scale;
+        let mut out = vec![255u8; side * side];
+        for y in 0..grid.size * scale {
+            for x in 0..grid.size * scale {
+                if grid.dark[y / scale * grid.size + x / scale] {
+                    let (mut px, mut py) = (x + 4 * scale, y + 4 * scale);
+                    for _ in 0..turns {
+                        (px, py) = (side - 1 - py, px);
+                    }
+                    out[py * side + px] = 0;
+                }
+            }
+        }
+        (out, side)
+    }
+
+    #[test]
+    fn codes_in_a_picture_are_read_back() {
+        for (text, scale, turns) in [("https://a.io", 3, 0), ("https://example.com/some/longer/path?x=1", 5, 1), (&"long text ".repeat(40), 2, 2), ("WIFI:S:home;T:WPA;P:secret;;", 4, 3)] {
+            let (p, side) = picture(&encode(text.as_bytes()).unwrap(), scale, turns);
+            assert_eq!(read(&p, side, side).as_deref(), Some(text), "{scale} {turns}");
+            // Light on dark too.
+            let flipped: Vec<u8> = p.iter().map(|v| 255 - v).collect();
+            assert_eq!(read(&flipped, side, side).as_deref(), Some(text));
+        }
+        assert_eq!(read(&vec![255; 10_000], 100, 100), None);
+    }
+
+    #[test]
+    fn a_damaged_code_is_repaired() {
+        let text = "https://example.com/damaged";
+        let mut grid = encode(text.as_bytes()).unwrap();
+        // A logo in the middle, as many codes have.
+        let mid = grid.size / 2;
+        for y in mid - 2..=mid + 2 {
+            for x in mid - 2..=mid + 2 {
+                grid.dark[y * grid.size + x] = false;
+            }
+        }
+        let (p, side) = picture(&grid, 4, 0);
+        assert_eq!(read(&p, side, side).as_deref(), Some(text));
+        let mut block: Vec<u8> = vec![32, 91, 11, 120, 209, 114, 220, 77, 67, 64, 236, 17, 236, 17, 236, 17, 196, 35, 39, 119, 235, 215, 231, 226, 93, 23];
+        let good = block.clone();
+        for at in [0, 7, 13, 20, 25] {
+            block[at] ^= 0x5A;
+        }
+        assert_eq!(repair(&mut block, 10), Some(()));
+        assert_eq!(block, good);
+    }
+
+    /// The published number of data words at the other levels: checks their tables.
+    #[test]
+    fn the_other_levels_match_the_standard() {
+        let words = |level: usize, v: usize| raw_modules(v) / 8 - EC_CHECK[level][v - 1] * EC_BLOCKS[level][v - 1];
+        for (v, l, q, h) in [(1, 19, 13, 9), (10, 274, 154, 122), (20, 861, 485, 385), (27, 1468, 808, 628), (40, 2956, 1666, 1276)] {
+            assert_eq!((words(0, v), words(2, v), words(3, v)), (l, q, h), "size {v}");
+        }
+    }
 
     /// The published number of data words for every size at level M: checks both tables.
     #[test]

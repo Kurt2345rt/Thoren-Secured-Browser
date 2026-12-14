@@ -43,26 +43,68 @@ html, body { background: var(--raised); }
 /* Screenshot to text: the page, dimmed, with a clear box where the words are. */
 #ocr { background: #000; overflow: hidden; cursor: crosshair; user-select: none; inset: 0; }
 #ocr img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
-#ocrdim { position: absolute; inset: 0; background: rgba(5, 9, 22, .6); animation: ocrIn .16s ease-out; transition: opacity .12s; }
-#ocr.drawing #ocrdim, #ocr.reading #ocrdim { opacity: 0; }
+#ocrdim { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0, rgba(20, 32, 70, .5), rgba(5, 9, 22, .68)); animation: ocrIn .2s ease-out; transition: opacity .12s; }
+#ocr.drawing #ocrdim, #ocr.reading #ocrdim, #ocr.live #ocrdim { opacity: 0; }
 @keyframes ocrIn { from { opacity: 0; } }
 #ocrsweep { position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(61, 123, 255, .16) 35%, rgba(34, 197, 235, .42) 50%, rgba(61, 123, 255, .16) 65%, transparent); animation: ocrSweep .5s cubic-bezier(.35, .6, .2, 1) forwards; }
 @keyframes ocrSweep { to { left: 110%; opacity: 0; } }
-#ocrbox { position: absolute; display: none; border-radius: 9px; border: 2px solid var(--accent-2); box-shadow: 0 0 0 100vmax rgba(5, 9, 22, .6), 0 0 22px 2px rgba(34, 197, 235, .55), inset 0 0 0 1px rgba(255, 255, 255, .35); pointer-events: none; overflow: hidden; }
+#ocrbox { position: absolute; display: none; border-radius: 10px; border: 2px solid var(--accent-2); box-shadow: 0 0 0 100vmax rgba(5, 9, 22, .6), 0 0 26px 3px rgba(34, 197, 235, .5), inset 0 0 0 1px rgba(255, 255, 255, .35); pointer-events: none; overflow: hidden; }
 #ocrbox.on { display: block; }
-#ocrbox i { position: absolute; width: 14px; height: 14px; border: 3px solid #fff; }
-#ocrbox i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 9px; }
-#ocrbox i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 9px; }
-#ocrbox i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 9px; }
-#ocrbox i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 9px; }
-#ocr.reading #ocrbox::after { content: ""; position: absolute; left: 0; right: 0; height: 40%; top: -40%; background: linear-gradient(transparent, rgba(34, 197, 235, .45), transparent); animation: ocrScan .9s ease-in-out infinite; }
+#ocrbox i { position: absolute; width: 16px; height: 16px; border: 3px solid #fff; }
+#ocrbox i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
+#ocrbox i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 10px; }
+#ocrbox i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 10px; }
+#ocrbox i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 10px; }
+#ocr.reading #ocrbox::after { content: ""; position: absolute; left: 0; right: 0; height: 40%; top: -40%; background: linear-gradient(transparent, rgba(34, 197, 235, .5), transparent); animation: ocrScan .9s ease-in-out infinite; }
 @keyframes ocrScan { to { top: 100%; } }
-#ocrtag { position: absolute; display: none; padding: 5px 11px; border-radius: 12px; background: #0b1020e6; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
-#ocr.reading #ocrtag { display: block; }
-#ocrhint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 9px 16px; border-radius: 18px; background: #0b1020e6; color: #fff; font-size: 13px; pointer-events: none; animation: ocrHint .3s .12s var(--ease) both; }
-#ocrhint b { color: var(--accent-2); }
-#ocr.drawing #ocrhint, #ocr.reading #ocrhint { opacity: 0; transition: opacity .15s; }
-@keyframes ocrHint { from { opacity: 0; transform: translate(-50%, -8px); } }
+#ocrtag { position: absolute; display: none; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0008; }
+#ocrtag s { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-2); animation: spin .7s linear infinite; text-decoration: none; }
+#ocr.reading #ocrtag { display: flex; }
+/* The card at the top while the box is drawn. */
+#ocrtop { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); padding: 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: 0 18px 50px #000a; cursor: default; animation: ocrTop .32s .06s var(--ease) both; }
+@keyframes ocrTop { from { opacity: 0; transform: translate(-50%, -12px) scale(.97); } }
+#ocr.drawing #ocrtop, #ocr.reading #ocrtop, #ocr.live #ocrtop { display: none; }
+.o-head { display: flex; align-items: center; gap: 9px; margin: 0 2px 10px; font-weight: 700; font-size: 14px; }
+.o-head kbd { margin-left: auto; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); font: 600 10.5px "Segoe UI", sans-serif; color: var(--muted); }
+.o-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--grad); display: grid; place-items: center; flex: none; }
+.o-mark svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; }
+#ocrmodes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; border-radius: 13px; background: var(--field); border: 1px solid var(--line-soft); }
+#ocrmodes button { display: flex; align-items: center; gap: 7px; border-radius: 10px; padding: 8px 14px; color: var(--sub); font-weight: 600; font-size: 12.5px; transition: background var(--dur), color var(--dur); }
+#ocrmodes button:hover { background: var(--hover); color: var(--text); }
+#ocrmodes button.on { background: var(--grad); color: #fff; box-shadow: 0 4px 14px var(--accent-soft); }
+#ocrmodes svg { width: 15px; height: 15px; }
+#ocrhint { margin-top: 9px; text-align: center; font-size: 12px; color: var(--muted); }
+/* The words that were found: on the picture, and in a panel beside it. */
+#ocrlines, #ocrpanel { display: none; }
+#ocr.live { cursor: default; }
+#ocr.live #ocrlines { display: block; }
+.ol { position: absolute; white-space: pre; line-height: 1; border-radius: 5px; color: transparent; background: rgba(61, 123, 255, .16); box-shadow: 0 0 0 1px rgba(34, 197, 235, .7); cursor: text; user-select: text; font-family: "Segoe UI", sans-serif; overflow: visible; animation: ocrIn .25s ease-out both; }
+.ol:hover { background: rgba(34, 197, 235, .28); }
+.ol span { display: inline-block; transform-origin: left center; }
+.ol::selection, .ol span::selection { background: rgba(61, 123, 255, .6); }
+.ol.other { background: #0b1020; color: #fff; }
+.ol.other:hover { background: #0b1020; }
+#ocr.live #ocrpanel { display: flex; flex-direction: column; gap: 10px; position: absolute; top: 14px; right: 14px; width: min(340px, calc(100% - 28px)); max-height: calc(100% - 28px); padding: 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: 0 22px 60px #000c; cursor: default; animation: ocrPanel .28s var(--ease) both; }
+#ocr.live #ocrpanel.left { right: auto; left: 14px; }
+#ocr.live #ocrpanel.low { top: auto; left: 10px; right: 10px; bottom: 10px; width: auto; max-height: 55%; }
+@keyframes ocrPanel { from { opacity: 0; transform: translateY(14px); } }
+#ocrpanel header { display: flex; align-items: center; gap: 10px; }
+#ocrpanel header b { display: block; font-size: 14px; }
+#ocrpanel header small { display: block; font-size: 11.5px; color: var(--muted); }
+#ocrpanel header .icon { margin-left: auto; width: 30px; height: 30px; }
+#ocrtext { flex: 1 1 auto; min-height: 56px; overflow-y: auto; padding: 11px 13px; border-radius: 12px; background: var(--field); border: 1px solid var(--line); font-size: 14px; line-height: 1.6; cursor: text; user-select: text; overflow-wrap: anywhere; }
+#ocrtext div { user-select: text; }
+#ocrnote { font-size: 11.5px; color: var(--muted); }
+#ocrnote.good { color: var(--green); font-weight: 600; }
+.o-main { display: flex; gap: 8px; }
+.o-main button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 8px; border-radius: 11px; border: 1px solid var(--line); background: var(--raised); font-weight: 600; font-size: 12.5px; transition: background var(--dur), transform var(--dur) var(--ease); }
+.o-main button:hover { background: var(--hover); }
+.o-main button.o-go { background: var(--grad); border-color: transparent; color: #fff; }
+.o-main button:active, .o-more button:active { transform: scale(.97); }
+.o-main svg, .o-more svg { width: 15px; height: 15px; }
+.o-more { display: flex; flex-wrap: wrap; gap: 6px; }
+.o-more button { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 9px; border: 1px solid var(--line-soft); color: var(--sub); font-size: 12px; transition: background var(--dur), color var(--dur); }
+.o-more button:hover { background: var(--hover); color: var(--text); }
 #prompt { padding: 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; inset: 0; }
 #prompt h3 { margin: 0 0 12px; font-size: 14px; }
 label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4px; }
@@ -251,7 +293,11 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 <div id="closeask" class="box"></div>
 <div id="tabs" class="box"><input id="tq" placeholder="Search tabs" spellcheck="false" autocomplete="off"><button id="torg" hidden></button><div id="tl"></div></div>
 <div id="splash" class="box"></div>
-<div id="ocr" class="box"><img id="ocrimg" alt=""><div id="ocrdim"></div><div id="ocrsweep"></div><div id="ocrbox"><i></i><i></i><i></i><i></i></div><div id="ocrtag">Reading…</div><div id="ocrhint">Drag a box around the words to copy &nbsp;·&nbsp; <b>Esc</b> to cancel</div></div>
+<div id="ocr" class="box"><img id="ocrimg" alt=""><div id="ocrdim"></div><div id="ocrsweep"></div><div id="ocrbox"><i></i><i></i><i></i><i></i></div><div id="ocrtag"><s></s>Reading the words…</div><div id="ocrlines"></div>
+  <div id="ocrtop"><div class="o-head"><span class="o-mark"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></svg></span>Thoren OCR<kbd>Esc</kbd></div>
+    <div id="ocrmodes"><button data-mode="select"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 4v16M9 20h6"/></svg>Select text</button><button data-mode="copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>Copy at once</button><button data-mode="qr"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h1"/></svg>Scan QR</button></div>
+    <div id="ocrhint"></div></div>
+  <aside id="ocrpanel" aria-label="Text found"></aside></div>
 <div id="sug" class="box" role="listbox"></div>
 <div id="find" class="box">
   <input id="fi" placeholder="Find on page" spellcheck="false" autocomplete="off">
@@ -286,15 +332,149 @@ window.showOcr = (o) => {
   const box = $('ocr');
   box.className = 'box';
   // The animations start again each time.
-  for (const id of ['ocrdim', 'ocrsweep', 'ocrhint']) { const el = $(id); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+  for (const id of ['ocrdim', 'ocrsweep', 'ocrtop']) { const el = $(id); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
   $('ocrbox').classList.remove('on');
   $('ocrimg').src = '/ocr.png?v=' + o.v;
+  $('ocrlines').textContent = '';
+  $('ocrpanel').textContent = '';
   ocrFrom = null;
+  ocrMode(o.mode || 'select');
+  // A right-clicked picture: its box is read straight away.
+  if (o.box) {
+    const r = { x: o.box[0] * innerWidth, y: o.box[1] * innerHeight, w: o.box[2] * innerWidth, h: o.box[3] * innerHeight };
+    ocrPaint(r);
+    ocrReading(r);
+  }
+};
+const OCR_HINT = { select: 'Drag a box around words, then pick what you need', copy: 'Drag a box around the words to copy them', qr: 'Drag a box around the QR code' };
+const ocrMode = (m) => {
+  for (const b of $('ocrmodes').children) b.classList.toggle('on', b.dataset.mode === m);
+  $('ocrhint').textContent = OCR_HINT[m];
+};
+$('ocrtop').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('ocrmodes').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b || !e.isTrusted) return;
+  ocrMode(b.dataset.mode);
+  post({ cmd: 'ocr-mode', mode: b.dataset.mode });
+});
+const ocrNote = (t, good) => { const n = $('ocrnote'); if (n) { n.textContent = t; n.className = good ? 'good' : ''; } };
+// Ctrl+C copies what is selected, Ctrl+A selects all the words found.
+document.addEventListener('keydown', (e) => {
+  if (mode !== 'ocr' || !e.ctrlKey || !$('ocr').classList.contains('live')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'a') { e.preventDefault(); getSelection().selectAllChildren($('ocrtext')); }
+  else if (k === 'c' && String(getSelection()).trim()) { e.preventDefault(); post({ cmd: 'ocr-copy', text: String(getSelection()).trim() }); ocrNote('Selection copied', true); }
+});
+document.addEventListener('selectionchange', () => {
+  const b = $('ocrcopy');
+  if (b) b.lastChild.textContent = String(getSelection()).trim() ? 'Copy selected' : 'Copy all';
+});
+const ocrReading = (r) => {
+  $('ocr').classList.add('reading');
+  const tag = $('ocrtag');
+  tag.style.left = Math.max(0, r.x) + 'px'; tag.style.top = Math.max(0, Math.min(innerHeight - 40, r.y + r.h + 10)) + 'px';
+};
+/* The words are on the picture and in the panel now: select some, or use the buttons. */
+let ocrWords = [], ocrShown = [];
+const OI = {
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  lang: '<path d="M4 6h9M8.5 4v2M11 6c-1 4-4 7-7 8M6 9c1 2 3 4 6 5M13 20l4-9 4 9M14.5 17h5"/>',
+  all: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  link: '<path d="M12 3l7 3v5c0 4-3 7.500-7 9-4-1.500-7-5-7-9V6zM9 12l2 2 4-4"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',
+  phone: '<path d="M6 3h3l2 5-2.500 1.500a12 12 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2 2A16 16 0 0 1 4 5a2 2 0 0 1 2-2z"/>',
+  again: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+};
+const oi = (n) => '<svg viewBox="0 0 24 24">' + OI[n] + '</svg>';
+const ocrFit = (el) => {
+  const span = el.firstChild;
+  span.style.transform = '';
+  const wide = span.offsetWidth, room = el.clientWidth;
+  if (wide > 0) span.style.transform = 'scaleX(' + (el.classList.contains('other') ? Math.min(1, room / wide) : room / wide) + ')';
+};
+const ocrSet = (texts, translated) => {
+  ocrShown = texts;
+  [...$('ocrlines').children].forEach((el, i) => {
+    el.classList.toggle('other', translated && texts[i] !== ocrWords[i]);
+    el.firstChild.textContent = texts[i];
+    ocrFit(el);
+  });
+  const list = $('ocrtext');
+  list.textContent = '';
+  for (const t of texts) { const d = document.createElement('div'); d.textContent = t; list.appendChild(d); }
+};
+window.ocrText = (o) => {
+  if (mode !== 'ocr') return;
+  const box = $('ocr');
+  box.classList.remove('reading', 'drawing');
+  box.classList.add('live');
+  ocrWords = o.lines.map((l) => l.t);
+  const lines = $('ocrlines');
+  lines.textContent = '';
+  o.lines.forEach((l, i) => {
+    const el = document.createElement('div');
+    el.className = 'ol';
+    const [x, y, w, h] = l.at;
+    el.style.cssText = 'left:' + x * 100 + '%;top:' + y * 100 + '%;width:' + w * 100 + '%;height:' + h * 100 + '%;font-size:' + Math.max(8, h * innerHeight * 0.92) + 'px;animation-delay:' + Math.min(i * 35, 400) + 'ms';
+    el.appendChild(document.createElement('span'));
+    lines.appendChild(el);
+  });
+  // The panel stands on the side away from the words, or along the bottom in a narrow window.
+  const middle = o.lines.reduce((a, l) => a + l.at[0] + l.at[2] / 2, 0) / Math.max(1, o.lines.length);
+  const panel = $('ocrpanel');
+  panel.className = innerWidth < 640 ? 'low' : middle > 0.55 ? 'left' : '';
+  const count = ocrWords.join(' ').split(/\s+/).filter(Boolean).length;
+  panel.innerHTML = '<header><span class="o-mark">' + oi('all') + '</span><div><b>Text found</b><small>' + count + (count === 1 ? ' word' : ' words') + ' · read on this PC</small></div>' +
+    '<button class="icon" title="Close (Esc)" aria-label="Close">' + oi('close') + '</button></header><div id="ocrtext"></div><div id="ocrnote">Drag over the words you need, here or on the picture.</div><div class="o-main"></div><div class="o-more"></div>';
+  panel.querySelector('header .icon').onclick = () => post({ cmd: 'close' });
+  ocrSet(ocrWords.slice(), false);
+  const add = (where, icon, label, run) => {
+    const b = document.createElement('button');
+    b.innerHTML = oi(icon) + '<span></span>';
+    b.lastChild.textContent = label;
+    b.onclick = () => run(b);
+    panel.querySelector(where).appendChild(b);
+    return b;
+  };
+  const picked = () => String(getSelection()).trim();
+  const all = () => ocrShown.join('\n');
+  const copy = add('.o-main', 'copy', 'Copy all', () => { const some = picked(); post({ cmd: 'ocr-copy', text: some || all() }); ocrNote(some ? 'Selection copied' : 'All copied', true); });
+  copy.id = 'ocrcopy';
+  copy.className = 'o-go';
+  let translated = null, showing = false;
+  const label = 'Translate to ' + o.language;
+  const tr = add('.o-main', 'lang', label, () => {
+    if (showing) { showing = false; ocrSet(ocrWords.slice(), false); tr.lastChild.textContent = label; return; }
+    if (translated) { showing = true; ocrSet(translated, true); tr.lastChild.textContent = 'Show original'; return; }
+    ocrNote('Translating…');
+    post({ cmd: 'ocr-translate' });
+  });
+  window.ocrTranslated = (r) => {
+    if (mode !== 'ocr') return;
+    if (!r.lines) { ocrNote(r.why); return; }
+    translated = r.lines; showing = true;
+    ocrSet(translated, true);
+    tr.lastChild.textContent = 'Show original';
+    ocrNote('Translated by MyMemory', true);
+  };
+  add('.o-more', 'all', 'Select all', () => getSelection().selectAllChildren($('ocrtext')));
+  add('.o-more', 'search', 'Search', () => post({ cmd: 'ocr-search', text: picked() || all().replace(/\n/g, ' ') }));
+  // A web address, email address or phone number in the words gets its own button.
+  const link = all().match(/\b(?:https?:\/\/[^\s<>"']+|(?:[a-z0-9-]+\.)+(?:com|net|org|io|ph|co|info|ly|me|app|dev|xyz|edu|gov|ru|top|site|online|shop|link)\b(?:\/[^\s<>"']*)?)/i);
+  if (link && !/@/.test(link[0])) add('.o-more', 'link', 'Check link', () => post({ cmd: 'ocr-link', url: /^https?:/i.test(link[0]) ? link[0] : 'https://' + link[0] }));
+  const email = all().match(/[^\s<>()"']+@[^\s<>()"']+\.[a-z]{2,}/i);
+  if (email) add('.o-more', 'mail', 'Copy email', () => { post({ cmd: 'ocr-copy', text: email[0] }); ocrNote('Email copied', true); });
+  const phone = all().match(/(?:\+\d{1,3}[ -]?)?\(?0?\d{2,4}\)?[ -]?\d{3,4}[ -]?\d{3,4}/);
+  if (phone && phone[0].replace(/\D/g, '').length >= 9) add('.o-more', 'phone', 'Copy number', () => { post({ cmd: 'ocr-copy', text: phone[0] }); ocrNote('Number copied', true); });
+  add('.o-more', 'again', 'Pick again', () => post({ cmd: 'ocr-again' }));
 };
 const ocrRect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
 const ocrPaint = (r) => { const el = $('ocrbox'); el.classList.add('on'); el.style.cssText = 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px'; };
 $('ocr').addEventListener('pointerdown', (e) => {
-  if (mode !== 'ocr' || $('ocr').classList.contains('reading')) return;
+  if (mode !== 'ocr' || $('ocr').classList.contains('reading') || $('ocr').classList.contains('live')) return;
   if (e.button !== 0) { post({ cmd: 'close' }); return; }
   ocrFrom = { x: e.clientX, y: e.clientY };
   $('ocr').classList.add('drawing');
@@ -307,9 +487,7 @@ $('ocr').addEventListener('pointerup', (e) => {
   const r = ocrRect(ocrFrom, { x: e.clientX, y: e.clientY });
   ocrFrom = null;
   if (r.w < 8 || r.h < 8) { $('ocr').classList.remove('drawing'); $('ocrbox').classList.remove('on'); return; }
-  $('ocr').classList.add('reading');
-  const tag = $('ocrtag');
-  tag.style.left = r.x + 'px'; tag.style.top = Math.min(innerHeight - 30, r.y + r.h + 10) + 'px';
+  ocrReading(r);
   post({ cmd: 'ocr-pick', x: r.x, y: r.y, w: r.w, h: r.h, vw: innerWidth, vh: innerHeight });
 });
 const PAD = '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg>';
@@ -414,6 +592,7 @@ const SG = {
   bookmark: '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.3 6.5 20.2l1-6.2L3 9.6l6.2-.9z"/>',
 };
 SG.site = SG.go;
+SG.calc = '<path d="M5 9h14M5 15h14"/>';
 window.showSuggest = (o) => {
   mode = 'suggest'; show('sug');
   $('sug').innerHTML = (o.head ? '<div class="mh">' + esc(o.head) + '</div>' : '') + o.rows.map((r, i) => {
@@ -491,7 +670,8 @@ window.showSafety = (o) => {
   const level = o.level | 0;
   const mark = ['\u2713', '!', '\u2715', 'i'];
   const button = (attr, label, main) => '<button class="nbtn' + (main ? ' go' : '') + '" ' + attr + '>' + label + '</button>';
-  const open = !o.canOpen ? '' : level === 2
+  const open = o.site ? button('data-close', 'Close') + button('data-site="site-clear"', 'Clear cookies') + button('data-site="site-shields"', 'Shields', true)
+    : !o.canOpen ? '' : level === 2
     ? button('data-open="0"', 'Open anyway') + button('data-close', 'Close', true)
     : button('data-close', 'Close') + button('data-open="1"', 'Open privately') + button('data-open="0"', 'Open', true);
   $('sfin').className = 'v' + level;
@@ -544,7 +724,11 @@ window.showClose = (tabs) => {
 $('safety').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || !e.isTrusted) return;
-  if (b.hasAttribute('data-deep')) post({ cmd: 'safety-deep' });
+  if (b.dataset.site) {
+    // Clearing signs you out, so it takes a second click.
+    if (b.dataset.site === 'site-clear' && !b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'Sign out and clear?'; return; }
+    post({ cmd: b.dataset.site });
+  } else if (b.hasAttribute('data-deep')) post({ cmd: 'safety-deep' });
   else if (b.hasAttribute('data-open')) post({ cmd: 'safety-open', private: b.dataset.open === '1' });
   else post({ cmd: 'close' });
 });

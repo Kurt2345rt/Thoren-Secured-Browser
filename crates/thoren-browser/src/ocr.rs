@@ -1,5 +1,7 @@
 //! Thoren OCR: "Screenshot to text". Press the shortcut (Ctrl+Shift+X unless you chose another
-//! letter), the page dims, drag a box around the words, and the words are copied.
+//! letter), the page dims, drag a box around the words, and the words are copied. They can then
+//! be selected right on the picture, or translated there. A QR code in the box is read instead,
+//! and a web address it holds is safety checked before anything opens.
 //!
 //! The reading is done by the text recogniser that comes with Windows, on this PC: no picture
 //! and no text is sent anywhere, there is no quota, and it works without internet. What Thoren
@@ -9,7 +11,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use webview2_com::CapturePreviewCompletedHandler;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use windows::core::{Interface, HSTRING};
@@ -77,15 +79,67 @@ pub fn tidy(lines: &[String]) -> String {
     }
 }
 
-fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> windows::core::Result<String> {
+/// One line of writing and where it is: left, top, width, height.
+pub type Line = (String, [f64; 4]);
+
+/// What was found in a box of a picture.
+#[derive(Default)]
+pub struct Seen {
+    pub text: String,
+    /// Each line, placed as parts (0 to 1) of the whole picture.
+    pub lines: Vec<Line>,
+    /// What a QR code in the box says.
+    pub qr: Option<String>,
+}
+
+fn read(engine: &OcrEngine, bitmap: &SoftwareBitmap) -> windows::core::Result<Vec<Line>> {
     let result = engine.RecognizeAsync(bitmap)?.join()?;
     let mut lines = Vec::new();
     for line in result.Lines()? {
-        lines.push(line.Text()?.to_string());
+        let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, 0.0f64, 0.0f64);
+        for word in line.Words()? {
+            let r = word.BoundingRect()?;
+            x0 = x0.min(f64::from(r.X));
+            y0 = y0.min(f64::from(r.Y));
+            x1 = x1.max(f64::from(r.X + r.Width));
+            y1 = y1.max(f64::from(r.Y + r.Height));
+        }
+        let text = line.Text()?.to_string().trim().to_string();
+        if !text.is_empty() && x1 > x0 && y1 > y0 {
+            lines.push((text, [x0, y0, x1 - x0, y1 - y0]));
+        }
     }
-    Ok(tidy(&lines))
+    Ok(lines)
 }
 
+fn joined(lines: &[Line]) -> String {
+    tidy(&lines.iter().map(|l| l.0.clone()).collect::<Vec<_>>())
+}
+
+/// One brightness per pixel, for the QR reader.
+fn grays(bitmap: &SoftwareBitmap) -> windows::core::Result<(Vec<u8>, usize, usize)> {
+    let buffer = bitmap.LockBuffer(BitmapBufferAccessMode::Read)?;
+    let plane = buffer.GetPlaneDescription(0)?;
+    let reference = buffer.CreateReference()?;
+    let access: IMemoryBufferByteAccess = reference.cast()?;
+    let (mut data, mut length) = (std::ptr::null_mut(), 0u32);
+    let (w, h) = (plane.Width.max(0) as usize, plane.Height.max(0) as usize);
+    let (start, stride) = (plane.StartIndex.max(0) as usize, plane.Stride.max(0) as usize);
+    let mut out = Vec::with_capacity(w * h);
+    unsafe {
+        access.GetBuffer(&mut data, &mut length)?;
+        if data.is_null() {
+            return Ok((out, 0, 0));
+        }
+        let bytes = std::slice::from_raw_parts(data, length as usize);
+        for y in 0..h {
+            let Some(row) = bytes.get(start + y * stride..start + y * stride + w * 4) else { break };
+            out.extend(row.chunks_exact(4).map(|p| ((u32::from(p[0]) * 29 + u32::from(p[1]) * 150 + u32::from(p[2]) * 77) >> 8) as u8));
+        }
+    }
+    let h = out.len().checked_div(w).unwrap_or(0);
+    Ok((out, w, h))
+}
 /// The average brightness of the picture, 0 to 255, and then every colour turned round.
 fn flip(bitmap: &SoftwareBitmap, change: bool) -> windows::core::Result<f64> {
     let buffer = bitmap.LockBuffer(BitmapBufferAccessMode::ReadWrite)?;
@@ -123,7 +177,7 @@ const PICTURE_JS: &str = r#"(() => {
 })()"#;
 
 /// Reads the words in a box of a PNG picture. Blocks, so it runs on a thread of its own.
-pub fn recognise(png: &[u8], (x, y, w, h): (u32, u32, u32, u32)) -> Result<String, String> {
+pub fn recognise(png: &[u8], (x, y, w, h): (u32, u32, u32, u32)) -> Result<Seen, String> {
     const SORRY: &str = "Windows has no text-reading language installed. Add one in Settings, Time and language, Language and region.";
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
@@ -151,20 +205,26 @@ pub fn recognise(png: &[u8], (x, y, w, h): (u32, u32, u32, u32)) -> Result<Strin
         .GetSoftwareBitmapTransformedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Premultiplied, &transform, ExifOrientationMode::IgnoreExifOrientation, ColorManagementMode::DoNotColorManage)
         .and_then(|o| o.join())
         .map_err(bad)?;
+    if let Some(qr) = grays(&bitmap).ok().and_then(|(g, w, h)| crate::qr::read(&g, w, h)) {
+        return Ok(Seen { qr: Some(qr), ..Seen::default() });
+    }
     let brightness = flip(&bitmap, false).unwrap_or(255.0);
-    let first = read(&engine, &bitmap).unwrap_or_default();
+    let mut lines = read(&engine, &bitmap).unwrap_or_default();
     // Light writing on a dark page is read badly as it is: try it turned round, and keep the better.
-    if brightness < 110.0 || solid(&first) < 8 {
-        if flip(&bitmap, true).is_ok() {
-            let second = read(&engine, &bitmap).unwrap_or_default();
-            if solid(&second) > solid(&first) {
-                return Ok(second);
-            }
+    if (brightness < 110.0 || solid(&joined(&lines)) < 8) && flip(&bitmap, true).is_ok() {
+        let second = read(&engine, &bitmap).unwrap_or_default();
+        if solid(&joined(&second)) > solid(&joined(&lines)) {
+            lines = second;
         }
     }
-    Ok(first)
+    let text = joined(&lines);
+    if let Some((full_w, full_h)) = png_size(png) {
+        for (_, at) in &mut lines {
+            *at = [(f64::from(x) + at[0]) / f64::from(full_w), (f64::from(y) + at[1]) / f64::from(full_h), at[2] / f64::from(full_w), at[3] / f64::from(full_h)];
+        }
+    }
+    Ok(Seen { text, lines, qr: None })
 }
-
 impl App {
     /// The shortcut, the menu item: take a picture of the page and let you pick.
     pub(crate) fn start_ocr(&mut self) {
@@ -230,24 +290,36 @@ impl App {
         if tab != self.active || png_size(&png).is_none() {
             return;
         }
-        if let Some((x, y, w, h, vw, vh)) = self.ocr_direct.take() {
-            let Some(region) = png_size(&png).and_then(|size| map_region((x, y, w, h), (vw, vh), size)) else {
-                self.ask_bar("Could not read the picture", "It is too small or off the page. Scroll it into view and try again.", &[("close", "OK")]);
-                return;
-            };
-            self.ocr_waiting = true;
-            let proxy = self.proxy.clone();
-            std::thread::spawn(move || {
-                let _ = proxy.send_event(Ev::OcrDone(recognise(&png, region)));
-            });
+        let direct = self.ocr_direct.take();
+        let region = direct.and_then(|(x, y, w, h, vw, vh)| png_size(&png).and_then(|size| map_region((x, y, w, h), (vw, vh), size)));
+        if direct.is_some() && region.is_none() {
+            self.ask_bar("Could not read the picture", "It is too small or off the page. Scroll it into view and try again.", &[("close", "OK")]);
             return;
         }
         self.ocr_png = Some(png.clone());
-        *self.assets.ocr.write().unwrap() = png;
+        *self.assets.ocr.write().unwrap() = png.clone();
         self.ocr_version += 1;
+        self.ocr_lines.clear();
         let (x, y, w, h) = self.content_area();
-        let js = format!("showOcr({{\"v\":{}}})", self.ocr_version);
-        self.show_overlay(Mode::Ocr, x, y, w, h, js);
+        // A right-click says what it wants; the shortcut uses the mode last chosen.
+        let asked = self.ocr_as.take().filter(|_| direct.is_some());
+        self.ocr_now = asked.map_or_else(|| self.settings.s("ocr_mode").to_string(), str::to_string);
+        let mut o = json!({"v": self.ocr_version, "mode": self.ocr_now});
+        // A right-clicked picture: its box is already known.
+        if let Some((bx, by, bw, bh, vw, vh)) = direct {
+            o["box"] = json!([bx / vw, by / vh, bw / vw, bh / vh]);
+        }
+        self.show_overlay(Mode::Ocr, x, y, w, h, format!("showOcr({o})"));
+        if let Some(region) = region {
+            self.ocr_read(png, region);
+        }
+    }
+
+    fn ocr_read(&mut self, png: Vec<u8>, region: (u32, u32, u32, u32)) {
+        let (proxy, version) = (self.proxy.clone(), self.ocr_version);
+        std::thread::spawn(move || {
+            let _ = proxy.send_event(Ev::OcrDone(version, recognise(&png, region)));
+        });
     }
 
     /// A box was drawn: `x y w h` in the overlay's pixels, with the overlay's size.
@@ -255,45 +327,150 @@ impl App {
         let n = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let Some(png) = self.ocr_png.clone() else { return };
         let region = png_size(&png).and_then(|size| map_region((n("x"), n("y"), n("w"), n("h")), (n("vw"), n("vh")), size));
-        let Some(region) = region else {
-            self.finish_ocr();
-            return;
-        };
-        let proxy = self.proxy.clone();
-        std::thread::spawn(move || {
-            let _ = proxy.send_event(Ev::OcrDone(recognise(&png, region)));
-        });
+        match region {
+            Some(region) => self.ocr_read(png, region),
+            None => self.finish_ocr(),
+        }
     }
 
-    pub(crate) fn ocr_done(&mut self, result: Result<String, String>) {
-        if self.mode != Mode::Ocr && !self.ocr_waiting {
+    pub(crate) fn ocr_done(&mut self, version: u32, result: Result<Seen, String>) {
+        // Closed with Escape in the meantime, or an older box.
+        if self.mode != Mode::Ocr || version != self.ocr_version {
             return;
         }
-        self.ocr_waiting = false;
-        if self.mode == Mode::Ocr {
-            self.finish_ocr();
-        }
         match result {
-            Ok(text) if !text.is_empty() => {
-                crate::pagemenu::set_clipboard(&text);
-                let count = text.chars().count();
-                let shown: String = text.chars().take(260).collect();
+            Ok(Seen { qr: Some(code), .. }) => {
+                self.finish_ocr();
+                self.qr_found(code);
+            }
+            Ok(_) if self.ocr_now == "qr" => {
+                self.finish_ocr();
+                self.ask_bar("No QR code found", "Draw the box around the whole code, or make the page bigger first.", &[("ocr-again", "Try again"), ("close", "OK")]);
+            }
+            Ok(seen) if !seen.text.is_empty() && self.ocr_now == "copy" => {
+                self.finish_ocr();
+                crate::pagemenu::set_clipboard(&seen.text);
+                let count = seen.text.chars().count();
+                let shown: String = seen.text.chars().take(260).collect();
                 let more = if count > 260 { "…" } else { "" };
                 self.ask_bar(&format!("Copied {count} characters"), &format!("{shown}{more}"), &[("ocr-again", "Pick again"), ("close", "Done")]);
             }
-            Ok(_) => self.ask_bar("No text found", "Try a tighter box around the words, or make the page bigger first.", &[("ocr-again", "Try again"), ("close", "OK")]),
-            Err(why) => self.ask_bar("Could not read the text", &why, &[("close", "OK")]),
+            Ok(seen) if !seen.text.is_empty() => {
+                self.ocr_lines = seen.lines.iter().map(|l| l.0.clone()).collect();
+                let language = crate::pagemenu::language_name_of(self.settings.s("translate_to")).unwrap_or("English");
+                let lines: Vec<Value> = seen.lines.iter().map(|(t, at)| json!({"t": t, "at": at})).collect();
+                let o = json!({"lines": lines, "language": language});
+                if let Some(overlay) = &self.overlay {
+                    let _ = overlay.evaluate_script(&format!("ocrText({o})"));
+                    let _ = overlay.focus();
+                }
+            }
+            Ok(_) => {
+                self.finish_ocr();
+                self.ask_bar("No text found", "Try a tighter box around the words, or make the page bigger first.", &[("ocr-again", "Try again"), ("close", "OK")]);
+            }
+            Err(why) => {
+                self.finish_ocr();
+                self.ask_bar("Could not read the text", &why, &[("close", "OK")]);
+            }
         }
     }
 
-    /// Lets go of the picture, which is kept only while the box is being drawn.
+    /// A web address in a QR code is safety checked, with "Open" on the card. Anything else is
+    /// only shown: nothing is ever opened just because a code says so.
+    fn qr_found(&mut self, code: String) {
+        if crate::store::is_web_url(&code) && !pages::is_internal(&code) {
+            let tab = self.active;
+            self.check_link(tab, &json!({"url": code, "asked": true, "qr": true}));
+            return;
+        }
+        let shown: String = code.chars().take(300).collect();
+        self.qr_text = code;
+        self.ask_bar("This QR code is not a web address", &format!("It says: {shown}\nBe careful with codes asking you to pay, call, message or join a network."), &[("qr-copy", "Copy"), ("close", "Close")]);
+    }
+
+    /// The buttons under the words on the picture.
+    pub(crate) fn ocr_command(&mut self, cmd: &str, v: &Value) {
+        let text: String = v.get("text").and_then(Value::as_str).unwrap_or("").chars().take(20_000).collect();
+        match cmd {
+            "ocr-copy" => crate::pagemenu::set_clipboard(&text),
+            "ocr-search" if !text.trim().is_empty() => {
+                let url = self.settings.search_url(text.trim().chars().take(500).collect::<String>().as_str());
+                let private = self.active_tab().is_some_and(|t| t.private);
+                self.finish_ocr();
+                self.open_tab(&url, private);
+            }
+            "ocr-link" => {
+                let url = v.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+                self.finish_ocr();
+                let tab = self.active;
+                self.check_link(tab, &json!({"url": url, "asked": true}));
+            }
+            "ocr-translate" => self.ocr_translate(),
+            "ocr-again" => {
+                self.finish_ocr();
+                self.ocr_direct = None;
+                self.start_ocr();
+            }
+            _ => {}
+        }
+    }
+
+    /// The lines on the picture, into the language chosen for translating. Only the words are sent.
+    fn ocr_translate(&mut self) {
+        let (lines, to) = (self.ocr_lines.clone(), crate::translate::service_code(self.settings.s("translate_to")).to_string());
+        let (proxy, version) = (self.proxy.clone(), self.ocr_version);
+        std::thread::spawn(move || {
+            let agent = ureq::AgentBuilder::new().timeout(std::time::Duration::from_secs(12)).user_agent("ThorenBrowser").build();
+            let (mut used, mut changed, mut why) = (0usize, 0usize, "Could not translate this text.");
+            let mut out = Vec::with_capacity(lines.len());
+            for line in &lines {
+                used += line.chars().count();
+                let done = (used <= 4000).then(|| crate::translate::translate_one(&agent, line, "Autodetect", &to));
+                match done {
+                    Some(Ok(t)) => {
+                        changed += 1;
+                        out.push(t);
+                    }
+                    Some(Err(e)) if e == "limit" => {
+                        why = "The free translation limit is used up for today.";
+                        break;
+                    }
+                    // Already in that language, or too short to tell: left as it is.
+                    _ => out.push(line.clone()),
+                }
+            }
+            out.resize(lines.len(), String::new());
+            for (t, line) in out.iter_mut().zip(&lines) {
+                if t.is_empty() {
+                    t.clone_from(line);
+                }
+            }
+            let _ = proxy.send_event(Ev::OcrTranslated(version, if changed > 0 { Ok(out) } else { Err(why.to_string()) }));
+        });
+    }
+
+    pub(crate) fn ocr_translated(&mut self, version: u32, result: Result<Vec<String>, String>) {
+        if self.mode != Mode::Ocr || version != self.ocr_version {
+            return;
+        }
+        let o = match result {
+            Ok(lines) => json!({"lines": lines}),
+            Err(why) => json!({"why": why}),
+        };
+        if let Some(overlay) = &self.overlay {
+            let _ = overlay.evaluate_script(&format!("ocrTranslated({o})"));
+        }
+    }
+
+    /// Lets go of the picture, which is kept only while it is being used.
     pub(crate) fn finish_ocr(&mut self) {
         self.ocr_png = None;
+        self.ocr_lines.clear();
         self.assets.ocr.write().unwrap().clear();
         self.hide_overlay(true);
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -338,7 +515,11 @@ mod tests {
         let path = std::env::var("THOREN_OCR_TEST_PNG").expect("set THOREN_OCR_TEST_PNG");
         let png = std::fs::read(path).unwrap();
         let (w, h) = png_size(&png).unwrap();
-        let text = recognise(&png, (0, 0, w, h)).unwrap();
+        let seen = recognise(&png, (0, 0, w, h)).unwrap();
+        let text = seen.qr.unwrap_or(seen.text);
+        for (line, at) in &seen.lines {
+            println!("{at:?} {line}");
+        }
         println!("READ: {text}");
         assert!(!text.is_empty());
     }

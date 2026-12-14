@@ -21,7 +21,7 @@ pub const NAMESPACE: &str = "urn:x-cast:com.google.cast.webrtc";
 const PICTURE_APP: &str = "0F5096E8";
 const SOUND_APP: &str = "85CDB22F";
 /// How far behind the device plays, so that a lost piece can still be sent again.
-const DELAY_MS: u16 = 100;
+const DELAY_MS: u16 = 150;
 /// What fits in one network packet beside the headers.
 const MOST_PAYLOAD: usize = 1472 - 23;
 /// Frames kept in case the device asks for them again.
@@ -61,11 +61,13 @@ impl Offer {
         Some(Offer { streams })
     }
 
-    pub fn app(&self) -> &'static str {
-        if self.streams.iter().any(|s| s.video) {
-            PICTURE_APP
-        } else {
-            SOUND_APP
+    /// The players to try, in order. A TV may only have the one with a picture, even for sound
+    /// alone; a speaker only has the one for sound.
+    pub fn apps(&self, screen: bool) -> &'static [&'static str] {
+        match (self.streams.iter().any(|s| s.video), screen) {
+            (true, _) => &[PICTURE_APP],
+            (false, true) => &[PICTURE_APP, SOUND_APP],
+            (false, false) => &[SOUND_APP],
         }
     }
 
@@ -437,11 +439,13 @@ mod tests {
     fn the_offer_and_the_answer_fit() {
         let offer = Offer::new(true).unwrap();
         let o = offer.message();
-        assert_eq!(offer.app(), PICTURE_APP);
+        assert_eq!(offer.apps(true), [PICTURE_APP]);
         assert_eq!(o["offer"]["supportedStreams"][0]["codecName"], "opus");
         assert_eq!(o["offer"]["supportedStreams"][1]["index"], 1);
         assert_eq!(o["offer"]["supportedStreams"][1]["aesKey"].as_str().unwrap().len(), 32);
-        assert_eq!(Offer::new(false).unwrap().app(), SOUND_APP);
+        assert_eq!(Offer::new(false).unwrap().apps(false), [SOUND_APP]);
+        // A TV asked for sound alone: its main player first.
+        assert_eq!(Offer::new(false).unwrap().apps(true), [PICTURE_APP, SOUND_APP]);
         let device: IpAddr = "127.0.0.1".parse().unwrap();
         assert!(Mirror::start(device, &offer, &json!({"udpPort": 9, "sendIndexes": [0], "ssrcs": [4]})).is_err());
         let m = Mirror::start(device, &offer, &json!({"udpPort": 9, "sendIndexes": [0, 1], "ssrcs": [4, 5]})).unwrap();

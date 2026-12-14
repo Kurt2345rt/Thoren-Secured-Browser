@@ -145,6 +145,9 @@ form svg { color: var(--muted); }
 #q { flex: 1; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; user-select: text; }
 #q::placeholder { color: var(--muted); }
 form button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--grad); color: #fff; font-weight: 600; }
+form #voice { width: 40px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; background: transparent; }
+form #voice:hover { background: var(--hover); }
+form #voice:hover svg { color: var(--text); }
 
 #tiles { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: min(960px, 94vw); margin-top: 30px; }
 .tile { position: relative; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 4px 10px; border-radius: 16px; text-decoration: none; color: var(--sub); cursor: pointer; transition: background var(--dur), color var(--dur), transform var(--dur) var(--ease); }
@@ -269,7 +272,7 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
   <div class="clock" id="clock" style="display:none"><div class="time"><span id="time"></span><small id="ampm"></small></div><div class="greet" id="greet"></div></div>
   <div class="brand"><img src="/logo.png" alt=""><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span>Browser</span></h1></div>
   <div class="tagline"><i></i><b>PLAY HARD. BROWSE SAFE.</b><i></i></div>
-  <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
+  <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="button" id="voice" title="Speak instead of typing" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
   <div class="private-card"><b>Private tab</b>Nothing from this tab is saved: no cookies, site data or cache stay after you close it, and it never shows up in your history or under recently visited. Shields and Site Watch still protect you. Your internet provider and the sites you visit can still see your traffic.</div>
   <div id="tiles"></div>
   <div class="stats" style="display:none">
@@ -855,6 +858,7 @@ $('sg').addEventListener('pointerdown', (e) => {
   const row = e.target.closest('.sr'); e.preventDefault();
   if (row && e.button !== 2) sgOpen(+row.dataset.i, e.button === 1 || e.ctrlKey);
 });
+$('voice').addEventListener('click', (e) => { if (!e.isTrusted) return; $('q').focus(); $('q').select(); post({ cmd: 'voice' }); });
 $('f').addEventListener('submit', (e) => {
   e.preventDefault();
   const v = $('q').value.trim();

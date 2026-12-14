@@ -275,6 +275,9 @@ impl App {
             if !verdict.host.is_empty() && !thoren_core::webcheck::is_local_host(&verdict.host) {
                 o["deep"] = "ready".into();
             }
+            if v.get("qr").and_then(Value::as_bool).unwrap_or(false) {
+                o["title"] = format!("QR code: {}", o["title"].as_str().unwrap_or("")).into();
+            }
             self.safety_url = address;
             self.search_at = std::time::Instant::now();
             let (x, y) = self.safety_corner();
@@ -286,6 +289,77 @@ impl App {
         let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons});
         let x = self.edge() + self.left_w() + 8.0;
         self.show_overlay(Mode::LinkTip, x, h - self.edge() - 108.0, 380.0, 100.0, format!("showLink({o})"));
+    }
+
+    /// A click on the lock in the address bar: what is known about the site you are on, with
+    /// buttons for its protection and its stored data.
+    pub(crate) fn site_info(&mut self) {
+        if self.mode == Mode::Safety {
+            self.hide_overlay(true);
+            return;
+        }
+        let Some(t) = self.active_tab() else { return };
+        if pages::is_internal(&t.url) || !crate::store::is_web_url(&t.url) {
+            return;
+        }
+        let address = t.url.clone();
+        let blocked = t.stats.blocked.load(Ordering::Relaxed);
+        let verdict = judge(&address, "", &self.nav.blocked);
+        let site = web::registrable(&verdict.host);
+        let visits = crate::history::all().iter().filter(|v| web::registrable(&crate::shields::host_of(&v.url)) == site).count();
+        let mut o = explain(&verdict, &address, visits, 0);
+        o["site"] = true.into();
+        o["canOpen"] = false.into();
+        if verdict.level == 0 {
+            let secure = address.starts_with("https:");
+            o["title"] = if secure { "Connection is secure" } else { "Connection is not secure" }.into();
+            o["level"] = u8::from(!secure).into();
+            o["summary"] = if secure { "What you send to this site is encrypted. Nothing suspicious was found." } else { "Do not type passwords or card numbers here." }.into();
+        }
+        let shields = if self.settings.shields_off.iter().any(|h| web::is_within(&verdict.host, h)) {
+            line(1, "Thoren Shields", "Off for this site.")
+        } else {
+            line(0, "Thoren Shields", format!("On. {blocked} blocked on this page."))
+        };
+        if let Some(checks) = o["checks"].as_array_mut() {
+            checks.push(shields);
+        }
+        if !thoren_core::webcheck::is_local_host(&verdict.host) {
+            o["deep"] = "ready".into();
+        }
+        self.safety_url = address;
+        self.search_at = std::time::Instant::now();
+        let (x, y) = self.safety_corner();
+        let tall = (self.size().1 - y - 12.0).min(480.0);
+        self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, tall, format!("showSafety({o})"));
+        self.safety_card = o;
+        self.safety_pinned = true;
+    }
+
+    /// The buttons of that card.
+    pub(crate) fn site_command(&mut self, cmd: &str) {
+        if self.mode != Mode::Safety || self.safety_card["site"] != true {
+            return;
+        }
+        self.hide_overlay(true);
+        match cmd {
+            "site-shields" => self.set_drawer(Some("shields".into())),
+            "site-clear" => {
+                let Some(t) = self.active_tab() else { return };
+                let (url, private) = (t.url.clone(), t.private);
+                let host = crate::shields::host_of(&url);
+                let site = web::registrable(&host);
+                // The card was about this page: nothing else is cleared.
+                if url != self.safety_url || site.is_empty() {
+                    return;
+                }
+                self.wipe_site_data(&url, host, &site, private);
+                if let Some(t) = self.active_tab() {
+                    let _ = t.view.reload();
+                }
+            }
+            _ => {}
+        }
     }
 
     fn safety_corner(&self) -> (f64, f64) {

@@ -567,7 +567,7 @@ impl App {
             }
             self.start_engine(picture);
         }
-        let (Some(offer), Some(shared)) = (live::Offer::new(picture), self.cast.server.as_ref().map(|s| s.shared.clone())) else { return };
+        let Some(shared) = self.cast.server.as_ref().map(|s| s.shared.clone()) else { return };
         let steady = self.cast.steady;
         let stop = Arc::new(AtomicBool::new(false));
         self.cast.playing.push(Playing { id: device.id.clone(), stop: stop.clone(), picture, live: false, slow: false, direct: false });
@@ -578,7 +578,7 @@ impl App {
                 let _ = proxy.send_event(Ev::CastNews(News::Device(device.id.clone(), what.to_string())));
             };
             let join = |mirror| shared.live.lock().unwrap().push(mirror);
-            let mirrored = if steady { None } else { device::mirror(device.at, &offer, &stop, &join, &tell) };
+            let mirrored = if steady { None } else { device::mirror(device.at, device.video, picture, &stop, &join, &tell) };
             let why = mirrored.unwrap_or_else(|| {
                 if stop.load(Ordering::Relaxed) {
                     return "";
@@ -631,6 +631,10 @@ impl App {
                         if let Some(t) = self.active_tab() {
                             let _ = t.view.evaluate_script(PAUSE_JS);
                         }
+                    }
+                } else if what == "connecting" {
+                    if let Some(p) = self.cast.playing.iter_mut().find(|p| p.id == id) {
+                        p.live = false;
                     }
                 } else if what == "mirror" {
                     self.cast.playing.retain(|p| p.id != id);
