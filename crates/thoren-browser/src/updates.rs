@@ -14,7 +14,7 @@ use thoren_core::{fileio, log, updater};
 use crate::{store, App, Ev, Mode};
 
 /// This browser's version, as on the Releases page. Raise it with every release.
-pub const VERSION: &str = "1.9.3";
+pub const VERSION: &str = "1.9.3.1";
 
 const LATEST: &str = "https://api.github.com/repos/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 pub const PAGE: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
@@ -64,12 +64,15 @@ pub struct Update {
     restart: bool,
 }
 
-/// The three numbers at the end of a release tag such as "Security-Browser-(1.8.0)".
-fn numbers(tag: &str) -> Option<[u32; 3]> {
+/// The three (or four, for a patch such as 1.9.3.1) numbers at the end of a release tag such as "Security-Browser-(1.8.0)".
+fn numbers(tag: &str) -> Option<Vec<u32>> {
     let trimmed = tag.trim_end_matches(|c: char| !c.is_ascii_digit());
     let last = trimmed.rsplit(|c: char| !(c.is_ascii_digit() || c == '.')).next()?;
     let mut parts = last.trim_start_matches('.').split('.').map(|p| p.parse::<u32>().ok());
-    let found = [parts.next()??, parts.next()??, parts.next()??];
+    let mut found = vec![parts.next()??, parts.next()??, parts.next()??];
+    if let Some(patch) = parts.next() {
+        found.push(patch?);
+    }
     parts.next().is_none().then_some(found)
 }
 
@@ -84,7 +87,7 @@ pub(crate) fn newer(answer: &[u8], current: &str) -> Option<Release> {
         release.get("assets")?.as_array()?.iter().find(|a| a["name"] == name)?["browser_download_url"].as_str().filter(|u| u.starts_with(DOWNLOADS)).map(str::to_string)
     };
     let files = || Some([file(INSTALLER)?, file("update.txt")?, file("update.txt.sig")?]);
-    Some(Release { version: latest.map(|n| n.to_string()).join("."), files: files() })
+    Some(Release { version: latest.iter().map(|n| n.to_string()).collect::<Vec<_>>().join("."), files: files() })
 }
 
 /// Once a release key is built in, only a release that key signed is announced: someone else who
@@ -109,7 +112,7 @@ fn version_in(manifest: &[u8]) -> Option<String> {
     let mut lines = text.lines();
     (lines.next()? == "thoren-browser-update").then_some(())?;
     let version = lines.next()?.strip_prefix("version ")?;
-    numbers(version).map(|n| n.map(|n| n.to_string()).join("."))
+    numbers(version).map(|n| n.iter().map(|n| n.to_string()).collect::<Vec<_>>().join("."))
 }
 
 /// GitHub allows its lookup only 60 times an hour from one internet address, which everyone on a
@@ -335,7 +338,10 @@ mod tests {
         for same_or_older in ["Security-Browser-(1.8.0)", "Security-Browser-(1.7.0)", "linux-v0.5.0"] {
             assert_eq!(version(same_or_older, "1.8.0"), None, "{same_or_older}");
         }
-        for nonsense in ["Security-Browser", "1.8", "1.8.0.1", ""] {
+        assert_eq!(version("Thoren-Browser-(1.9.3.1)", "1.9.3").as_deref(), Some("1.9.3.1"));
+        assert_eq!(version("Thoren-Browser-(1.9.3.1)", "1.9.3.1"), None);
+        assert_eq!(version("Thoren-Browser-(1.9.4)", "1.9.3.1").as_deref(), Some("1.9.4"));
+        for nonsense in ["Security-Browser", "1.8", "1.8.0.1.2", ""] {
             assert_eq!(version(nonsense, "1.0.0"), None, "{nonsense}");
         }
         assert!(newer(b"<html>rate limited</html>", "1.0.0").is_none());

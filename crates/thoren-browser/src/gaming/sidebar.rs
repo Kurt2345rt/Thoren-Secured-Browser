@@ -34,7 +34,7 @@ const APPS: &[(&str, &str, &str)] = &[
     ("steam", "Steam", "https://store.steampowered.com/"),
 ];
 /// Panels the sidebar page draws itself.
-const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "speed", "ambient", "setup"];
+const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "ambient", "setup"];
 /// The settings the sidebar may change.
 const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_boost"];
 /// The typing sounds offered in the sidebar (the same as on the Settings page).
@@ -58,7 +58,7 @@ pub(super) struct Side {
     at: f64,
     /// A panel is open, and which one (kept after closing, to open it again).
     pub open: bool,
-    panel: String,
+    pub(super) panel: String,
     /// Apps opened so far. They keep running when their panel is closed.
     pub apps: Vec<(String, Tab)>,
     /// The last unread number each app showed, and when.
@@ -867,11 +867,6 @@ impl App {
                     let _ = thoren_core::fileio::write_atomic(&notes_file(), clean.to_string().as_bytes());
                 }
             }
-            "speed" => {
-                if !crate::speed::start(self.proxy.clone()) {
-                    self.side_theme("window.__speed && __speed({\"phase\":\"busy\"})");
-                }
-            }
             // Closes Thoren, asking first when Settings says to.
             "quit" => self.ask_close(),
             "snapshot" => self.screenshot(),
@@ -1012,7 +1007,7 @@ impl App {
             "loaded": loaded, "muteAll": side.mute_all, "wallpaper": wallpaper::version(),
             "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),
             "cpu": self.gx.cpu, "memory": self.gx.memory, "totalMemory": crate::limits::total_memory(), "speed": self.gx.speed,
-            "outsiders": self.gx.outsiders, "tabs": tabs, "settings": settings,
+            "outsiders": self.gx.outsiders, "canShot": self.active_tab().is_some_and(|t| !pages::is_internal(&t.url)), "tabs": tabs, "duck": !self.audio_ids.is_empty(), "settings": settings,
             // What auto tune is doing right now, and the processor limit really in force.
             "eased": if !self.settings.b("gx_auto_tune") || !self.limiting() { "" } else if self.gx.media { "playing" } else if self.gx.tune.raised() { "busy" } else { "" },
             "cap": self.gx.cap.flatten(),

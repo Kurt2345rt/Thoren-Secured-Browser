@@ -153,6 +153,7 @@ impl App {
         if playing != self.audio_ids {
             self.audio_ids = playing;
             self.last_state.clear();
+            self.push_side(); // calm sounds step aside for a video
         }
     }
 }

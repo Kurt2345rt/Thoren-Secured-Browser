@@ -24,7 +24,6 @@ mod vault;
 mod tabtools;
 mod downloads;
 mod dlguard;
-mod speed;
 mod media;
 mod volume;
 mod translate;
@@ -167,7 +166,6 @@ pub enum Ev {
     /// A download nobody asked for was stopped in this tab: its address, and whether the site is blocked.
     DownloadHeld(u32, String, bool),
     /// Progress of the speed test in the sidebar (a JSON text).
-    Speed(String),
     /// The engine found the icon of the site of a tab (the site, the picture).
     TabIcon(String, Vec<u8>),
     /// Files to show in the player, in this tab.
@@ -2987,7 +2985,6 @@ impl App {
                 self.last_state.clear();
                 self.push_state();
             }
-            Ev::Speed(report) => self.side_theme(&format!("window.__speed && __speed({report})")),
             Ev::DownloadStarted(url, path) => {
                 self.downloads.retain(|d| d.path != path || d.state == "scanning");
                 self.downloads.insert(0, Download { url: url.clone(), path, state: "downloading", note: String::new(), progress: Progress::default(), started_at: Some(Instant::now()) });

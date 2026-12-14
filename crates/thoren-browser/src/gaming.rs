@@ -233,8 +233,8 @@ impl App {
         let net = limiting && s.b("gx_net_on");
         let calm = self.perf_wanted();
         // Pages report their traffic only while it is used: by the network limiter, or by the speed
-        // meter in an open sidebar panel. Otherwise a playing video is left alone.
-        let watch = net || (on && self.gx.side.open);
+        // graph in the open Limiters panel. Otherwise a playing video is left alone, because counting every piece of a stream costs a little speed.
+        let watch = net || (on && self.gx.side.open && self.gx.side.panel == "control");
         for t in &self.tabs {
             let front = self.page_visible(t.id);
             let (Some(view), Some(core)) = (t.view.get(), t.view.webview()) else { continue };

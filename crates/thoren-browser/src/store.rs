@@ -187,7 +187,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_mode", Kind::Choice(&["multitask", "overlay"]), "multitask"),
     ("gx_apps_place", Kind::Choice(&["top", "middle", "bottom"]), "top"),
     ("gx_icon_size", Kind::Choice(&["small", "medium", "large"]), "medium"),
-    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes", "speed", "ambient"]), ""),
+    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes", "ambient"]), ""),
     ("gx_panel_width", Kind::Num(300, 700), "400"),
     // eases the limits while a video plays or a page struggles (gaming/tune.rs)
     ("gx_auto_tune", Kind::Bool, "true"),
