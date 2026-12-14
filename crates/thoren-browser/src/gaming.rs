@@ -56,6 +56,9 @@ pub struct Gaming {
     /// Programs started from a web page that are part of the browser's job.
     outsiders: Vec<String>,
     slept: Option<Instant>,
+    /// Since when the processor has been pressing on its limit, and whether that was asked about.
+    cap_since: Option<Instant>,
+    cap_asked: bool,
     splash_ends: Option<Instant>,
     /// Numbers the animations, so a late "close" from an old one leaves the new one alone.
     pub splash: u64,
@@ -143,7 +146,9 @@ impl App {
     /// Performance mode's frame rate and tallest video (0 for any), or nothing while it is off.
     pub(crate) fn perf_wanted(&self) -> Option<(u32, u32)> {
         let s = &self.settings;
-        (self.gaming_on() && s.b("gx_perf")).then(|| (s.s("gx_perf_fps").parse().unwrap_or(30), s.s("gx_perf_res").parse().unwrap_or(0)))
+        let gaming = (self.gaming_on() && s.b("gx_perf")).then(|| (s.s("gx_perf_fps").parse().unwrap_or(30), s.s("gx_perf_res").parse().unwrap_or(0)));
+        // On battery, power saving asks for the same calm at 30 frames a second.
+        gaming.or(self.power_saving.then_some((30, 0)))
     }
 
     pub(crate) fn toggle_gaming(&mut self) {
@@ -379,6 +384,7 @@ impl App {
         self.gx.outsiders = outsiders;
 
         self.auto_tune();
+        self.cap_check();
 
         // Over the memory limit: one more tab goes to sleep, longest unused first.
         let limit = self.settings.n("gx_ram") as u64 * 1024 * 1024;
@@ -431,13 +437,43 @@ impl App {
         }
     }
 
+    /// A limiter that keeps being hit may have been forgotten about. Asked once, quietly, in the
+    /// corner; "Keep it" (or ignoring it) leaves everything as it is, and a tick stops it for good.
+    fn cap_check(&mut self) {
+        let limit = self.gx.cap.flatten();
+        let pressing = match limit {
+            Some(l) if self.limiting() && self.settings.b("gx_cpu_on") && !self.gx.media => self.gx.cpu >= l as f64 * 0.92,
+            _ => false,
+        };
+        if !pressing {
+            self.gx.cap_since = None;
+            return;
+        }
+        let since = *self.gx.cap_since.get_or_insert_with(Instant::now);
+        if self.gx.cap_asked || !self.settings.b("gx_cap_ask") || since.elapsed() < Duration::from_secs(25) || self.mode != Mode::None || self.gx.away {
+            return;
+        }
+        self.gx.cap_asked = true;
+        self.ask_box("Did you forget to tune the limit?", &format!("The browser keeps running into its processor limit of {}%, so pages may feel slow. If that is what you want, leave it.", self.settings.n("gx_cpu")), &[("cap-raise", "Change the limit"), ("cap-keep", "Keep it")], Some("Don't ask again"));
+    }
+
+    pub(crate) fn cap_answer(&mut self, answer: &str, never: bool) {
+        self.hide_overlay(true);
+        if never {
+            self.change_setting("gx_cap_ask", &json!(false));
+        }
+        if answer == "cap-raise" {
+            self.open_panel("control");
+        }
+    }
+
     fn gaming_changed(&mut self) {
         self.apply_gaming();
         self.refresh_pages();
     }
 
     /// Asks the engine which process draws which page; the answer arrives as Ev::Frames.
-    fn request_frames(&mut self) {
+    pub(crate) fn request_frames(&mut self) {
         self.gx.asked_frames = Some(Instant::now());
         let Some(core) = self.tabs.iter().find_map(|t| t.view.webview()) else { return };
         let proxy = self.proxy.clone();
@@ -486,7 +522,7 @@ impl App {
         self.usage_from(&self.gx.by_process)
     }
 
-    fn usage_from(&self, by_process: &HashMap<u32, (f64, u64)>) -> HashMap<u32, (f64, u64)> {
+    pub(crate) fn usage_from(&self, by_process: &HashMap<u32, (f64, u64)>) -> HashMap<u32, (f64, u64)> {
         let frames: Vec<(u32, u32)> = self.tabs.iter().filter_map(|t| frame_id(t).map(|f| (t.id, f))).collect();
         let mut users: HashMap<u32, Vec<u32>> = HashMap::new();
         for (pid, frame) in &self.gx.frames {

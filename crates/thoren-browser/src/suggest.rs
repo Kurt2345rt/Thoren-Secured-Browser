@@ -43,7 +43,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ("drive", "drive.google.com", "Google Drive"),
     ("docs", "docs.google.com", "Google Docs"),
     ("maps", "maps.google.com", "Google Maps"),
-    ("translate", "translate.google.com", "Google Translate"),
+    ("translate", "www.bing.com/translator", "Bing Translator"),
     ("outlook hotmail", "outlook.live.com", "Outlook"),
     ("yahoo", "yahoo.com", "Yahoo"),
     ("gh github", "github.com", "GitHub"),

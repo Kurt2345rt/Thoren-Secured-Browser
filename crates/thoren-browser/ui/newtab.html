@@ -273,7 +273,7 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
   <div class="private-card"><b>Private tab</b>Nothing from this tab is saved: no cookies, site data or cache stay after you close it, and it never shows up in your history or under recently visited. Shields and Site Watch still protect you. Your internet provider and the sites you visit can still see your traffic.</div>
   <div id="tiles"></div>
   <div class="stats" style="display:none">
-    <div class="stat"><b id="blocked">0</b><span>ads and trackers blocked</span></div>
+    <div class="stat"><b id="blocked">0</b><span>ads and trackers blocked, all time</span></div>
     <div class="stat"><b id="list">0</b><span>Shields block rules</span></div>
     <div class="stat"><b id="threats">0</b><span>dangerous sites known</span></div>
   </div>
@@ -524,10 +524,12 @@ function gamingScene(cfg) {
   const added = before && list.find((v) => !before.includes(v));
   before = list;
   if (!list.length) return '';
-  if (added) turn = added;
-  else if (!list.includes(turn)) {
+  if (added) {
+    turn = added;
+    try { localStorage.setItem('gxTurn', list.indexOf(added)); } catch (e) {}
+  } else if (!list.includes(turn)) {
     let n = 0;
-    try { n = +localStorage.getItem('gxTurn') || 0; localStorage.setItem('gxTurn', n + 1); } catch (e) {}
+    try { n = +localStorage.getItem('gxTurn') || 0; } catch (e) {}
     turn = list[n % list.length];
   }
   return turn;
@@ -572,7 +574,7 @@ function render() {
   document.querySelector('.stats').style.display = cfg.newtab_stats ? '' : 'none';
   $('q').placeholder = 'Search with ' + (S.engineName || 'Google') + ' or type an address';
   const fmt = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
-  $('blocked').textContent = fmt(S.shields.total || 0);
+  $('blocked').textContent = fmt(S.shields.allTime || S.shields.total || 0);
   $('list').textContent = fmt(S.shields.listSize || 0);
   $('threats').textContent = fmt(S.threats || 0);
   if (dragging) return;
@@ -738,7 +740,7 @@ $('tiles').addEventListener('click', (e) => {
   if (justDragged) { e.preventDefault(); return; }
   if (t.id === 'add') { e.preventDefault(); openEdit(null); }
   else if (more) { e.preventDefault(); e.stopPropagation(); const r = more.getBoundingClientRect(); openCtx(+t.dataset.i, r.left, r.bottom + 4); }
-  else if (e.ctrlKey) { e.preventDefault(); post({ cmd: 'open', url: t.href }); }
+  else if (t.href) { e.preventDefault(); if (e.ctrlKey) post({ cmd: 'open', url: t.href }); else post({ cmd: 'navigate', text: t.href }); }
 });
 $('tiles').addEventListener('auxclick', (e) => { const t = e.target.closest('.tile[data-i]'); if (t && e.button === 1) { e.preventDefault(); post({ cmd: 'open', url: t.href }); } });
 document.addEventListener('contextmenu', (e) => {
@@ -799,11 +801,12 @@ function sgDraw() {
 function sgClose() { sgLocal = []; sgOnline = []; sgRows = []; sgPick = -1; sgDraw(); }
 function sgAsk() {
   const text = $('q').value;
+  if (!text.trim()) { sgClose(); post({ cmd: 'nt-suggest-end' }); return; }
   sgSeq++;
   post({ cmd: 'nt-suggest', text, seq: sgSeq });
 }
 window.ntSuggest = (o) => {
-  if (o.seq !== sgSeq || document.activeElement !== $('q')) return;
+  if (o.seq !== sgSeq || document.activeElement !== $('q') || !$('q').value.trim()) return;
   sgHead = o.head || ''; sgOnline = [];
   sgLocal = o.rows.map((r) => {
     const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'site';
@@ -815,7 +818,7 @@ window.ntSuggest = (o) => {
 // Another new tab takes over this page: it starts empty.
 window.__ntReset = () => { $('q').value = ''; sgClose(); };
 window.ntOnline = (o) => {
-  if (o.seq !== sgSeq || document.activeElement !== $('q')) return;
+  if (o.seq !== sgSeq || document.activeElement !== $('q') || !$('q').value.trim()) return;
   sgOnline = o.items; sgMerge();
 };
 // The row that Enter or a click opens: the one you see.
@@ -826,7 +829,11 @@ function sgOpen(i, tab) {
   if (tab) post({ cmd: 'open', url: r.url }); else post({ cmd: 'navigate', text: r.url });
   return true;
 }
-$('q').addEventListener('input', () => { sgOwn = $('q').value; sgPick = -1; clearTimeout(sgTimer); sgTimer = setTimeout(sgAsk, 60); });
+$('q').addEventListener('input', () => {
+  sgOwn = $('q').value; sgPick = -1; clearTimeout(sgTimer);
+  if (!sgOwn.trim()) { sgClose(); post({ cmd: 'nt-suggest-end' }); return; }
+  sgTimer = setTimeout(sgAsk, 60);
+});
 $('q').addEventListener('focus', sgAsk);
 $('q').addEventListener('blur', () => { sgClose(); post({ cmd: 'nt-suggest-end' }); });
 $('q').addEventListener('keydown', (e) => {

@@ -14,12 +14,14 @@ use thoren_core::{fileio, log, updater};
 use crate::{store, App, Ev, Mode};
 
 /// This browser's version, as on the Releases page. Raise it with every release.
-pub const VERSION: &str = "1.9.1";
+pub const VERSION: &str = "1.9.2";
 
 const LATEST: &str = "https://api.github.com/repos/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 pub const PAGE: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 /// Release files are only ever taken from here.
 const DOWNLOADS: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/download/";
+/// The newest release's files, whatever its tag. GitHub does not limit these.
+const NEWEST: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest/download/";
 /// The public half of the maker's release key (`FeedTool keygen`). While it is empty, nothing
 /// installs itself and the Update button opens the Releases page.
 const KEY: &str = include_str!("../update_key.xml");
@@ -101,8 +103,35 @@ fn names_version(manifest: &[u8], version: &str) -> bool {
     manifest.starts_with(format!("thoren-browser-update\nversion {version}\n").as_bytes())
 }
 
+/// The version a signed description names, and nothing else about it.
+fn version_in(manifest: &[u8]) -> Option<String> {
+    let text = std::str::from_utf8(manifest).ok()?;
+    let mut lines = text.lines();
+    (lines.next()? == "thoren-browser-update").then_some(())?;
+    let version = lines.next()?.strip_prefix("version ")?;
+    numbers(version).map(|n| n.map(|n| n.to_string()).join("."))
+}
+
+/// GitHub allows its lookup only 60 times an hour from one internet address, which everyone on a
+/// school or office network shares, and then says no. The newest release's own files have no such
+/// limit, and the signed description names the version, so they are read instead.
+fn latest_from_files(current: &str, fetch: impl Fn(&str) -> Result<Vec<u8>, String>, key: &str) -> Result<Option<Release>, String> {
+    let manifest = fetch(&format!("{NEWEST}update.txt"))?;
+    let version = version_in(&manifest).ok_or("The newest release has no update description.")?;
+    if numbers(&version) <= numbers(current) {
+        return Ok(None);
+    }
+    let files = [INSTALLER, "update.txt", "update.txt.sig"].map(|name| format!("{NEWEST}{name}"));
+    let release = Release { version, files: Some(files) };
+    Ok(Some(release).filter(|r| trusted(r, key, &fetch)))
+}
+
 fn latest() -> Result<Option<Release>, String> {
-    updater::download(LATEST).map(|answer| newer(&answer, VERSION).filter(|release| trusted(release, KEY, updater::download)))
+    match updater::download(LATEST) {
+        Ok(answer) => Ok(newer(&answer, VERSION).filter(|release| trusted(release, KEY, updater::download))),
+        // Most often the limit above.
+        Err(_) => latest_from_files(VERSION, updater::download, KEY),
+    }
 }
 
 /// Looks at the start, then a few times a day until there is news.
@@ -346,4 +375,23 @@ mod tests {
         elsewhere[0].1 = "https://evil.example/ThorenBrowserSetup.exe";
         assert!(files(&elsewhere).is_none());
     }
-}
+
+    #[test]
+    fn the_newest_files_are_read_when_github_will_not_answer() {
+        let maker = updater::release_manifest("1.9.2", b"installer");
+        let manifest = maker.as_bytes();
+        assert_eq!(version_in(manifest).as_deref(), Some("1.9.2"));
+        assert_eq!(version_in(b"something else\nversion 1.9.2\n"), None);
+        assert_eq!(version_in(b"thoren-browser-update\nversion nonsense\n"), None);
+        // No key built in: the description alone decides, and only a newer one is offered.
+        let serve = |url: &str| if url.ends_with("update.txt") { Ok(manifest.to_vec()) } else { Err("not here".to_string()) };
+        let found = latest_from_files("1.9.1", serve, "").unwrap().unwrap();
+        assert_eq!(found.version, "1.9.2");
+        assert!(found.files.unwrap()[0].starts_with(NEWEST));
+        assert!(latest_from_files("1.9.2", serve, "").unwrap().is_none(), "the same version is not news");
+        assert!(latest_from_files("1.10.0", serve, "").unwrap().is_none(), "an older release is not news");
+        assert!(latest_from_files("1.9.1", |_: &str| Err("offline".to_string()), "").is_err());
+        // With a key built in, a description nobody signed is refused.
+        let unsigned = |url: &str| if url.ends_with("update.txt") { Ok(manifest.to_vec()) } else { Ok(b"not a signature".to_vec()) };
+        assert!(latest_from_files("1.9.1", unsigned, include_str!("../update_key.xml")).unwrap().is_none());
+    }}

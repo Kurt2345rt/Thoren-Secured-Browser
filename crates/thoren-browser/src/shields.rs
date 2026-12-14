@@ -51,6 +51,30 @@ pub fn should_block(req_host: &str, page_host: &str) -> bool {
     !first_party && is_listed(req_host)
 }
 
+/// Is this a name or address on this PC or the network at home or work: `localhost`, `127.0.0.1`,
+/// `192.168.x.x`, `10.x.x.x`, `172.16.x.x` to `172.31.x.x`, `169.254.x.x`, a `.local` name, or the
+/// IPv6 equivalents? Such an address means something only to you, and a site on the internet has
+/// no business asking it anything.
+pub fn is_home_network_host(host: &str) -> bool {
+    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") || host.ends_with(".internal") || host.ends_with(".lan") || host.ends_with(".home.arpa") {
+        return true;
+    }
+    match host.parse::<std::net::IpAddr>() {
+        Ok(std::net::IpAddr::V4(a)) => a.is_loopback() || a.is_private() || a.is_link_local() || a.is_unspecified(),
+        Ok(std::net::IpAddr::V6(a)) => {
+            let first = a.segments()[0];
+            a.is_loopback() || a.is_unspecified() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80 || a.to_ipv4_mapped().is_some_and(|v4| v4.is_loopback() || v4.is_private() || v4.is_link_local())
+        }
+        Err(_) => false,
+    }
+}
+
+/// A page on the internet asking for something on this PC or your home network.
+pub fn reaches_inward(req_host: &str, page_host: &str) -> bool {
+    !req_host.is_empty() && !page_host.is_empty() && is_home_network_host(req_host) && !is_home_network_host(page_host)
+}
+
 pub fn host_of(u: &str) -> String {
     url::Url::parse(u).ok().and_then(|u| u.host_str().map(|h| h.to_lowercase())).unwrap_or_default()
 }
@@ -60,7 +84,11 @@ pub struct Shared {
     pub enabled: AtomicBool,
     pub gpc: AtomicBool,
     pub dnt: AtomicBool,
+    /// Pages on the internet may not ask for addresses on this PC or the home network.
+    pub lan_guard: AtomicBool,
     pub site_off: RwLock<HashSet<String>>,
+    /// Sites where ads are let through on purpose.
+    pub ads_ok: RwLock<HashSet<String>>,
     /// Hosts whose pages run no scripts.
     pub no_scripts: RwLock<HashSet<String>>,
     pub total_blocked: AtomicU64,
@@ -70,11 +98,12 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(enabled: bool, off: &[String]) -> Arc<Shared> {
-        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), site_off: RwLock::new(off.iter().cloned().collect()), no_scripts: Default::default(), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
+        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), lan_guard: AtomicBool::new(true), site_off: RwLock::new(off.iter().cloned().collect()), ads_ok: Default::default(), no_scripts: Default::default(), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
     }
 
     /// Copies the Redirect Guard switch and site lists from the settings.
     pub fn set_guard(&self, s: &crate::store::Settings) {
+        self.lan_guard.store(s.b("lan_guard"), Ordering::Relaxed);
         self.guard.enabled.store(s.b("redirect_guard"), Ordering::Relaxed);
         self.guard.popups.store(s.b("popup_guard"), Ordering::Relaxed);
         *self.guard.always.write().unwrap() = s.redirect_block.iter().cloned().collect();
@@ -89,10 +118,15 @@ impl Shared {
     /// Should something the page at `page` loads be blocked? `kind` is what it is.
     fn blocks(&self, uri: &str, page: &str, kind: &str) -> bool {
         let (req_host, page_host) = (host_of(uri), host_of(page));
+        // Works with the ad blocker off too: this is about your own network, not advertising.
+        if self.lan_guard.load(Ordering::Relaxed) && !crate::pages::is_internal(page) && !self.site_off.read().unwrap().contains(&page_host) && reaches_inward(&req_host, &page_host) {
+            return true;
+        }
         self.enabled.load(Ordering::Relaxed)
             && !page_host.is_empty()
             && !crate::pages::is_internal(page)
             && !self.site_off.read().unwrap().contains(&page_host)
+            && !self.ads_ok.read().unwrap().iter().any(|a| crate::web::is_within(&page_host, a))
             && (should_block(&req_host, &page_host) || crate::filters::blocks(uri, page, kind))
     }
 
@@ -237,11 +271,24 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
 
 /// Chromium switches for every webview. Unlike wry's defaults, SmartScreen stays ON so Microsoft's
 /// malicious-site and download reputation checks keep working. All webviews must use the same text.
+/// `--proxy-server=...` for an address like http://host:8080 or socks5://127.0.0.1:9050; None when
+/// it is empty or not one of those. Nothing that could add another switch gets through.
+pub fn proxy_arg(text: &str) -> Option<String> {
+    let t = text.trim();
+    let rest = ["http://", "https://", "socks5://", "socks4://"].iter().find_map(|p| t.strip_prefix(p))?;
+    let ok = !rest.is_empty() && rest.len() <= 100 && rest.chars().all(|c| c.is_ascii_alphanumeric() || ".-:_[]".contains(c));
+    ok.then(|| format!("--proxy-server={t}"))
+}
+
 pub fn browser_args(s: &crate::store::Settings) -> String {
     let mut args = vec!["--disable-features=msWebOOUI,msPdfOOUI".to_string(), "--no-pings".into(), "--disable-domain-reliability".into()];
     // Cookies set by other companies inside a page are refused, as in Brave.
     if s.b("block_3p_cookies") {
         args.push("--test-third-party-cookie-phaseout".into());
+    }
+    // Every page goes through the proxy the user typed, so sites see the proxy's address, not this PC's.
+    if let Some(p) = proxy_arg(s.s("proxy_server")) {
+        args.push(p);
     }
     if s.b("webrtc_protect") {
         args.push("--force-webrtc-ip-handling-policy=default_public_interface_only".into());
@@ -298,7 +345,7 @@ pub const CONTENT_JS: &str = r#"
   }
   if (cosmetic && window.top === window) {
     const css = `ins.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],iframe[src*="doubleclick.net"],iframe[src*="googlesyndication"],.ad-slot,.adslot,.ad-banner,.advertisement,.sponsored-ad,amp-ad,[data-ad-slot],[data-google-query-id]{display:none!important}`;
-    const add = () => { const s = document.createElement('style'); s.textContent = css; (document.head || document.documentElement).appendChild(s); };
+    const add = () => { const s = document.createElement('style'); s.id = '__thoren_cosmetic'; s.textContent = css; (document.head || document.documentElement).appendChild(s); };
     if (document.documentElement) add(); else addEventListener('DOMContentLoaded', add);
   }
 })();
@@ -327,8 +374,37 @@ pub fn https_upgrade(u: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     #[test]
+    fn only_a_clean_proxy_address_becomes_a_switch() {
+        assert_eq!(super::proxy_arg(" socks5://127.0.0.1:9050 ").as_deref(), Some("--proxy-server=socks5://127.0.0.1:9050"));
+        assert_eq!(super::proxy_arg("http://proxy.example.com:8080").as_deref(), Some("--proxy-server=http://proxy.example.com:8080"));
+        for bad in ["", "127.0.0.1:80", "http://", "http://a b", "http://a --no-sandbox", "ftp://a", "http://a;b"] {
+            assert!(super::proxy_arg(bad).is_none(), "{bad}");
+        }
+    }
+
+    use super::*;
+
+    #[test]
+    fn addresses_at_home_are_told_from_the_internet() {
+        for local in ["localhost", "app.localhost", "127.0.0.1", "192.168.1.1", "10.0.0.5", "172.16.4.2", "172.31.255.1", "169.254.1.1", "[::1]", "::1", "printer.local", "fd12:3456::1", "fe80::1"] {
+            assert!(is_home_network_host(local), "{local}");
+        }
+        for public in ["example.com", "8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.1.1", "2606:4700::1111", "localhost.example.com"] {
+            assert!(!is_home_network_host(public), "{public}");
+        }
+    }
+
+    #[test]
+    fn only_a_page_on_the_internet_is_kept_out() {
+        assert!(reaches_inward("127.0.0.1", "shop.example.com"));
+        assert!(reaches_inward("192.168.0.1", "news.test"));
+        // A page you opened on your own network may talk to it.
+        assert!(!reaches_inward("127.0.0.1", "localhost"));
+        assert!(!reaches_inward("192.168.0.9", "192.168.0.1"));
+        assert!(!reaches_inward("cdn.example.com", "shop.example.com"));
+        assert!(!reaches_inward("", "shop.example.com"));
+    }    #[test]
     fn blocking_rules() {
         assert!(should_block("securepubads.doubleclick.net", "news.example.com"));
         assert!(should_block("www.google-analytics.com", "shop.example.com"));

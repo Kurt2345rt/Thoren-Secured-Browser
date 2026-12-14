@@ -82,9 +82,10 @@ impl App {
             json!({"act": "copy-link", "arg": "", "label": "Copy link", "copy": url, "disabled": !page}),
             item_x("pdf", "", "Save page as PDF…", "", false, !page),
             item_x("screenshot", "", "Save a screenshot", "", false, tab.is_none()),
+            item_x("ocr", "", "Screenshot to text", "Ctrl+Shift+X", false, tab.is_none()),
             item_x("star-quick", "", if quick { "Remove from new tab page" } else { "Add to new tab page" }, "", false, !page),
         ];
-        let tools = vec![item("devtools", "", "Developer tools", "F12"), item("fullscreen", "", "Full screen", "F11"), item("win-restart", "", "Restart browser", "")];
+        let tools = vec![item("open-file", "", "Open a picture, video or song…", "Ctrl+O"), item("devtools", "", "Developer tools", "F12"), item("fullscreen", "", "Full screen", "F11"), item("win-restart", "", "Restart browser", "")];
         let split = self.partner_of(self.active).is_some();
         let window = vec![
             item(if split { "split-end" } else { "split-new" }, "", if split { "Close split view" } else { "Split view (two pages)" }, ""),
@@ -181,6 +182,8 @@ impl App {
             }
             "settings" => self.open_settings(arg),
             "history" => self.open_history(),
+            "open-file" => self.pick_media(),
+            "ocr" => self.start_ocr(),
             "popout" => self.pop_out_video(),
             "arcade" => self.open_arcade(),
             "closed-open" => {

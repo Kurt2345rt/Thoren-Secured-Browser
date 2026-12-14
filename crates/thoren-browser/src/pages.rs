@@ -18,6 +18,8 @@ const INSECURE: &str = include_str!("../ui/insecure.html");
 const ARCADE: &str = include_str!("../ui/arcade.html");
 const CAST: &str = include_str!("../ui/cast.html");
 const CASTCAM: &str = include_str!("../ui/castcam.html");
+const PLAYER: &str = include_str!("../ui/player.html");
+const TASKS_PAGE: &str = include_str!("../ui/tasks.html");
 const WIDGETS_JS: &str = include_str!("../ui/widgets.js");
 const WIDGETS_CSS: &str = include_str!("../ui/widgets.css");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
@@ -25,7 +27,7 @@ const LOGO: &[u8] = include_bytes!("../../../assets/logo.png");
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'";
 
-const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam"];
+const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam", "player", "tasks"];
 
 /// True only for Thoren's own pages. A website named like "thoren.example" is not one.
 pub fn is_internal(url: &str) -> bool {
@@ -38,11 +40,17 @@ pub struct Assets {
     pub theme: RwLock<String>,
     /// Weather and news for the new tab page.
     pub widgets: RwLock<String>,
+    /// The icons of the sites open in tabs, by icons::key of the site. Kept in memory only.
+    pub tab_icons: RwLock<std::collections::HashMap<String, Vec<u8>>>,
+    /// The pictures, videos and songs you opened from this PC (media.rs).
+    pub media: crate::media::Files,
+    /// The picture Screenshot to text is drawn on, while it is.
+    pub ocr: RwLock<Vec<u8>>,
 }
 
 impl Assets {
     pub fn new() -> Assets {
-        Assets { api: RwLock::new("{}".into()), theme: RwLock::new(String::new()), widgets: RwLock::new("{}".into()) }
+        Assets { api: RwLock::new("{}".into()), theme: RwLock::new(String::new()), widgets: RwLock::new("{}".into()), tab_icons: RwLock::new(Default::default()), media: Default::default(), ocr: RwLock::new(Vec::new()) }
     }
 }
 
@@ -77,6 +85,16 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
             Some((mime, bytes)) => respond(200, mime, Cow::Owned(bytes)),
             None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
         },
+        ("chrome", p) if p.starts_with("tab-icon/") => match assets.tab_icons.read().unwrap().get(&p["tab-icon/".len()..]).cloned() {
+            // A picture from a website: even an SVG may run nothing.
+            Some(bytes) => {
+                let mut r = respond(200, crate::icons::kind(&bytes).unwrap_or("image/png"), Cow::Owned(bytes));
+                r.headers_mut().insert("Content-Security-Policy", HeaderValue::from_static("sandbox; default-src 'none'; style-src 'unsafe-inline'"));
+                r.headers_mut().insert("Cache-Control", HeaderValue::from_static("max-age=3600"));
+                r
+            }
+            None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
+        },
         ("gaming", p) if p.starts_with("site-icon/") => match crate::icons::read(&p["site-icon/".len()..]) {
             // A picture from a website: even an SVG may run nothing.
             Some((mime, bytes)) => {
@@ -98,6 +116,14 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
         ("arcade", "") => html(ARCADE),
         ("cast", "") => html(CAST),
         ("castcam", "") => html(CASTCAM),
+        ("player", "") => html(PLAYER),
+        ("overlay", p) if p.starts_with("ocr.png") => {
+            let mut r = respond(200, "image/png", Cow::Owned(assets.ocr.read().unwrap().clone()));
+            r.headers_mut().insert("Cache-Control", HeaderValue::from_static("no-store"));
+            r
+        }
+        ("tasks", "") => html(TASKS_PAGE),
+        ("player", p) if p.starts_with("file/") => crate::media::serve(req, &assets.media, &p["file/".len()..]),
         _ => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
     }
 }

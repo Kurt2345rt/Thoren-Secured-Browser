@@ -70,6 +70,7 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
     }
     let letter = char::from_u32(key).unwrap_or(' ');
     match (letter, shift) {
+        (_, true) if crate::ocr::is_key(key) => Some("ocr"),
         ('T', false) => Some("newtab"),
         ('T', true) => Some("reopen"),
         ('N', false) => Some("newwindow"),
@@ -79,6 +80,7 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
         ('D', false) => Some("bookmark"),
         ('J', false) => Some("downloads"),
         ('H', false) => Some("history"),
+        ('O', false) => Some("openfile"),
         ('F', false) => Some("find"),
         ('F', true) => Some("focusmode"),
         ('G', true) => Some("gaming"),

@@ -354,6 +354,8 @@ pub struct Download {
     held: bool,
     /// Since when it has had an error and no file.
     broken: Option<Instant>,
+    /// Since when 100% of expected bytes arrived while waiting for WebView2's final state.
+    at_full: Option<Instant>,
 }
 
 /// A download that is over, for the downloads panel.
@@ -430,7 +432,7 @@ impl Downloads {
                 let op = args.DownloadOperation()?;
                 let mut url = PWSTR::null();
                 op.Uri(&mut url)?;
-                list.borrow_mut().push(Download { op, url: take_pwstr(url), page, seen: 0, paused: false, held: false, broken: None });
+                list.borrow_mut().push(Download { op, url: take_pwstr(url), page, seen: 0, paused: false, held: false, broken: None, at_full: None });
             }
             Ok(())
         }));
@@ -509,6 +511,11 @@ impl Downloads {
         true
     }
 
+    /// Drops a download that was already finalized so `pace` does not emit a duplicate `Finished`.
+    pub fn forget(&self, path: &Path) {
+        self.list.borrow_mut().retain(|d| d.path() != path);
+    }
+
     /// Called often while something downloads. `limit` is in bytes per second. Returns the bytes
     /// that arrived since the last call, and the downloads that are over.
     pub fn pace(&mut self, limit: Option<f64>) -> (u64, Vec<Finished>) {
@@ -527,6 +534,22 @@ impl Downloads {
         let mut finished = Vec::new();
         list.retain_mut(|d| {
             let mut state = d.state();
+            let mut total = 0i64;
+            unsafe {
+                let _ = d.op.TotalBytesToReceive(&mut total);
+            }
+            let at_100 = total > 0 && d.seen >= total && !d.held;
+            if state == State::Running && at_100 {
+                let since = *d.at_full.get_or_insert_with(Instant::now);
+                let path = d.path();
+                if since.elapsed() > Duration::from_secs(2)
+                    && std::fs::metadata(&path).is_ok_and(|m| m.is_file() && m.len() >= total as u64)
+                {
+                    state = State::Done;
+                }
+            } else {
+                d.at_full = None;
+            }
             if state == State::Running && d.abandoned() {
                 state = State::Failed;
                 unsafe {
@@ -537,7 +560,8 @@ impl Downloads {
                 finished.push(Finished { url: d.url.clone(), path: d.path(), ok: state == State::Done });
                 return false;
             }
-            let run = go && !d.held;
+            // Never pause an operation that has already received 100% of its bytes and is finalizing.
+            let run = (go || at_100) && !d.held;
             if d.paused == run {
                 unsafe {
                     let done = if run { d.op.Resume() } else { d.op.Pause() };

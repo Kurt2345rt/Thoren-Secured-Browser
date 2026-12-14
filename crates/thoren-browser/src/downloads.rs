@@ -45,12 +45,43 @@ fn unencrypted_program(url: &str, path: &Path) -> bool {
 
 const SENT_IN_THE_OPEN: &str = "This program came over an unencrypted connection, so it could have been changed on the way. Open it only if you trust where it came from.";
 
+/// Waits briefly for WebView2's final rename and Windows Defender's initial lock on large EXEs to clear.
+fn wait_until_readable(path: &Path) -> bool {
+    for _ in 0..50 {
+        if std::fs::File::open(path).is_ok() {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    std::fs::File::open(path).is_ok()
+}
+
 /// Runs in the background; the result arrives as `Ev::Scanned`.
 pub fn check(path: PathBuf, url: String, proxy: EventLoopProxy<Ev>) {
     static SIGNATURES: Once = Once::new();
     std::thread::spawn(move || {
-        SIGNATURES.call_once(thoren_core::signatures::load);
-        let (now, mut state, mut why) = judge(&path);
+        let scan_path = path.clone();
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+            SIGNATURES.call_once(thoren_core::signatures::load);
+            if !wait_until_readable(&scan_path) {
+                return (
+                    scan_path,
+                    "warning",
+                    "Download finished, but the file was still busy during scanning. Verify it before opening.".to_string(),
+                );
+            }
+            judge(&scan_path)
+        }));
+
+        let (now, mut state, mut why) = match outcome {
+            Ok(res) => res,
+            Err(_) => (
+                path.clone(),
+                "warning",
+                "Scanner could not inspect this large file completely. Open only if you trust the source.".to_string(),
+            ),
+        };
+
         if state == "done" && unencrypted_program(&url, &now) {
             (state, why) = ("warning", SENT_IN_THE_OPEN.to_string());
         }

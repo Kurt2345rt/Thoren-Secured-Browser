@@ -171,6 +171,9 @@ pub struct Paths {
     followed: Mutex<HashMap<u32, u64>>,
     /// When each tab's page last opened a window.
     opened: Mutex<HashMap<u32, Instant>>,
+    /// When you last clicked or pressed a key in each tab: a download that starts without one of
+    /// these a moment before was not asked for.
+    gestures: Mutex<HashMap<u32, Instant>>,
 }
 
 #[derive(Clone)]
@@ -192,6 +195,17 @@ fn normal(u: &str) -> String {
 impl Paths {
     pub fn ask(&self, id: u32, url: &str) {
         self.asked.lock().unwrap().insert(id, normal(url));
+        self.gesture(id);
+    }
+
+    /// You clicked or pressed a key in this tab, or the browser itself loaded something in it.
+    pub fn gesture(&self, id: u32) {
+        self.gestures.lock().unwrap().insert(id, Instant::now());
+    }
+
+    /// Did you do something in this tab within the last within?
+    pub fn acted_within(&self, id: u32, within: Duration) -> bool {
+        self.gestures.lock().unwrap().get(&id).is_some_and(|t| t.elapsed() < within)
     }
 
     pub fn opened_by(&self, id: u32, opener: u32, url: &str) {
@@ -209,6 +223,7 @@ impl Paths {
         if there.is_empty() {
             return;
         }
+        self.gesture(id);
         let now = Instant::now();
         let mut clicks = self.clicks.lock().unwrap();
         let list = clicks.entry(id).or_default();
@@ -260,6 +275,7 @@ impl Paths {
         self.clicks.lock().unwrap().remove(&id);
         self.followed.lock().unwrap().remove(&id);
         self.opened.lock().unwrap().remove(&id);
+        self.gestures.lock().unwrap().remove(&id);
     }
 
     /// Did the browser itself start this navigation?
@@ -384,6 +400,11 @@ pub fn watch_navigation(core: &ICoreWebView2, id: u32, shared: Arc<Shared>, nav:
 
 // ---------------------------------------------------------------- clicked links
 
+/// The secret of our own page scripts.
+pub fn token() -> &'static str {
+    TOKEN.as_str()
+}
+
 /// Known only to our own page script, so a page cannot claim that you clicked something.
 static TOKEN: LazyLock<String> = LazyLock::new(|| {
     use std::hash::{BuildHasher, Hasher};
@@ -393,12 +414,20 @@ static TOKEN: LazyLock<String> = LazyLock::new(|| {
 
 /// If a message from a page reports a clicked link, notes it.
 pub fn link_message(nav: &NavShared, id: u32, message: &str) -> bool {
-    if !message.contains("\"link\"") {
+    if !message.contains("\"link\"") && !message.contains("\"gesture\"") {
         return false;
     }
     let Ok(v) = serde_json::from_str::<Value>(message) else { return false };
-    if v.get("cmd").and_then(Value::as_str) != Some("link") {
-        return false;
+    match v.get("cmd").and_then(Value::as_str) {
+        Some("link") => {}
+        // Sent by dlguard::SCRIPT for a real click or key press, with the secret only it knows.
+        Some("gesture") => {
+            if v.get("t").and_then(Value::as_str) == Some(TOKEN.as_str()) {
+                nav.tabs.gesture(id);
+            }
+            return true;
+        }
+        _ => return false,
     }
     if v.get("t").and_then(Value::as_str) == Some(TOKEN.as_str()) {
         if let Some(u) = v.get("u").and_then(Value::as_str).filter(|u| store::is_web_url(u)) {
@@ -450,6 +479,14 @@ const PAGE_JS: &str = r#"
   try { if (up && up.length) top = new URL(up[up.length - 1]).hostname; } catch (e) {}
   if (__THOREN_OFF__.includes(top) || /^thoren\.(newtab|settings|history|warning|insecure)$/.test(top)) return;
   const traps = __THOREN_TRAPS__, ads = __THOREN_ADS__, token = '__THOREN_TOKEN__';
+  // A site where the user chose to see its ads: nothing is hidden or skipped there.
+  const adsOk = __THOREN_ADSOK__.some((h) => top === h || top.endsWith('.' + h));
+  if (adsOk && window.top === window) {
+    const kill = () => { const s = document.getElementById('__thoren_cosmetic'); if (s) s.remove(); };
+    kill();
+    new MutationObserver(kill).observe(document, { childList: true, subtree: true });
+    addEventListener('load', () => setTimeout(kill, 0));
+  }
   // Taken before the page runs, so the page can neither read nor replace them.
   const post = (() => {
     const w = window.chrome && window.chrome.webview, text = JSON.stringify, send = w && w.postMessage.bind(w);
@@ -552,27 +589,79 @@ const PAGE_JS: &str = r#"
     try { report(new URL((e.submitter && e.submitter.getAttribute('formaction')) || form.getAttribute('action') || '', location.href).href, false); } catch (x) {}
   }, true);
 
-  if (!ads) return;
+  if (!ads || adsOk) return;
   const hide = (css) => {
     const s = document.createElement('style');
     s.textContent = css;
     (document.head || document.documentElement).appendChild(s);
   };
 
-  // YouTube's video ads come from the same place as its videos, so no list can block them: skip them.
-  if (/(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {
-    const css = 'ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-banner-promo-renderer,#masthead-ad,.ytp-ad-overlay-container{display:none!important}';
-    if (document.documentElement) hide(css); else addEventListener('DOMContentLoaded', () => hide(css));
-    setInterval(() => {
-      const player = document.querySelector('.html5-video-player.ad-showing');
-      if (!player) return;
-      const video = player.querySelector('video');
-      if (video && video.duration > 0 && video.duration < 600 && video.currentTime < video.duration - 0.2) video.currentTime = video.duration;
-      const skip = player.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern');
-      if (skip) skip.click();
-    }, 250);
-  }
+  // YouTube's video ads come from the same place as its videos, so no list can block them. Three
+  // layers: the ad parts are cut out of YouTube's own answers before the player sees them, its
+  // "ad blockers are not allowed" box is removed, and an ad that still starts is sped through.
+  if (__THOREN_YT__ && /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {
+    const GONE = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+    const prune = (o) => {
+      if (!o || typeof o !== 'object') return o;
+      try {
+        for (const k of GONE) if (k in o) delete o[k];
+        if (o.playerResponse) prune(o.playerResponse);
+        if (o.response) prune(o.response);
+        if (Array.isArray(o)) for (const x of o) if (x && typeof x === 'object' && (x.playerResponse || x.response)) prune(x);
+      } catch (e) {}
+      return o;
+    };
+    // The first page load carries the player's answer inside the page itself.
+    for (const name of ['ytInitialPlayerResponse']) {
+      let held;
+      try { Object.defineProperty(window, name, { configurable: true, get: () => held, set: (v) => { held = prune(v); } }); } catch (e) {}
+    }
+    const parse = JSON.parse;
+    JSON.parse = function (text, reviver) {
+      const v = parse.call(this, text, reviver);
+      return typeof text === 'string' && text.indexOf('adPlacements') > -1 || (typeof text === 'string' && text.indexOf('playerAds') > -1) ? prune(v) : v;
+    };
+    // Later videos are asked for with fetch.
+    const json = Response.prototype.json;
+    Response.prototype.json = function () {
+      const watched = /\/youtubei\/v1\/(player|next|browse|reel)/.test(this.url || '');
+      return json.call(this).then((v) => (watched ? prune(v) : v));
+    };
 
+    const css = 'ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-banner-promo-renderer,ytd-promoted-video-renderer,ytd-player-legacy-desktop-watch-ads-renderer,ytd-companion-slot-renderer,ytd-statement-banner-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,ytd-enforcement-message-view-model,tp-yt-iron-overlay-backdrop.opened:has(~ ytd-enforcement-message-view-model){display:none!important}';
+    if (document.documentElement) hide(css); else addEventListener('DOMContentLoaded', () => hide(css));
+
+    // The box that says ad blockers are not allowed: gone, and the video goes on playing.
+    let boxes = 0;
+    const clearBox = () => {
+      const box = document.querySelector('ytd-enforcement-message-view-model, yt-playability-error-supported-renderers ytd-enforcement-message-view-model');
+      if (!box) return;
+      const dialog = box.closest('tp-yt-paper-dialog, ytd-popup-container, ytd-mealbar-promo-renderer') || box;
+      dialog.remove();
+      document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach((b) => b.remove());
+      if (document.body) document.body.style.removeProperty('overflow');
+      const v = document.querySelector('video.html5-main-video');
+      if (v && v.paused && boxes++ < 5) v.play().catch(() => {});
+    };
+    new MutationObserver(clearBox).observe(document, { childList: true, subtree: true });
+
+    // An ad that still starts (some are part of the video itself): quiet, very fast, then skipped.
+    let saved = null;
+    setInterval(() => {
+      const player = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting');
+      const video = document.querySelector('video.html5-main-video') || (player && player.querySelector('video'));
+      if (!player || !video) {
+        if (saved && video) { video.muted = saved.muted; video.playbackRate = saved.rate; }
+        saved = null;
+        return;
+      }
+      if (!saved) saved = { muted: video.muted, rate: video.playbackRate };
+      video.muted = true;
+      video.playbackRate = 16;
+      if (isFinite(video.duration) && video.duration > 0 && video.duration < 600 && video.currentTime < video.duration - 0.2) video.currentTime = video.duration;
+      document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
+    }, 200);
+  }
   // Hide what the block lists say: report the class names and ids in use, get the rules back.
   if (window.top !== window) return;
   window.__thorenHide = hide;
@@ -605,12 +694,14 @@ const PAGE_JS: &str = r#"
 
 /// The script for every page. `traps` and `ads` switch those parts; `off` are the sites with
 /// Shields down.
-pub fn page_script(traps: bool, ads: bool, off: &[String]) -> String {
+pub fn page_script(traps: bool, ads: bool, youtube: bool, off: &[String], ads_ok: &[String]) -> String {
     PAGE_JS
         .replace("__THOREN_TRAPS__", if traps { "true" } else { "false" })
         .replace("__THOREN_ADS__", if ads { "true" } else { "false" })
+        .replace("__THOREN_YT__", if youtube { "true" } else { "false" })
         .replace("__THOREN_TOKEN__", &TOKEN)
         .replace("__THOREN_OFF__", &json!(off).to_string())
+        .replace("__THOREN_ADSOK__", &json!(ads_ok).to_string())
 }
 
 /// A tab's copy of the script: (its text, the id WebView2 gave it).
@@ -864,7 +955,8 @@ mod tests {
 
     #[test]
     fn the_page_script_carries_the_switches_and_exceptions() {
-        let js = page_script(false, true, &["bank.test".into()]);
+        let js = page_script(false, true, true, &["bank.test".into()], &["ads.test".into()]);
+        assert!(js.contains(r#"["ads.test"].some("#));
         assert!(js.contains(r#"["bank.test"].includes(top)"#));
         assert!(js.contains("const traps = false, ads = true"));
         assert!(!js.contains("__THOREN_"));

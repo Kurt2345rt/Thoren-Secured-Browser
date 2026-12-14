@@ -39,6 +39,9 @@ body.tucked #rail::after { content: ''; position: absolute; top: 0; bottom: 0; r
 .fav { flex: none; width: var(--pic, 19px); height: var(--pic, 19px); padding: 2px; border-radius: 5px; background: #e9eef9; object-fit: contain; }
 .fav.pale { background: #1c2440; box-shadow: 0 0 0 1px #ffffff38; }
 .opt[hidden], #o-fps[hidden] { display: none; }
+.mv { display: flex; gap: 2px; margin-right: 6px; }
+.mv button { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line-soft); background: transparent; color: var(--muted); font-size: 9px; cursor: pointer; padding: 0; }
+.mv button:hover { background: var(--hover); color: var(--text); }
 #fps { display: grid; grid-template-columns: repeat(4, 1fr); margin: 2px 0 4px; }
 #res { display: grid; grid-template-columns: repeat(5, 1fr); margin: 2px 0 4px; }
 #fps .btn, #res .btn { padding-left: 0; padding-right: 0; }
@@ -157,6 +160,40 @@ h3:first-child { margin-top: 2px; }
 
 #notes { padding: 0; overflow: hidden; }
 #notes.on { display: flex; flex-direction: column; }
+#gauge { position: relative; width: 100%; max-width: 280px; margin: 14px auto 0; padding: 0 8px; box-sizing: border-box; }
+#gauge > svg { width: 100%; height: auto; aspect-ratio: 200 / 124; display: block; overflow: visible; }
+#spArc { transition: stroke-dasharray .35s cubic-bezier(.3, .7, .3, 1); filter: drop-shadow(0 0 6px #22e5ff66); }
+#spNeedle { transition: transform .35s cubic-bezier(.3, .7, .3, 1); }
+#spTicks text { fill: var(--muted); font-size: 7.5px; text-anchor: middle; }
+#spTicks line { stroke: #ffffff22; stroke-width: 1; }
+#spBig { text-align: center; line-height: 1; margin-top: 4px; }
+#spBig b { display: block; font-size: 38px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -1px; }
+#spBig span { font-size: 12px; color: var(--muted); }
+#spPhase { text-align: center; font-size: 12px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+#gauge.busy #spPhase { color: #22e5ff; animation: spPulse 1.2s ease-in-out infinite; }
+@keyframes spPulse { 50% { opacity: .45; } }
+#spLine { width: 100%; height: 34px; margin: 8px 0 2px; opacity: .9; }
+#spgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.sp { position: relative; display: grid; grid-template-columns: 1fr; justify-items: start; gap: 1px; padding: 10px 10px 9px; border-radius: 12px; border: 1px solid var(--line-soft); background: #ffffff06; transition: border-color .2s, background .2s; }
+.sp.live { border-color: #22e5ff88; background: #22e5ff10; }
+.sp i { width: 22px; height: 22px; border-radius: 7px; background: #ffffff10; display: flex; align-items: center; justify-content: center; margin-bottom: 4px; }
+.sp i svg { width: 13px; height: 13px; fill: none; stroke: #8fe8ff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.sp span { color: var(--muted); font-size: 11px; }
+.sp b { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.15; }
+.sp u { text-decoration: none; color: var(--muted); font-size: 10.5px; }
+#spnote { min-height: 18px; font-size: 12.5px; color: var(--text); margin: 0 0 10px; text-align: center; }
+#speed .lead.small { font-size: 11px; color: var(--muted); margin: 12px 0 0; }
+#spgo { width: 100%; }#nbar { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--line-soft); }
+#nlist { flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.nchip { flex: none; max-width: 130px; height: 28px; padding: 0 11px; border-radius: 14px; border: 1px solid var(--line-soft); background: transparent; color: var(--muted); font: 12px/1 "Segoe UI", system-ui, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.nchip:hover { color: var(--text); }
+.nchip.on { color: var(--text); border-color: var(--gx2); background: #ffffff10; }
+#nnew { flex: none; width: 28px; height: 28px; border-radius: 14px; border: 1px solid var(--line-soft); background: transparent; color: var(--text); font-size: 17px; line-height: 1; cursor: pointer; }
+#nnew:hover { border-color: var(--gx2); }
+#nfoot { flex: none; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--line-soft); }
+#nfoot #saved { border-top: 0; }
+#ndel { margin-right: 12px; border: 0; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+#ndel:hover, #ndel.arm { color: #ff6b6b; }
 #note { flex: 1; width: 100%; resize: none; border: 0; outline: 0; padding: 12px 14px; background: transparent; color: var(--text); font: 13px/1.6 "Segoe UI", system-ui, sans-serif; user-select: text; }
 #saved { flex: none; padding: 6px 14px 8px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 11px; }
 
@@ -165,6 +202,14 @@ h3:first-child { margin-top: 2px; }
 #themes .bgc i { height: 58px; border-radius: 8px; }
 #themes .bgc.on { border-color: var(--gx2); font-weight: 600; }
 #themes .bgc.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--gx2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 1px 5px #000a; }
+#amgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+.amb { display: flex; align-items: center; gap: 9px; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
+.amb:hover { background: var(--hover); }
+.amb.on { border-color: var(--accent-2, #22c5eb); background: color-mix(in srgb, var(--accent-2, #22c5eb) 16%, transparent); }
+.amb i { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex: none; font-style: normal; font-size: 15px; background: var(--hover); }
+.amb.on i { animation: ambp 1.6s ease-in-out infinite; }
+@keyframes ambp { 50% { transform: scale(1.12); } }
+#amtimer { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); padding: 0 8px; font: inherit; }
 </style></head>
 <body>
 <nav id="rail">
@@ -239,6 +284,9 @@ h3:first-child { margin-top: 2px; }
       <div class="opt"><div>Turn on by itself<small>When a game takes the full screen</small></div><label class="sw"><input type="checkbox" data-k="gx_auto" aria-label="Turn on by itself"><i></i></label></div>
       <div class="opt"><div>Mute background tabs<small>Only the open tab makes sound</small></div><label class="sw"><input type="checkbox" data-k="gx_mute" aria-label="Mute background tabs"><i></i></label></div>
     </div>
+    <h3>Sound</h3>
+    <div class="set"><span>Volume booster</span><input type="range" data-k="gx_boost" min="100" max="300" step="10" aria-label="Volume booster"><b id="v-gx_boost"></b></div>
+    <small class="fpsmore">Makes every tab louder than 100%. Each tab has its own volume too: right-click a tab. It works on most sites; on a site where a video goes quiet, put it back to 100%.</small>
     <h3>Typing sounds</h3>
     <div class="list">
       <div class="opt"><div>Sound while I type<small>In text boxes, only in gaming mode</small></div><label class="sw"><input type="checkbox" data-k="gx_keys" aria-label="Sound while I type"><i></i></label></div>
@@ -277,8 +325,40 @@ h3:first-child { margin-top: 2px; }
   </div>
 
   <div class="page" id="notes">
-    <textarea id="note" maxlength="100000" placeholder="Jot down a code, a build, a strategy…" spellcheck="false" aria-label="Notes"></textarea>
-    <div id="saved">Saved on this PC only</div>
+    <div id="nbar"><div id="nlist"></div><button id="nnew" title="New note" aria-label="New note">+</button></div>
+    <textarea id="note" maxlength="100000" placeholder="Jot down a code, a build, a strategy…" spellcheck="false" aria-label="Note"></textarea>
+    <div id="nfoot"><div id="saved">Saved on this PC only</div><button id="ndel">Delete note</button></div>
+  </div>
+
+  <div class="page" id="speed">
+    <div id="gauge">
+      <svg viewBox="0 0 200 124" aria-hidden="true">
+        <defs><linearGradient id="spg" x1="0" x2="1"><stop offset="0" stop-color="#3d7bff"/><stop offset="1" stop-color="#22e5ff"/></linearGradient></defs>
+        <path d="M20 104 A80 80 0 0 1 180 104" pathLength="100" fill="none" stroke="#ffffff14" stroke-width="11" stroke-linecap="round"/>
+        <path id="spArc" d="M20 104 A80 80 0 0 1 180 104" pathLength="100" fill="none" stroke="url(#spg)" stroke-width="11" stroke-linecap="round" stroke-dasharray="0 100"/>
+        <g id="spTicks"></g>
+        <g id="spNeedle" style="transform-origin:100px 104px;transform:rotate(-90deg)"><path d="M100 104 L100 52" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="100" cy="104" r="6" fill="#fff"/></g>
+      </svg>
+      <div id="spBig"><b id="spNum">0</b><span id="spUnit">Mbps</span></div>
+      <div id="spPhase">Ready</div>
+    </div>
+    <svg id="spLine" viewBox="0 0 200 34" preserveAspectRatio="none" aria-hidden="true"><polyline id="spPoly" fill="none" stroke="url(#spg)" stroke-width="2" stroke-linejoin="round" points=""/></svg>
+    <div id="spgrid">
+      <div class="sp" id="spc-ping"><i><svg viewBox="0 0 24 24"><path d="M12 7v5l3 2"/><circle cx="12" cy="12" r="9"/></svg></i><span>Ping</span><b id="sp-ping">–</b><u>ms</u></div>
+      <div class="sp" id="spc-down"><i><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6"/></svg></i><span>Download</span><b id="sp-down">–</b><u>Mbps</u></div>
+      <div class="sp" id="spc-up"><i><svg viewBox="0 0 24 24"><path d="M12 20V7M6 12l6-6 6 6"/></svg></i><span>Upload</span><b id="sp-up">–</b><u>Mbps</u></div>
+    </div>
+    <p id="spnote" class="muted"></p>
+    <button class="btn" id="spgo">Start test</button>
+    <p class="lead small">Uses Cloudflare's speed servers. They see your internet address, like any website does, and nothing else about you. It runs only when you press Start.</p>
+  </div>
+  <div class="page" id="ambient">
+    <p class="lead">Calm sounds that play over and over, made on your PC. Nothing is downloaded, and they are off until you press one.</p>
+    <div id="amgrid"></div>
+    <div class="set"><span>Volume</span><input type="range" id="amvol" min="5" max="100" step="5" value="40" aria-label="Ambient volume"><b id="amvolv">40%</b></div>
+    <div class="set"><span>Stop after</span><select id="amtimer" aria-label="Stop after"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
+    <button class="btn" id="amstop" disabled>Stop the sound</button>
+    <p id="amnote" class="muted"></p>
   </div>
 
   <div class="page" id="setup">
@@ -328,6 +408,9 @@ const I = {
   multitask: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/>',
   overlay: '<rect x="3" y="4" width="18" height="16" rx="2"/><rect class="f" x="5.500" y="6.500" width="8" height="11" rx="1"/>',
   close: '<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',
+  ambient: '<path d="M3 12h2l2-5 3 10 3-14 3 12 2-3h3"/>',
+  speed: '<path d="M4.500 17a8 8 0 1 1 15 0"/><path d="M12 17l4-5.500"/><circle class="f" cx="12" cy="17" r="1.300"/>',
+  quit: '<path d="M12 3.500v8"/><path d="M7.200 6.600a7.600 7.600 0 1 0 9.600 0"/>',
 };
 const NOTE_PATH = 'M13.500 4v11a4 4 0 1 1-4-4M13.500 4c.4 2.900 2.5 4.800 5.500 5';
 /* id, name, group, colour on hover, icon */
@@ -347,11 +430,11 @@ const APPS = [
   ['steam', 'Steam', 'social', '#66c0f4', '<circle cx="15.500" cy="9" r="4.500"/><circle class="f" cx="15.500" cy="9" r="1.800"/><circle cx="8" cy="16.500" r="2.800"/><path d="M3.500 14.500l4.3 1.900M10.300 15.200l2.4-2.6"/>'],
 ];
 const APP = Object.fromEntries(APPS.map((a) => [a[0], a]));
-const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', setup: 'Sidebar apps' };
+const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', speed: 'Speed test', ambient: 'Calm sounds', setup: 'Sidebar apps' };
 const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
 $('g-gx').innerHTML = ['control', 'tabs', 'cleaner', 'themes'].map((p) => button('data-panel="' + p + '"', TITLES[p], I[p])).join('');
-$('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-cmd="snapshot"', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-cmd="keys" id="keys"', 'Typing sounds', I.keys) + button('data-cmd="mute-all" id="muteall"', 'Mute everything', I.sound);
-$('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup);
+$('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-panel="speed"', 'Speed test', I.speed) + button('data-panel="ambient"', 'Calm sounds', I.ambient) + button('data-cmd="snapshot"', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-cmd="keys" id="keys"', 'Typing sounds', I.keys) + button('data-cmd="mute-all" id="muteall"', 'Mute everything', I.sound);
+$('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit);
 for (const id of ['back', 'reload', 'totab']) $(id).innerHTML = icon(I[id]);
 $('unload').innerHTML = icon(I.power);
 $('shut').innerHTML = icon(I.close);
@@ -391,21 +474,25 @@ function tile(site) {
   for (const c of host) hue = (hue * 31 + c.charCodeAt(0)) % 360;
   return '<i class="tile" style="--h:' + hue + '">' + icon('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5.500 5.500 5.500 12.500 0 18-5.500-5.500-5.500-12.500 0-18z"/>') + '</i>';
 }
+let curApps = '';
 function buildApps(list, place, sites) {
   const key = list + place + JSON.stringify(sites);
   if (key === shownApps) return;
-  shownApps = key;
+  shownApps = key; curApps = list;
   const chosen = list.split(',');
   $('g-sites').innerHTML = sites.map((s) => '<button class="rb" data-panel="' + esc(s.id) + '" title="' + esc(s.title) + '" aria-label="' + esc(s.title) + '">' + tile(s) + '</button>').join('');
   $('set-sites').hidden = !sites.length;
-  $('set-sites').innerHTML = sites.map((s) => '<div class="opt">' + tile(s) + '<div class="name">' + esc(s.title) + '<small>' + esc(s.url.replace(/^https?:\/\/(www\.)?/, '')) + '</small></div><button class="hb" data-remove="' + esc(s.url) + '" title="Remove from sidebar" aria-label="Remove ' + esc(s.title) + '">' + icon(I.close) + '</button></div>').join('');
+  $('set-sites').innerHTML = sites.map((s) => '<div class="opt">' + tile(s) + '<div class="name">' + esc(s.title) + '<small>' + esc(s.url.replace(/^https?:\/\/(www\.)?/, '')) + '</small></div><span class="mv"><button data-smove="' + esc(s.url) + '" data-dir="-1" title="Move up" aria-label="Move up">&#9650;</button><button data-smove="' + esc(s.url) + '" data-dir="1" title="Move down" aria-label="Move down">&#9660;</button></span><button class="hb" data-remove="' + esc(s.url) + '" title="Remove from sidebar" aria-label="Remove ' + esc(s.title) + '">' + icon(I.close) + '</button></div>').join('');
   const count = {};
   for (const group of ['chat', 'social']) {
-    const mine = APPS.filter((a) => a[2] === group && chosen.includes(a[0]));
+    // The icons follow the order you set; what is not on the strip comes after.
+    const inGroup = APPS.filter((a) => a[2] === group);
+    const mine = chosen.map((id) => inGroup.find((a) => a[0] === id)).filter(Boolean);
+    const ordered = mine.concat(inGroup.filter((a) => !chosen.includes(a[0])));
     count[group] = mine.length;
     $('g-' + group).innerHTML = mine.map(([id, name, , colour, art]) => button('data-panel="' + id + '"' + (colour ? ' style="--c:' + colour + '"' : ''), name, art)).join('');
-    $('set-' + group).innerHTML = APPS.filter((a) => a[2] === group).map(([id, name, , , art]) =>
-      '<div class="opt">' + icon(art) + '<div>' + name + '</div><label class="sw"><input type="checkbox" data-app="' + id + '"' + (chosen.includes(id) ? ' checked' : '') + ' aria-label="' + name + '"><i></i></label></div>').join('');
+    $('set-' + group).innerHTML = ordered.map(([id, name, , , art]) =>
+      '<div class="opt">' + icon(art) + '<div>' + name + '</div>' + (chosen.includes(id) ? '<span class="mv"><button data-move="' + id + '" data-dir="-1" title="Move up" aria-label="Move ' + name + ' up">&#9650;</button><button data-move="' + id + '" data-dir="1" title="Move down" aria-label="Move ' + name + ' down">&#9660;</button></span>' : '') + '<label class="sw"><input type="checkbox" data-app="' + id + '"' + (chosen.includes(id) ? ' checked' : '') + ' aria-label="' + name + '"><i></i></label></div>').join('');
   }
   $('s-chat').hidden = !(count.chat && count.social);
   $('s-sites').hidden = !(sites.length && count.chat + count.social);
@@ -424,7 +511,22 @@ const addSite = () => { const text = $('siteurl').value.trim(); if (text) post({
 $('siteadd').onclick = addSite;
 $('siteurl').addEventListener('keydown', (e) => { if (e.key === 'Enter') addSite(); });
 $('siteurl').addEventListener('input', () => { $('sitemsg').textContent = ''; });
-$('set-sites').addEventListener('click', (e) => { const b = e.target.closest('[data-remove]'); if (b) post({ cmd: 'site-remove', url: b.dataset.remove }); });
+$('set-sites').addEventListener('click', (e) => {
+  const m = e.target.closest('[data-smove]'); if (m) { post({ cmd: 'site-move', url: m.dataset.smove, dir: +m.dataset.dir }); return; }
+  const b = e.target.closest('[data-remove]'); if (b) post({ cmd: 'site-remove', url: b.dataset.remove });
+});
+// Moving a built-in app up or down inside what is on the strip.
+for (const id of ['set-chat', 'set-social']) $(id).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-move]'); if (!b) return;
+  const list = curApps.split(',').filter(Boolean), i = list.indexOf(b.dataset.move), dir = +b.dataset.dir;
+  const group = (APPS.find((a) => a[0] === b.dataset.move) || [])[2];
+  // The next one in the same row of icons (chat or social) is the one it swaps with.
+  let j = i + dir;
+  while (j >= 0 && j < list.length && (APPS.find((a) => a[0] === list[j]) || [])[2] !== group) j += dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  post({ cmd: 'set', key: 'gx_apps', value: list.join(',') });
+});
 window.__siteAdded = (problem) => { $('sitemsg').textContent = problem; if (!problem) $('siteurl').value = ''; };
 /* The unread number and the muted mark on an app's icon. */
 function mark(button, name, html) {
@@ -492,13 +594,188 @@ $('clean').onclick = () => {
 window.__cleaned = (ok) => { $('done').textContent = ok ? 'Done' : 'Could not clean. Try Settings, Privacy.'; };
 window.__cache = (bytes) => { $('cachesize').textContent = bytes < 1048576 ? 'Less than 1 MB on disk' : (bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + ' GB' : Math.round(bytes / 1048576) + ' MB') + ' on disk'; };
 
-/* ---- notes */
-let noteTimer = 0;
-const saveNote = () => { clearTimeout(noteTimer); noteTimer = 0; post({ cmd: 'notes', text: $('note').value }); $('saved').textContent = 'Saved on this PC only'; };
-$('note').addEventListener('input', () => { $('saved').textContent = 'Saving…'; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 400); });
+/* ---- notes: any number of them, each saved by itself on this PC */
+let notes = [], cur = 0, noteTimer = 0, delTimer = 0;
+const noteTitle = (n) => (n.text.trim().split('\n')[0] || 'New note').slice(0, 28);
+const nowNote = () => notes.find((n) => n.id === cur);
+const drawNotes = (keepText) => {
+  $('nlist').innerHTML = notes.map((n) => '<button class="nchip' + (n.id === cur ? ' on' : '') + '" data-n="' + n.id + '" title="' + esc(noteTitle(n)) + '">' + esc(noteTitle(n)) + '</button>').join('');
+  if (!keepText) $('note').value = nowNote() ? nowNote().text : '';
+  $('note').disabled = !nowNote();
+  $('ndel').style.visibility = nowNote() ? 'visible' : 'hidden';
+  const on = $('nlist').querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+};
+const saveNote = () => { clearTimeout(noteTimer); noteTimer = 0; post({ cmd: 'notes', list: JSON.stringify(notes), current: cur }); $('saved').textContent = 'Saved on this PC only'; };
+const later = () => { $('saved').textContent = 'Saving…'; clearTimeout(noteTimer); noteTimer = setTimeout(saveNote, 400); };
+const newNote = () => {
+  if (notes.length >= 200) { $('saved').textContent = 'That is the most notes kept. Delete one first.'; return; }
+  const n = { id: notes.reduce((m, x) => Math.max(m, x.id), 0) + 1, text: '', at: Date.now() };
+  notes.push(n); cur = n.id; drawNotes(); $('note').focus(); later();
+};
+$('note').addEventListener('input', () => { const n = nowNote(); if (!n) return; n.text = $('note').value; n.at = Date.now(); const chip = $('nlist').querySelector('.on'); if (chip) { chip.textContent = noteTitle(n); chip.title = noteTitle(n); } later(); });
 $('note').addEventListener('blur', () => { if (noteTimer) saveNote(); });
-window.__notes = (text) => { if (!noteTimer) $('note').value = text; };
+$('nnew').addEventListener('click', newNote);
+$('nlist').addEventListener('click', (e) => { const b = e.target.closest('[data-n]'); if (!b) return; if (noteTimer) saveNote(); cur = +b.dataset.n; drawNotes(); post({ cmd: 'notes', list: JSON.stringify(notes), current: cur }); });
+/* Deleting takes two presses, so one slip loses nothing. */
+$('ndel').addEventListener('click', () => {
+  const n = nowNote(); if (!n) return;
+  if (!$('ndel').classList.contains('arm') && n.text.trim()) { $('ndel').classList.add('arm'); $('ndel').textContent = 'Press again to delete'; clearTimeout(delTimer); delTimer = setTimeout(() => { $('ndel').classList.remove('arm'); $('ndel').textContent = 'Delete note'; }, 3000); return; }
+  $('ndel').classList.remove('arm'); $('ndel').textContent = 'Delete note';
+  const at = notes.indexOf(n); notes.splice(at, 1); cur = notes.length ? notes[Math.min(at, notes.length - 1)].id : 0;
+  drawNotes(); saveNote();
+});
+window.__notes = (o) => {
+  if (noteTimer) return;
+  notes = (o.notes || []).slice(); cur = o.current;
+  if (!notes.length) { notes = [{ id: 1, text: '', at: Date.now() }]; cur = 1; }
+  if (!nowNote()) cur = notes[0].id;
+  drawNotes();
+};
 
+/* ---- speed test */
+let spBusy = false, spShownV = 0, spTarget = 0, spRaf = 0, spSamples = [];
+const spPos = (v) => Math.max(0, Math.min(1, Math.log10(1 + Math.max(0, v)) / Math.log10(1001)));
+(() => {
+  // The marks on the dial: the scale is not even, so slow speeds are easy to read.
+  const ns = 'http://www.w3.org/2000/svg';
+  for (const v of [0, 10, 50, 100, 250, 500, 1000]) {
+    const a = Math.PI * (1 - spPos(v)), c = Math.cos(a), s = Math.sin(a);
+    const l = document.createElementNS(ns, 'line'); l.setAttribute('x1', 100 + c * 74); l.setAttribute('y1', 104 - s * 74); l.setAttribute('x2', 100 + c * 88); l.setAttribute('y2', 104 - s * 88); $('spTicks').appendChild(l);
+    const t = document.createElementNS(ns, 'text'); t.setAttribute('x', 100 + c * 97); t.setAttribute('y', 106 - s * 97); t.textContent = v; $('spTicks').appendChild(t);
+  }
+})();
+function spDraw(v) {
+  const p = spPos(v);
+  $('spArc').setAttribute('stroke-dasharray', (p * 100).toFixed(2) + ' 100');
+  $('spNeedle').style.transform = 'rotate(' + (p * 180 - 90).toFixed(1) + 'deg)';
+  $('spNum').textContent = v >= 100 ? Math.round(v) : v.toFixed(1);
+}
+function spEase() {
+  cancelAnimationFrame(spRaf);
+  const step = () => { spShownV += (spTarget - spShownV) * 0.22; if (Math.abs(spTarget - spShownV) < 0.05) spShownV = spTarget; spDraw(spShownV); if (spShownV !== spTarget) spRaf = requestAnimationFrame(step); };
+  step();
+}
+const spShow = (id, v) => { $(id).textContent = v === undefined || v === null ? '–' : (v >= 100 ? Math.round(v) : Math.round(v * 10) / 10); };
+const spWords = (d, u, ping) => {
+  const a = d < 10 ? 'Fine for browsing and music.' : d < 25 ? 'Good for HD video and calls.' : d < 100 ? 'Good for 4K video and games.' : 'Fast: many people and devices at once.';
+  const b = ping < 30 ? ' Ping is great for games.' : ping < 80 ? ' Ping is good.' : ' Ping is high: online games may lag.';
+  return a + b;
+};
+window.__speed = (o) => {
+  if (o.phase === 'busy') return;
+  const done = o.phase === 'done', fail = o.phase === 'error';
+  spBusy = !done && !fail;
+  $('spgo').disabled = spBusy; $('spgo').textContent = spBusy ? 'Testing…' : 'Test again';
+  $('gauge').classList.toggle('busy', spBusy);
+  spShow('sp-ping', o.ping);
+  spShow('sp-down', o.phase === 'down' && o.live !== undefined ? o.live : o.down);
+  spShow('sp-up', o.phase === 'up' && o.live !== undefined ? o.live : o.up);
+  for (const [id, ph] of [['spc-ping', 'ping'], ['spc-down', 'down'], ['spc-up', 'up']]) $(id).classList.toggle('live', o.phase === ph);
+  $('spPhase').textContent = fail ? 'Stopped' : { ping: 'Ping', down: 'Download', up: 'Upload', done: 'Finished' }[o.phase] || 'Ready';
+  $('spUnit').textContent = o.phase === 'ping' ? '' : 'Mbps';
+  if (o.live !== undefined) {
+    spTarget = o.live; spEase();
+    spSamples.push(o.live); if (spSamples.length > 60) spSamples.shift();
+    const hi = Math.max(1, ...spSamples);
+    $('spPoly').setAttribute('points', spSamples.map((v, i) => (i * 200 / Math.max(1, spSamples.length - 1)).toFixed(1) + ',' + (32 - v / hi * 30).toFixed(1)).join(' '));
+  }
+  if (o.phase === 'down' && o.live === undefined) { spSamples = []; $('spPoly').setAttribute('points', ''); }
+  if (o.phase === 'up' && o.live === undefined) { spSamples = []; $('spPoly').setAttribute('points', ''); }
+  if (done) { spTarget = o.down || 0; spEase(); }
+  $('spnote').textContent = fail ? o.msg : done ? spWords(o.down, o.up, o.ping) : { ping: 'Measuring the round trip…', down: 'Measuring download…', up: 'Measuring upload…' }[o.phase] || '';
+};/* ---- calm sounds: made here with the audio engine, so they loop with no join and need no files */
+const AMBIENT = [
+  ['rain', 'Rain', '\u{1F327}'], ['ocean', 'Ocean waves', '\u{1F30A}'], ['wind', 'Wind', '\u{1F343}'], ['fire', 'Campfire', '\u{1F525}'],
+  ['night', 'Summer night', '\u{1F319}'], ['stream', 'Stream', '\u{1F4A7}'], ['brown', 'Deep calm', '\u{1F54A}'], ['pad', 'Soft pads', '\u{1F3B5}'],
+];
+let am = null, amKind = '', amTimer = 0;
+function amBuild(kind) {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const master = ctx.createGain(); master.gain.value = (+$('amvol').value) / 100 * 0.8; master.connect(ctx.destination);
+  const stops = [], timers = [];
+  const buf = (type) => {
+    const n = ctx.sampleRate * 6, b = ctx.createBuffer(2, n, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c); let last = 0;
+      for (let i = 0; i < n; i++) { const w = Math.random() * 2 - 1; if (type === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w; }
+      // The ends are faded into each other so the loop has no click.
+      const f = Math.floor(ctx.sampleRate * 0.25);
+      for (let i = 0; i < f; i++) { const k = i / f; d[i] = d[i] * k + d[n - f + i] * (1 - k); }
+    }
+    return b;
+  };
+  const noise = (type) => { const s = ctx.createBufferSource(); s.buffer = buf(type); s.loop = true; s.loopStart = 0; s.loopEnd = s.buffer.duration - 0.25; s.start(); stops.push(s); return s; };
+  const filt = (type, f, q) => { const x = ctx.createBiquadFilter(); x.type = type; x.frequency.value = f; if (q) x.Q.value = q; return x; };
+  const lfo = (rate, depth, target, base) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(target); if (base != null) target.value = base; o.start(); stops.push(o); return o; };
+  const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
+  const tick = (every, make) => { const f = () => { if (ctx.state === 'running') make(); timers.push(setTimeout(f, every() )); }; f(); };
+  const burst = (hp, vol, len) => { const s = ctx.createBufferSource(); s.buffer = amBurst || (amBurst = buf('white')); const g = ctx.createGain(), h = filt('highpass', hp); const t = ctx.currentTime; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len); s.connect(h); h.connect(g); g.connect(master); s.start(t, Math.random() * 4, len + 0.05); };
+  if (kind === 'rain') {
+    const n = noise('white'), bp = filt('bandpass', 1500, 0.4), hp = filt('highpass', 400), g = gain(0.5); n.connect(bp); bp.connect(hp); hp.connect(g); g.connect(master);
+    const n2 = noise('white'), lp = filt('lowpass', 500), g2 = gain(0.25); n2.connect(lp); lp.connect(g2); g2.connect(master);
+    tick(() => 60 + Math.random() * 220, () => burst(3000 + Math.random() * 3000, 0.05 + Math.random() * 0.06, 0.03));
+  } else if (kind === 'ocean') {
+    const n = noise('brown'), lp = filt('lowpass', 600), g = gain(0.5); n.connect(lp); lp.connect(g); g.connect(master);
+    lfo(0.11, 0.35, g.gain, 0.45); lfo(0.11, 350, lp.frequency, 650);
+    const n2 = noise('white'), hp = filt('highpass', 2500), g2 = gain(0.0); n2.connect(hp); hp.connect(g2); g2.connect(master); lfo(0.11, 0.05, g2.gain, 0.06);
+  } else if (kind === 'wind') {
+    const n = noise('brown'), bp = filt('bandpass', 500, 0.8), g = gain(1.2); n.connect(bp); bp.connect(g); g.connect(master);
+    lfo(0.07, 250, bp.frequency, 520); lfo(0.05, 0.4, g.gain, 0.9);
+  } else if (kind === 'fire') {
+    const n = noise('brown'), lp = filt('lowpass', 420), g = gain(0.9); n.connect(lp); lp.connect(g); g.connect(master);
+    tick(() => 40 + Math.random() * 380, () => burst(800 + Math.random() * 3000, 0.1 + Math.random() * 0.35, 0.02 + Math.random() * 0.05));
+  } else if (kind === 'night') {
+    const n = noise('brown'), lp = filt('lowpass', 300), g = gain(0.3); n.connect(lp); lp.connect(g); g.connect(master);
+    for (const [f, rate] of [[4300, 24], [4650, 21], [5100, 27]]) {
+      const o = ctx.createOscillator(), a = ctx.createGain(), slow = ctx.createGain(); o.frequency.value = f; o.type = 'sine'; a.gain.value = 0;
+      const pulse = ctx.createOscillator(), pg = ctx.createGain(); pulse.frequency.value = rate; pg.gain.value = 0.045; pulse.connect(pg); pg.connect(a.gain); pulse.start();
+      const gate = ctx.createOscillator(), gg = ctx.createGain(); gate.frequency.value = 0.4 + Math.random() * 0.3; gg.gain.value = 0.03; gate.connect(gg); gg.connect(slow.gain); slow.gain.value = 0.035; gate.start();
+      o.connect(a); a.connect(slow); slow.connect(master); o.start(); stops.push(o, pulse, gate);
+    }
+  } else if (kind === 'stream') {
+    const n = noise('white'), bp = filt('bandpass', 1800, 1.1), g = gain(0.55); n.connect(bp); bp.connect(g); g.connect(master);
+    lfo(0.9, 500, bp.frequency, 1800); lfo(1.7, 0.12, g.gain, 0.5);
+    const n2 = noise('brown'), lp = filt('lowpass', 400), g2 = gain(0.5); n2.connect(lp); lp.connect(g2); g2.connect(master);
+  } else if (kind === 'brown') {
+    const n = noise('brown'), lp = filt('lowpass', 900), g = gain(0.8); n.connect(lp); lp.connect(g); g.connect(master);
+  } else {
+    // Soft pads: a slow chord of A minor, each note drifting a little.
+    for (const [f, v] of [[110, 0.22], [164.81, 0.16], [220, 0.16], [261.63, 0.12], [329.63, 0.1], [392, 0.07]]) {
+      for (const d of [-4, 4]) {
+        const o = ctx.createOscillator(), g = gain(0), lp = filt('lowpass', 900); o.type = 'sine'; o.frequency.value = f; o.detune.value = d; o.connect(lp); lp.connect(g); g.connect(master);
+        lfo(0.04 + Math.random() * 0.05, v * 0.5, g.gain, v * 0.55); o.start(); stops.push(o);
+      }
+    }
+  }
+  return { ctx, master, stop() { timers.forEach(clearTimeout); try { master.gain.setTargetAtTime(0, ctx.currentTime, 0.15); } catch (e) {} setTimeout(() => { stops.forEach((s) => { try { s.stop(); } catch (e) {} }); ctx.close().catch(() => {}); }, 600); } };
+}
+let amBurst = null;
+function amStop() {
+  if (am) am.stop();
+  am = null; amKind = ''; clearTimeout(amTimer);
+  document.querySelectorAll('.amb.on').forEach((b) => b.classList.remove('on'));
+  $('amstop').disabled = true; $('amnote').textContent = '';
+}
+function amPlay(kind) {
+  if (amKind === kind) { amStop(); return; }
+  if (am) am.stop();
+  amKind = kind; am = amBuild(kind);
+  document.querySelectorAll('.amb').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
+  $('amstop').disabled = false;
+  amSetTimer();
+}
+function amSetTimer() {
+  clearTimeout(amTimer);
+  const m = +$('amtimer').value;
+  $('amnote').textContent = amKind ? (m ? 'Stops by itself in ' + m + ' minutes.' : 'Plays until you stop it.') : '';
+  if (amKind && m) amTimer = setTimeout(amStop, m * 60000);
+}
+$('amgrid').innerHTML = AMBIENT.map(([k, n, e]) => '<button class="amb" data-k="' + k + '"><i>' + e + '</i>' + n + '</button>').join('');
+$('amgrid').addEventListener('click', (e) => { const b = e.target.closest('.amb'); if (b && e.isTrusted) amPlay(b.dataset.k); });
+$('amstop').addEventListener('click', amStop);
+$('amtimer').addEventListener('change', amSetTimer);
+$('amvol').addEventListener('input', () => { $('amvolv').textContent = $('amvol').value + '%'; if (am) am.master.gain.setTargetAtTime(+$('amvol').value / 100 * 0.8, am.ctx.currentTime, 0.05); });
+$('spgo').addEventListener('click', () => { if (spBusy) return; for (const id of ['sp-ping', 'sp-down', 'sp-up']) spShow(id); spSamples = []; spTarget = 0; spEase(); spBusy = true; $('spgo').disabled = true; post({ cmd: 'speed' }); });
 /* ---- limiters. Speed sliders move through useful steps (KB per second) instead of every number. */
 const STEPS = {
   net: [128, 256, 512, 1024, 2048, 3072, 5120, 8192, 10240, 20480, 51200, 102400],
@@ -507,7 +784,7 @@ const STEPS = {
 const nearest = (list, v) => v === 0 && list.includes(0) ? list.indexOf(0) : list.reduce((best, x, i) => x && Math.abs(x - v) < Math.abs((list[best] || 1e12) - v) ? i : best, 0);
 const speed = (kb) => kb === 0 ? 'No limit' : kb >= 1024 ? +(kb / 1024).toFixed(1) + ' MB/s' : kb + ' KB/s';
 const gb = (bytes) => bytes >= 1024 ** 3 ? (bytes / 1024 ** 3).toFixed(1) + ' GB' : Math.round(bytes / 1024 ** 2) + ' MB';
-const label = { gx_keys_volume: (v) => v + '%', gx_cpu: (v) => v >= 100 ? 'No limit' : v + '%', gx_ram: (v) => (v / 1024).toFixed(v % 1024 ? 2 : 0) + ' GB', gx_net_down: speed, gx_net_up: speed };
+const label = { gx_keys_volume: (v) => v + '%', gx_boost: (v) => v + '%', gx_cpu: (v) => v >= 100 ? 'No limit' : v + '%', gx_ram: (v) => (v / 1024).toFixed(v % 1024 ? 2 : 0) + ' GB', gx_net_down: speed, gx_net_up: speed };
 const valueOf = (el) => el.dataset.steps ? STEPS[el.dataset.steps][+el.value] : +el.value;
 const fill = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min || 1) * 100) + '%');
 
@@ -623,8 +900,9 @@ window.__gx = (d) => {
   graph('cpu', d.cpu, 20, d.cap || 0); // the limit really in force: auto tune may raise or lift it
   graph('ram', d.memory, 512 * 1024 ** 2, d.limiting && s.gx_ram_on ? s.gx_ram * 1024 ** 2 : 0);
   graph('net', kbs, 100, d.limiting && s.gx_net_on ? s.gx_net_down : 0);
-  $('state').classList.toggle('standby', !d.limiting);
-  $('sub').textContent = !d.limiting ? 'Full speed while you browse' : d.eased === 'playing' ? 'Eased: video or sound is playing' : d.eased === 'busy' ? 'Eased: this page needs more power' : d.auto ? 'On for your game' : 'Limiters active';
+  const anyLimit = !!(s.gx_cpu_on || s.gx_ram_on || s.gx_net_on);
+  $('state').classList.toggle('standby', !d.limiting || !anyLimit);
+  $('sub').textContent = !anyLimit ? 'No limiter is turned on' : !d.limiting ? 'Full speed while you browse' : d.eased === 'playing' ? 'Eased: video or sound is playing' : d.eased === 'busy' ? 'Eased: this page needs more power' : d.auto ? 'On for your game' : 'Limiters active';
 
   let warn = '';
   if (!d.canCap) warn = 'Windows did not allow a CPU limit on this PC. The other limiters work.';

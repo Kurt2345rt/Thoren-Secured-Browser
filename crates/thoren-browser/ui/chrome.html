@@ -45,16 +45,28 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 .tab .fav.warn { background: var(--red); }
 .tab .fav .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-2); animation: spin .7s linear infinite; }
 .tab .title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; font-size: 12.5px; -webkit-mask-image: linear-gradient(90deg, #000 82%, transparent); }
-.tab .mute { display: none; color: var(--muted); }
+.tab .mute { display: none; color: var(--accent-2); width: 20px; height: 20px; border-radius: 6px; align-items: center; justify-content: center; flex: none; }
 .tab .mute svg { width: 14px; height: 14px; }
-.tab.muted .mute { display: flex; }
+.tab .mute .off, .tab .mute .hov { display: none; }
+.tab.audio .mute, .tab.muted .mute { display: flex; }
+.tab.muted .mute { color: var(--muted); }
+.tab.muted .mute .on, .tab.muted .mute .hov { display: none; }
+.tab.muted .mute .off { display: block; }
+.tab .mute:hover { background: var(--hover); color: var(--text); }
+/* Playing: moving bars. Pointer over it: the speaker, which mutes when pressed. */
+.tab .mute .on { display: flex; align-items: flex-end; gap: 2px; height: 12px; }
+.tab .mute .on i { width: 2.5px; border-radius: 2px; background: currentColor; animation: eq .9s ease-in-out infinite; }
+.tab .mute .on i:nth-child(2) { animation-delay: .25s; } .tab .mute .on i:nth-child(3) { animation-delay: .5s; }
+@keyframes eq { 0%, 100% { height: 3px; } 50% { height: 12px; } }
+.tab.audio:not(.muted) .mute:hover .on { display: none; }
+.tab.audio:not(.muted) .mute:hover .hov { display: block; }
 .tab .x { width: 22px; height: 22px; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: var(--muted); opacity: 0; flex: none; transition: opacity var(--dur), background var(--dur); }
 .tab:hover .x, .tab.active .x { opacity: 1; }
 .tab .x:hover { background: var(--hover); color: var(--text); }
 .tab .x svg { width: 12px; height: 12px; stroke-width: 2.3; }
 .tab.pinned .title, .tab.pinned .x, .tab.pinned .mute { display: none; }
 @container (max-width: 92px) { .tab .title { display: none; } .tab:not(.active) .x { display: none; } .tab .in { padding: 0 4px 0 9px; } }
-@container (max-width: 52px) { .tab .x { display: none; } .tab .in { padding: 0; justify-content: center; } .tab.muted .fav { display: none; } }
+@container (max-width: 52px) { .tab .x { display: none; } .tab .in { padding: 0; justify-content: center; } .tab.muted .fav, .tab.audio .fav { display: none; } }
 /* Centred on the tabs (34px at the bottom of the strip), not on the whole strip. */
 #newtab { align-self: flex-end; margin: 0 0 2px 2px; width: 30px; height: 30px; border-radius: 8px; flex: none; }
 #drag { flex: 1; min-width: 30px; }
@@ -85,6 +97,12 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #addr::placeholder { color: var(--muted); }
 #zoomchip { display: none; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--hover); color: var(--sub); font-size: 11.5px; font-weight: 600; }
 #zoomchip.show { display: block; }
+#bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+#bat:hover { background: var(--hover); }
+#bat svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+#bat .lvl { fill: currentColor; stroke: none; }
+#bat.low { color: #ff6b6b; }
+#bat.save { color: #5fd38d; }
 #redir { display: none; flex: none; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 11px; background: #f5a52426; color: var(--amber); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #redir:hover { background: #f5a52440; }
 #redir svg { width: 13px; height: 13px; }
@@ -172,7 +190,7 @@ body.column .tab.enter, body.column .tab.landed { animation: tabDown var(--dur) 
 body.column .tab.grouped::after { left: 0; right: auto; top: 7px; bottom: 7px; width: 3px; height: auto; border-radius: 3px; }
 body.column .chip { align-self: flex-start; margin: 2px 0; }
 body.column #newtab { align-self: stretch; width: auto; height: 34px; margin: 0; display: flex; align-items: center; gap: 9px; padding: 0 10px; font-size: 12.5px; }
-body.column.small .tab .title, body.column.small .tab .x, body.column.small .tab .mute, body.column.small #newtab span, body.column.small .chip { display: none; }
+body.column.small .tab .title, body.column.small .tab .x, body.column.small #newtab span, body.column.small .chip { display: none; }
 body.column.small .tab .in, body.column.small .tab.pinned .in { padding: 0; justify-content: center; }
 body.column.small #newtab { justify-content: center; padding: 0; }
 #newtab span { display: none; }
@@ -217,6 +235,7 @@ body.column.small #wname { display: none; }
   <button id="gx" class="icon" title="Gaming mode (Ctrl+Shift+G)"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg></button>
   <button id="gxside" class="icon" title="Expand or collapse the gaming sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
   <button id="bmk" class="icon" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+  <button id="bat" title="Battery"><svg viewBox="0 0 24 24"><rect x="2.500" y="7.500" width="16" height="9" rx="2"/><path d="M21 10.500v3"/><rect class="lvl" id="batlvl" x="4" y="9" width="13" height="6" rx="1"/></svg><span id="batv"></span></button>
   <button id="castbtn" class="icon" title="Casting: click to see or stop" style="display:none;color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
     <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
@@ -241,6 +260,7 @@ const ICON = {
   mask: '<svg viewBox="0 0 24 24"><path d="M3 10c0-2 1-3 3-3h12c2 0 3 1 3 3 0 4-2 7-5 7-2 0-3-2-4-2s-2 2-4 2c-3 0-5-3-5-7z"/><circle cx="8" cy="11" r="1.4"/><circle cx="16" cy="11" r="1.4"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   muted: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/></svg>',
+  speaker: '<svg viewBox="0 0 24 24"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/></svg>',
   max: '<svg viewBox="0 0 10 10"><rect x="0.6" y="0.6" width="8.8" height="8.8"/></svg>',
   restore: '<svg viewBox="0 0 10 10"><rect x="0.6" y="2.6" width="6.8" height="6.8"/><path d="M2.6 2.6V0.6h6.8v6.8h-2"/></svg>',
 };
@@ -255,14 +275,15 @@ function favHtml(t) {
   if (t.internal) return ['logo', '<img src="/logo.png">'];
   const letter = esc((t.host || '?').replace(/^www\./, '').charAt(0).toUpperCase());
   let img = '';
-  try { img = '<img src="' + esc(new URL(t.url).origin) + '/favicon.ico" onerror="this.remove()">'; } catch (e) {}
+  // The picture the engine found, else the site's own favicon.ico.
+  try { img = '<img src="' + (t.icon ? '/tab-icon/' + esc(t.icon) : esc(new URL(t.url).origin) + '/favicon.ico') + '" onerror="this.remove()">'; } catch (e) {}
   return ['', letter + img];
 }
 function makeTab(t) {
   const el = document.createElement('div');
   el.className = 'tab ' + (slot && slot.classList.contains('landing') ? 'landed' : 'enter');
   el.dataset.id = t.id;
-  el.innerHTML = '<div class="in"><span class="fav"></span><span class="title"></span><span class="mute">' + ICON.muted + '</span><button class="x" title="Close tab">' + ICON.x + '</button></div>';
+  el.innerHTML = '<div class="in"><span class="fav"></span><span class="title"></span><button class="mute" title="Playing sound. Click to mute"><span class="on"><i></i><i></i><i></i></span><span class="hov">' + ICON.speaker + '</span><span class="off">' + ICON.muted + '</span></button><button class="x" title="Close tab">' + ICON.x + '</button></div>';
   setTimeout(() => el.classList.remove('enter', 'landed'), 500);
   return el;
 }
@@ -298,6 +319,8 @@ function renderTabs() {
     el.classList.toggle('active', t.id === S.active);
     el.classList.toggle('pinned', !!t.pinned);
     el.classList.toggle('muted', !!t.muted);
+    el.classList.toggle('audio', !!t.audio);
+    { const m = el.querySelector('.mute'); if (m) m.title = t.muted ? 'Muted. Click to unmute' : 'Playing sound. Click to mute. Right-click the tab for volume'; }
     el.classList.toggle('asleep', !!t.asleep);
     el.classList.toggle('split', !!t.split);
     if (COLUMN) el.title = t.title;
@@ -410,6 +433,16 @@ function render() {
   $('shields').style.display = S.settings.show_shields_btn ? '' : 'none';
   $('pwkey').style.display = S.logins ? '' : 'none';
   $('castbtn').style.display = S.casting ? '' : 'none';
+  /* Only a laptop has a battery to show. */
+  const bat = S.battery;
+  $('bat').style.display = bat ? 'flex' : 'none';
+  if (bat) {
+    $('batv').textContent = bat.percent + '%';
+    $('batlvl').setAttribute('width', Math.max(1, Math.round(13 * bat.percent / 100)));
+    $('bat').classList.toggle('low', !bat.plugged && bat.percent <= 20);
+    $('bat').classList.toggle('save', !!bat.saving);
+    $('bat').title = (bat.plugged ? 'Plugged in, ' : 'On battery, ') + bat.percent + '%' + (bat.saving ? '. Power saving is on' : '') + '. Click for power saving';
+  }
   $('tsearch').style.display = S.win ? '' : 'none';
   $('bmk').style.display = S.settings.show_bookmarks_btn ? '' : 'none';
   $('dl').style.display = S.settings.show_downloads_btn ? '' : 'none';
@@ -678,6 +711,7 @@ $('tabs').addEventListener('pointerdown', (e) => {
   const tab = e.target.closest('.tab');
   if (!tab || tab.classList.contains('closing')) return;
   const id = +tab.dataset.id;
+  if (e.target.closest('button.mute')) { if (e.button === 0) { e.preventDefault(); e.stopPropagation(); post({ cmd: 'tab-mute-click', id }); } return; }
   if (e.target.closest('button.x')) { if (e.button === 0) { e.preventDefault(); e.stopPropagation(); holdWidths(); post({ cmd: 'close', id }); } return; }
   if (e.button === 1) { e.preventDefault(); holdWidths(); post({ cmd: 'close', id }); return; }
   if (e.button === 0) pressedFrom = S.active;
@@ -777,6 +811,7 @@ function shieldShows(n, tab) {
 $('pwkey').onclick = () => { const r = $('pwkey').getBoundingClientRect(); post({ cmd: 'passwords', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('tsearch').onclick = () => post({ cmd: 'tabsearch' });
 $('castbtn').onclick = () => post({ cmd: 'cast' });
+$('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cmd: 'power', x: r.right, y: r.bottom + 6 }); };
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });
 $('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu' });

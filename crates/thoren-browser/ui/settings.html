@@ -289,10 +289,11 @@ const PAGES = {
         slider('newtab_dim', 'Darken the background', 'Makes the text easier to read on scenes and pictures', 0, 80, 5, '%'));
   },
   shields() {
-    const off = S.settings.shields_off || [];
+    const off = S.settings.shields_off || [], adsOk = S.settings.ads_ok || [];
     const redirs = (S.settings.redirect_block || []).map((h) => [h, 'blocked']).concat((S.settings.redirect_allow || []).map((h) => [h, 'allowed']));
     return head('Shields', 'Everything Thoren blocks on the websites you visit.') + card(
       tog('block_ads', 'Block ads and trackers', S.shields.listSize + ' rules (EasyList, EasyPrivacy and our own), hidden ad boxes and skipped YouTube ads'),
+      S.win ? tog('youtube_skip', 'Skip YouTube video ads', 'Cuts the ads out before the player gets them, removes the box that says ad blockers are not allowed, and skips any ad that still starts. Applies to pages you open next') : '',
       tog('popup_guard', 'Block pop-up ads', 'A site may open another site only for a link you click, or to sign in or pay'),
       tog('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising. On sites that use redirect networks, nothing leaves the site without asking you'),
       tog('overlay_guard', 'Remove invisible click traps', 'Deletes see-through layers over a page that turn any click into an ad'),
@@ -305,6 +306,7 @@ const PAGES = {
       tog('send_gpc', 'Send Global Privacy Control', 'Tells sites not to sell or share your data'),
       tog('send_dnt', 'Send Do Not Track', 'An older request that some sites still respect')) +
       '<h2>Pop-ups and redirects, your own choices</h2><div class="card"><div class="u" data-kw="redirect popup popunder sites block allow">' + (redirs.length ? '<div class="chips">' + redirs.map(([h, what]) => '<span class="chip">' + esc(h) + ' - ' + what + '<button data-rmredir="' + esc(h) + '" title="Remove">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields panel or right-click a tab to choose for a site.</div>') + '</div></div>' +
+      '<h2>Sites where ads are allowed</h2><div class="card"><div class="u" data-kw="allow ads sites support youtube">' + (adsOk.length ? '<div class="chips">' + adsOk.map((h) => '<span class="chip">' + esc(h) + '<button data-rmads="' + esc(h) + '" title="Block its ads again">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields button next to the address bar to allow ads on a site.</div>') + '</div></div>' +
       '<h2>Sites with Shields turned off</h2><div class="card"><div class="u" data-kw="shields off sites exceptions allow list">' + (off.length ?'<div class="chips">' + off.map((h) => '<span class="chip">' + esc(h) + '<button data-rmsite="' + esc(h) + '" title="Turn Shields back on">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">Shields are on everywhere.</div>') + '</div></div>';
   },
   privacy() {
@@ -314,6 +316,9 @@ const PAGES = {
         tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
         tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),
         tog('save_history', 'Save browsing history', 'Kept only on this PC. Private tabs are never recorded'),
+        tog('lan_guard', 'Keep websites out of my home network', 'A site on the internet cannot reach your router, printer or other programs on this PC. Turn Shields down for a site that needs it, such as a video-call helper'),
+        S.win ? tog('tunnel_warn', 'Stop at free tunnel addresses', 'Addresses such as trycloudflare.com or ngrok are made in seconds by anyone and often hold fake login pages or malware. Thoren explains and lets you go on only if you know the address') : '',
+        S.win ? tog('block_clipboard', 'Stop sites reading what I copied', 'A page can still paste what you give it, but cannot look at your clipboard. Turn off if a Paste button on a site stops working') : '',
         S.win ? tog('link_check', 'Check links before you click', 'Warns when you point at or highlight a risky link. Checked on this PC, nothing is sent') : '',
         S.win ? tog('devtools_warning', 'Warn before developer tools', 'Asks every time, because scammers get people to paste code there that steals their accounts') : '',
         S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
@@ -324,12 +329,16 @@ const PAGES = {
         tog('skip_redirects', 'Skip tracking links', 'Links from Google, Facebook, YouTube and others go straight to the page, without the stop that records your click'),
         tog('amp_redirect', 'Open the real page, not Google AMP', 'The publisher\'s own page instead of the copy Google serves'),
         tog('language_privacy', 'Show sites only one language', 'A long list of languages helps trackers recognise you. Fully applies to new tabs'),
-        tog('block_recall', 'Block Windows Recall', 'Asks Windows not to keep pictures of this browser. Only matters on PCs that have Recall')) : '') +
+        tog('block_recall', 'Block Windows Recall', 'Asks Windows not to keep pictures of this browser. Only matters on PCs that have Recall')) +
+      '<h2>Hide my internet address</h2><div class="card"><div class="row u" data-kw="proxy vpn hide ip address tor socks"><div class="t"><b>Send everything through a proxy</b><span>Sites then see the proxy\'s address instead of yours. Type one like socks5://127.0.0.1:9050 or http://host:8080. Needs a restart. Leave empty for none.</span></div></div><div style="padding-bottom:12px"><input class="inp wide" id="proxyServer" value="' + esc(S.settings.proxy_server || '') + '" placeholder="socks5://127.0.0.1:9050"></div>' +
+      '<div class="muted" style="padding-bottom:14px">Honest note: no browser setting can hide your address by itself. Your provider always sees where you connect. The proxy or VPN you pick sees everything instead, so choose one you trust. Thoren already hides your PC\'s own address from websites (WebRTC), blocks trackers and adds noise to fingerprints.</div></div>' : '') +
       '<h2>Site permissions</h2>' + card(
         tog('block_camera', 'Block camera and microphone', 'Sites cannot ask to use them'),
         tog('block_location', 'Block location', 'Sites cannot ask where you are'),
         tog('block_notifications', 'Block notifications', 'No pop-up notifications from websites'),
-        tog('block_popups', 'Block all pop-up windows', 'Sites cannot open any extra window, not even to sign in')) +
+        tog('block_popups', 'Block all pop-up windows', 'Sites cannot open any extra window, not even to sign in'),
+        S.win ? tog('download_ask', 'Ask before a site downloads on its own', 'A file that starts without you clicking is stopped first. You can allow it once, trust the site, or block it') : '') +
+      (S.win && (S.downloadSites || []).length ? '<h2>Sites you answered for downloads</h2><div class="card">' + S.downloadSites.map((d) => '<div class="row u"><div class="t"><b>' + esc(d.site) + '</b><span>' + (d.trusted ? 'Trusted: its downloads start without a question' : 'Blocked: files it starts by itself are refused') + '</span></div><button class="btn" data-dlforget="' + esc(d.site) + '">Ask again</button></div>').join('') + '</div>' : '') +
       '<h2>Browsing data</h2>' + card(row('Browsing history', 'See, search and remove the pages you visited (Ctrl+H)', '<button class="btn" data-act="open-history">Open</button>'),
         row('Delete history', 'Only the list of pages you visited', '<button class="btn" data-act="clear-history">Delete</button>'),
         row('Clear browsing data', 'History, cookies, cache, site storage and saved logins for all sites', '<button class="btn danger" data-act="clear-data">Clear now</button>'));
@@ -347,7 +356,8 @@ const PAGES = {
     const saved = !locked ? (list.length ? list.map(one).join('') + row('Done looking?', 'It also locks when you leave this page, and after 5 minutes', '<button class="btn" data-pw="pw-lock">Lock now</button>') : none)
       : count ? row('Locked', 'Windows Hello is asked before your sites, emails and passwords are shown', '<button class="btn primary" data-pw="pw-unlock">Unlock with Windows Hello</button>') : none;
     return head('Passwords', 'Encrypted on this PC by Windows. Filled only when you click the key in the address bar, and only on the exact site they were saved on.') +
-      card(tog('save_passwords', 'Offer to save passwords', 'Thoren asks every time, and asks again when a password changes. Never in private tabs'),
+      card(tog('autofill_offer', 'Offer saved accounts when I click a sign-in box', 'A small list appears under the box. Nothing is filled until you pick one'),
+        tog('save_passwords', 'Offer to save passwords', 'Thoren asks every time, and asks again when a password changes. Never in private tabs'),
         S.win ? tog('password_lock', 'Also lock filling with Windows Hello', 'Your face, finger or PIN before a password is filled in. Stays open for 5 minutes') : '') +
       '<h2>Saved (' + count + ')</h2><div class="card">' + saved + '</div>' +
       (never.length ? '<h2>Never saved for</h2><div class="card">' + never.map((o) => '<div class="row u"><div class="t"><b>' + site(o) + '</b></div><button class="btn" data-pw="pw-allow" data-origin="' + esc(o) + '">Ask again</button></div>').join('') + '</div>' : '');
@@ -355,7 +365,7 @@ const PAGES = {
   languages() {
     const always = (S.settings.translate_always || '').split(',').filter(Boolean);
     const name = (c) => (LANGUAGES.find(([x]) => x === c) || [c, c])[1];
-    return head('Translate', 'Translating uses Google Translate: the page address (or the text you highlight) is sent to Google.') + card(
+    return head('Translate', 'Pages are translated in place with a free translation service. Only the words of the page are sent, never its address. The free service has a daily limit (about 4,000 letters a page). Highlighted text opens in Bing Translator.') + card(
       row('Translate into', 'Used by the right-click menu and the offer', '<select class="inp" data-sel="translate_to">' + LANGUAGES.map(([v, l]) => '<option value="' + v + '"' + (S.settings.translate_to === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'),
       tog('translate_offer', 'Offer to translate pages', 'Asks when a page is in another language')) +
       '<h2>Always translate</h2><div class="card">' + (always.length ? always.map((c) => '<div class="row u"><div class="t"><b>' + esc(name(c)) + '</b></div><button class="btn" data-noalways="' + esc(c) + '">Stop</button></div>').join('') : '<div class="empty">None. Choose "Always" when Thoren offers to translate.</div>') + '</div>';
@@ -368,7 +378,7 @@ const PAGES = {
       (waiting ? '<div class="note">Restart the browser to finish turning extensions on.</div>' : '') +
       (S.settings.extensions_on && !waiting ? '<h2>Installed</h2><div class="card">' + (list.length ? list.map((x) => '<div class="row u"><div class="t"><b>' + esc(x.name) + '</b><span>' + (x.on ? 'On' : 'Off') + '</span></div>' +
         (x.page && x.on ? '<button class="btn" data-ext="ext-open" data-id="' + esc(x.id) + '">Open</button>' : '') + '<button class="btn" data-ext="ext-toggle" data-id="' + esc(x.id) + '">' + (x.on ? 'Turn off' : 'Turn on') + '</button><button class="btn danger" data-ext="ext-remove" data-id="' + esc(x.id) + '">Remove</button></div>').join('') : '<div class="empty">No extensions yet.</div>') +
-        row('Add an extension', 'Pick the unzipped folder that has manifest.json in it. The Chrome Web Store cannot install into Thoren, and some extensions will not work here', '<button class="btn primary" data-pw="ext-add">Add folder</button>') + '</div>' : '');
+        row('Add an extension', 'Pick the .zip or .crx file of the extension, or an unzipped folder that has manifest.json in it. The Add button in the Chrome Web Store cannot install into Thoren, and some extensions will not work here', '<button class="btn primary" data-pw="ext-add-file">Add .zip or .crx</button><button class="btn" data-pw="ext-add">Add folder</button>') + '</div>' : '');
   },
   search() {
     const cs = S.settings.search === 'custom';
@@ -403,9 +413,13 @@ const PAGES = {
       '<h2>Speed</h2>' + card(
         tog('hardware_accel', 'Use hardware acceleration', 'Draws pages on the graphics card (GPU) so they scroll and animate smoothly. Needs a restart'),
         tog('smooth_scroll', 'Smooth scrolling', 'Pages glide instead of jumping. Needs a restart')) +
-      '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Idle tabs go to sleep after 10 minutes, then unload, and load again when you click them. Meetings, quizzes, calls, pinned tabs and tabs you typed in are left running')) +
+      '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Idle tabs go to sleep after 10 minutes, then unload, and load again when you click them. Meetings, quizzes, calls, pinned tabs and tabs you typed in are left running'),
+        S.battery ? row('Power saving', 'This laptop is on battery or plugged in. Saving asks videos and animations for 30 frames a second. It never puts tabs to sleep', seg('power_saving', [['auto', 'Automatic'], ['on', 'On battery'], ['off', 'Off']])) : '') +
       '<h2>Pages</h2>' + card(
         tog('force_dark_sites', 'Dark mode for websites', 'Makes light websites dark. Needs a restart'),
+        S.win ? row('While casting, this PC', 'Casting sends only the sound of Thoren to the TV or speaker, not other programs. Windows cannot keep that sound for the TV and silence just Thoren, so Quiet turns this PC\'s speakers down while you cast (every program on this PC), and puts them back when you stop', seg('cast_mute', [['pc', 'Quiet'], ['off', 'Keep playing']])) : '',
+        S.win ? row('Screenshot to text', 'Press Ctrl+Shift and this letter, then drag a box around the words to copy them. Thoren reads them on this PC with the text reader in Windows, so nothing is sent anywhere', seg('ocr_key', [['X', 'X'], ['E', 'E'], ['S', 'S'], ['Y', 'Y'], ['Z', 'Z'], ['K', 'K'], ['U', 'U'], ['M', 'M']])) : '',
+        S.win ? row('Clarity', 'Sharpens videos and large pictures on websites. Stronger settings make the graphics card work harder', seg('clarity', [['off', 'Off'], ['soft', 'Soft'], ['sharp', 'Sharp'], ['ultra', 'Ultra']])) : '',
         tog('autoplay_block', 'Block autoplay', 'Videos and audio wait until you click. Needs a restart'),
         tog('disable_webgl', 'Turn off WebGL and 3D', 'Saves GPU memory and removes a fingerprinting source. Some games and maps stop working. Needs a restart'));
   },
@@ -554,6 +568,8 @@ document.addEventListener('click', (e) => {
   else if ((el = q('[data-import]'))) post({ cmd: 'import-bookmarks', browser: el.dataset.import });
   else if ((el = q('[data-rmbm]'))) { post({ cmd: 'remove-bookmark', url: el.dataset.rmbm }); S.settings.bookmarks = S.settings.bookmarks.filter((b) => b.url !== el.dataset.rmbm); renderPage(false); }
   else if ((el = q('[data-rmredir]'))) { const h = el.dataset.rmredir, keep = (x) => x !== h; post({ cmd: 'remove-redirect-site', host: h }); S.settings.redirect_block = S.settings.redirect_block.filter(keep); S.settings.redirect_allow = S.settings.redirect_allow.filter(keep); renderPage(false); }
+  else if ((el = q('[data-dlforget]'))) { post({ cmd: 'dl-forget', site: el.dataset.dlforget }); S.downloadSites = S.downloadSites.filter((d) => d.site !== el.dataset.dlforget); renderPage(false); }
+  else if ((el = q('[data-rmads]'))) { post({ cmd: 'remove-ads-site', host: el.dataset.rmads }); S.settings.ads_ok = (S.settings.ads_ok || []).filter((h) => h !== el.dataset.rmads); renderPage(false); }
   else if ((el = q('[data-rmsite]'))) { post({ cmd: 'remove-shield-site', host: el.dataset.rmsite }); S.settings.shields_off = S.settings.shields_off.filter((h) => h !== el.dataset.rmsite); renderPage(false); }
   else if ((el = q('[data-open]'))) post({ cmd: 'open', url: el.dataset.open });
   else if (q('[data-zoomreset]')) { setv('default_zoom', 100); renderPage(false); }
@@ -570,6 +586,7 @@ document.addEventListener('input', (e) => {
   else if (t.id === 'customSearch') setv('custom_search', t.value);
   else if (t.id === 'homePage') setv('home_page', t.value);
   else if (t.id === 'dlDir') setv('download_dir', t.value);
+  else if (t.id === 'proxyServer') setv('proxy_server', t.value.trim());
 });
 document.addEventListener('change', (e) => {
   const t = e.target;

@@ -96,12 +96,14 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("newtab_background", Kind::Choice(BACKGROUNDS), "aurora"),
     ("newtab_dim", Kind::Num(0, 80), "20"),
     // start and search
-    ("startup", Kind::Choice(STARTUP), "newtab"),
+    ("startup", Kind::Choice(STARTUP), "continue"),
     ("home_page", Kind::Text(300), ""),
     ("search", Kind::Choice(&["google", "duckduckgo", "brave", "startpage", "bing", "custom"]), "google"),
     ("custom_search", Kind::Text(300), ""),
     // shields and privacy
     ("block_ads", Kind::Bool, "true"),
+    // cut YouTube's video ads out, remove its \"ad blockers not allowed\" box, skip what is left (guard.rs)
+    ("youtube_skip", Kind::Bool, "true"),
     ("copy_guard", Kind::Bool, "true"),
     ("block_cookie_banners", Kind::Bool, "true"),
     ("clean_links", Kind::Bool, "true"),
@@ -143,6 +145,22 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("block_camera", Kind::Bool, "false"),
     ("block_location", Kind::Bool, "false"),
     ("block_notifications", Kind::Bool, "true"),
+    // a page cannot read what you copied (it can still paste what you give it)
+    ("block_clipboard", Kind::Bool, "true"),
+    // stop at free tunnel addresses such as trycloudflare.com (see TUNNELS)
+    ("tunnel_warn", Kind::Bool, "true"),
+    // all traffic goes through this proxy: http://host:port or socks5://host:port. Empty is none
+    ("proxy_server", Kind::Text(120), ""),
+    // ask before a download a page starts by itself (dlguard.rs)
+    ("download_ask", Kind::Bool, "true"),
+    // sharpen videos and large pictures on websites (clarity.rs)
+    ("clarity", Kind::Choice(&["off", "soft", "sharp", "ultra"]), "off"),
+    // a site on the internet may not reach this PC or the home network (shields.rs)
+    ("lan_guard", Kind::Bool, "true"),
+    // offer saved accounts under a sign-in box (vault.rs)
+    ("autofill_offer", Kind::Bool, "true"),
+    // laptops: calm the pages while on battery (power.rs)
+    ("power_saving", Kind::Choice(&["auto", "on", "off"]), "auto"),
     // downloads
     ("download_dir", Kind::Text(300), ""),
     // performance and accessibility
@@ -158,26 +176,34 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("default_zoom", Kind::Num(50, 250), "100"),
     // gaming mode: CPU in percent of the processor, memory in MB, network in KB per second
     ("gaming_mode", Kind::Bool, "false"),
+    // Screenshot to text (ocr.rs): the letter after Ctrl+Shift
+    // While casting: does this PC go quiet ("pc") or keep playing ("off")? (cast/process.rs)
+    ("cast_mute", Kind::Choice(&["pc", "off"]), "pc"),
+    ("ocr_key", Kind::Choice(&["X", "E", "S", "Y", "Z", "K", "U", "M"]), "X"),
+    // volume booster for every tab, in percent (volume.rs)
+    ("gx_boost", Kind::Num(100, 300), "100"),
     ("gx_apps", Kind::List(GAMING_APPS), "messenger,whatsapp,discord"),
     // an open panel makes the page narrower (multitask) or floats over it (overlay)
     ("gx_mode", Kind::Choice(&["multitask", "overlay"]), "multitask"),
     ("gx_apps_place", Kind::Choice(&["top", "middle", "bottom"]), "top"),
     ("gx_icon_size", Kind::Choice(&["small", "medium", "large"]), "medium"),
-    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes"]), ""),
+    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes", "speed", "ambient"]), ""),
     ("gx_panel_width", Kind::Num(300, 700), "400"),
     // eases the limits while a video plays or a page struggles (gaming/tune.rs)
     ("gx_auto_tune", Kind::Bool, "true"),
     ("gx_perf", Kind::Bool, "false"),
     ("gx_perf_fps", Kind::Choice(&["15", "24", "30", "60"]), "30"),
     ("gx_perf_res", Kind::Choice(&["auto", "1080", "720", "480", "360"]), "auto"),
-    ("gx_cpu_on", Kind::Bool, "true"),
+    ("gx_cpu_on", Kind::Bool, "false"),
     ("gx_cpu", Kind::Num(5, 100), "50"),
-    ("gx_ram_on", Kind::Bool, "true"),
+    ("gx_ram_on", Kind::Bool, "false"),
     ("gx_ram", Kind::Num(512, 131072), "4096"),
     ("gx_net_on", Kind::Bool, "false"),
     ("gx_net_down", Kind::Num(64, 102400), "5120"),
     ("gx_net_up", Kind::Num(0, 102400), "0"),
     ("gx_only_away", Kind::Bool, "false"),
+    // asks once whether the limit was forgotten, when a limiter keeps hitting it (gaming.rs)
+    ("gx_cap_ask", Kind::Bool, "true"),
     ("gx_auto", Kind::Bool, "false"),
     ("gx_mute", Kind::Bool, "false"),
     ("gx_tab_cap", Kind::Bool, "true"),
@@ -225,6 +251,8 @@ pub struct Settings {
     map: Map<String, Value>,
     /// Sites where the user turned Shields off.
     pub shields_off: Vec<String>,
+    /// Sites where the user lets ads through (the rest of the protection stays on).
+    pub ads_ok: Vec<String>,
     /// Sites whose scripts are blocked, and sites forgotten when closed.
     pub scripts_off: Vec<String>,
     pub forget_sites: Vec<String>,
@@ -275,7 +303,7 @@ const OLD_BUILT_IN: &[(&str, &str)] = &[
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { map: SCHEMA.iter().map(|(k, kind, d)| (k.to_string(), default_for(kind, d))).collect(), shields_off: Vec::new(), scripts_off: Vec::new(), forget_sites: Vec::new(), redirect_block: Vec::new(), redirect_allow: Vec::new(), bookmarks: Vec::new(), shortcuts: Vec::new(), side_sites: Vec::new(), reading: Vec::new(), read: Vec::new() }
+        Settings { map: SCHEMA.iter().map(|(k, kind, d)| (k.to_string(), default_for(kind, d))).collect(), shields_off: Vec::new(), ads_ok: Vec::new(), scripts_off: Vec::new(), forget_sites: Vec::new(), redirect_block: Vec::new(), redirect_allow: Vec::new(), bookmarks: Vec::new(), shortcuts: Vec::new(), side_sites: Vec::new(), reading: Vec::new(), read: Vec::new() }
     }
 }
 
@@ -292,6 +320,7 @@ impl Settings {
         s.upgrade(&v);
         let names = |key: &str| -> Vec<String> { v.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default() };
         s.shields_off = names("shields_off");
+        s.ads_ok = names("ads_ok");
         s.scripts_off = names("scripts_off");
         s.forget_sites = names("forget_sites");
         s.redirect_block = names("redirect_block");
@@ -327,6 +356,10 @@ impl Settings {
         // The search engine used to be DuckDuckGo by default.
         if version < 5 && self.s("search") == "duckduckgo" {
             self.map.insert("search".into(), json!("google"));
+        }
+        // Keep open tabs across restarts by default.
+        if version < 6 && self.s("startup") == "newtab" {
+            self.map.insert("startup".into(), json!("continue"));
         }
     }
 
@@ -409,8 +442,9 @@ impl Settings {
 
     pub fn to_json(&self) -> Value {
         let mut m = self.map.clone();
-        m.insert("settings_version".into(), json!(5));
+        m.insert("settings_version".into(), json!(6));
         m.insert("shields_off".into(), json!(self.shields_off));
+        m.insert("ads_ok".into(), json!(self.ads_ok));
         m.insert("scripts_off".into(), json!(self.scripts_off));
         m.insert("forget_sites".into(), json!(self.forget_sites));
         m.insert("redirect_block".into(), json!(self.redirect_block));
@@ -449,6 +483,7 @@ impl Settings {
         self.map = d.map;
         self.map.insert("password_lock".into(), json!(lock));
         self.shields_off.clear();
+        self.ads_ok.clear();
         self.scripts_off.clear();
         self.forget_sites.clear();
         self.redirect_block.clear();
@@ -625,6 +660,88 @@ pub fn add_recent(list: &mut Vec<Bookmark>, title: &str, url: &str) {
     list.truncate(MAX_RECENT);
 }
 
+// ---------------------------------------------------------------- free tunnel addresses
+
+/// Services that hand out a free public address for a program on someone's own computer. Crooks
+/// use them for fake login pages and malware because they cost nothing, need no sign-up and vanish.
+const TUNNELS: &[&str] = &["trycloudflare.com", "ngrok-free.app", "ngrok-free.dev", "ngrok.io", "ngrok.app", "loca.lt", "localtunnel.me", "serveo.net", "lhr.life", "localhost.run", "pinggy.link", "pinggy.io"];
+
+/// The service behind a host, when it is one of the free tunnel ones.
+pub fn tunnel_service(host: &str) -> Option<&'static str> {
+    TUNNELS.iter().copied().find(|t| thoren_core::webcheck::is_within(host, t))
+}
+
+fn tunnel_file() -> PathBuf {
+    browser_dir().join("tunnels.json")
+}
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Whether the user said this exact address is fine and the time they gave has not run out.
+pub fn tunnel_allowed(host: &str) -> bool {
+    let Ok(text) = std::fs::read_to_string(tunnel_file()) else { return false };
+    let Ok(v) = serde_json::from_str::<Value>(&text) else { return false };
+    // 0 means always
+    v.get(host).and_then(Value::as_u64).is_some_and(|until| until == 0 || until > now_secs())
+}
+
+/// Remembers an address for `days` days, or for good when `days` is 0. Old entries are dropped.
+pub fn allow_tunnel(host: &str, days: u64) {
+    let mut map = std::fs::read_to_string(tunnel_file()).ok().and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default();
+    let now = now_secs();
+    map.retain(|_, v| v.as_u64().is_some_and(|until| until == 0 || until > now));
+    map.insert(host.to_string(), json!(if days == 0 { 0 } else { now + days * 86_400 }));
+    let _ = std::fs::create_dir_all(browser_dir());
+    let _ = std::fs::write(tunnel_file(), Value::Object(map).to_string());
+}
+
+// ---------------------------------------------------------------- closed the wrong way
+
+fn crash_session_file() -> PathBuf {
+    browser_dir().join("session.crash.json")
+}
+
+fn running_file() -> PathBuf {
+    browser_dir().join("running.flag")
+}
+
+/// Called when the first window starts. True when the last run never said it was closing, which
+/// means it crashed or was ended from outside. The flag is set again for this run.
+pub fn started_after_crash() -> bool {
+    let crashed = running_file().exists();
+    let _ = std::fs::create_dir_all(browser_dir());
+    // The tabs of the run that crashed are kept apart, so new changes do not overwrite them.
+    let _ = std::fs::remove_file(crash_session_file());
+    if crashed {
+        let _ = std::fs::copy(session_file(), crash_session_file());
+    }
+    let _ = std::fs::write(running_file(), b"1");
+    crashed
+}
+
+/// Called when the browser closes on purpose.
+pub fn closed_on_purpose() {
+    let _ = std::fs::remove_file(running_file());
+}
+
+// ---------------------------------------------------------------- lifetime counts
+
+fn stats_file() -> PathBuf {
+    browser_dir().join("stats.json")
+}
+
+/// How many ads and trackers were blocked in all the earlier runs of the browser.
+pub fn load_blocked_total() -> u64 {
+    std::fs::read_to_string(stats_file()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("blocked").and_then(Value::as_u64)).unwrap_or(0)
+}
+
+pub fn save_blocked_total(total: u64) {
+    let _ = std::fs::create_dir_all(browser_dir());
+    let _ = std::fs::write(stats_file(), json!({"blocked": total}).to_string());
+}
+
 // ---------------------------------------------------------------- session
 
 /// `groups` are (name, colour, collapsed); a tab's number is which of them it is in, from 1, or 0.
@@ -642,7 +759,18 @@ pub fn save_session(tabs: &[(String, bool, usize)], titles: &[String], active: u
 /// active, and the groups (name, colour, collapsed).
 #[allow(clippy::type_complexity)]
 pub fn load_session() -> (Vec<(String, bool, usize)>, Vec<String>, usize, Vec<(String, String, bool)>) {
-    let Ok(text) = std::fs::read_to_string(session_file()) else { return Default::default() };
+    read_session(&session_file())
+}
+
+/// The tabs that were open when the last run crashed.
+#[allow(clippy::type_complexity)]
+pub fn load_crash_session() -> (Vec<(String, bool, usize)>, Vec<String>, usize, Vec<(String, String, bool)>) {
+    read_session(&crash_session_file())
+}
+
+#[allow(clippy::type_complexity)]
+fn read_session(path: &std::path::Path) -> (Vec<(String, bool, usize)>, Vec<String>, usize, Vec<(String, String, bool)>) {
+    let Ok(text) = std::fs::read_to_string(path) else { return Default::default() };
     let Ok(v) = serde_json::from_str::<Value>(&text) else { return Default::default() };
     let (tabs, titles): (Vec<(String, bool, usize)>, Vec<String>) = v
         .get("tabs")

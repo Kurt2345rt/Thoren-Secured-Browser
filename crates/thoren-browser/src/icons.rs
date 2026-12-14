@@ -18,6 +18,9 @@ const MAX_BYTES: usize = 300 * 1024;
 /// How much of a page is searched for its icon, and how many of the icons it names are tried.
 const MAX_PAGE: usize = 600 * 1024;
 const MAX_TRIES: usize = 5;
+/// The most a tab's icon may be, and how many are kept.
+const TAB_ICON_MAX: usize = 64 * 1024;
+pub const TAB_ICONS_KEPT: usize = 400;
 
 fn folder() -> PathBuf {
     store::browser_dir().join("icons")
@@ -174,6 +177,49 @@ fn from_engine(core: &ICoreWebView2, site: String, proxy: EventLoopProxy<Ev>) {
     }
 }
 
+/// The page address as the site it is on ("https://example.com"), or None for a page that is not on the web.
+fn site_of(page: &str) -> Option<String> {
+    let url = url::Url::parse(page).ok().filter(|u| matches!(u.scheme(), "http" | "https"))?;
+    Some(url.origin().ascii_serialization())
+}
+
+/// Keeps the picture the engine finds for each page a tab shows, so the tab strip can draw it. Many
+/// sites name their icon in the page and have no /favicon.ico, which is all the tab strip knew of.
+pub fn watch_tab_icon(view: &WebView, proxy: EventLoopProxy<Ev>) {
+    let Ok(core) = view.webview().cast::<ICoreWebView2_15>() else { return };
+    let changed = FaviconChangedEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, _| {
+        let Some(sender) = sender else { return Ok(()) };
+        let mut uri = PWSTR::null();
+        unsafe { sender.Source(&mut uri)? };
+        let Some(site) = site_of(&take_pwstr(uri)) else { return Ok(()) };
+        let Ok(core) = sender.cast::<ICoreWebView2_15>() else { return Ok(()) };
+        let proxy = proxy.clone();
+        let done = GetFaviconCompletedHandler::create(Box::new(move |result, stream: Option<IStream>| {
+            let (Ok(()), Some(stream)) = (result, stream) else { return Ok(()) };
+            let (mut bytes, mut part) = (Vec::new(), [0u8; 8 * 1024]);
+            loop {
+                let mut n = 0u32;
+                let read = unsafe { stream.Read(part.as_mut_ptr().cast(), part.len() as u32, Some(&mut n)) };
+                if read.is_err() || n == 0 || bytes.len() > TAB_ICON_MAX {
+                    break;
+                }
+                bytes.extend_from_slice(&part[..n as usize]);
+            }
+            if !bytes.is_empty() && bytes.len() <= TAB_ICON_MAX && kind(&bytes).is_some() {
+                let _ = proxy.send_event(Ev::TabIcon(site.clone(), bytes));
+            }
+            Ok(())
+        }));
+        unsafe {
+            let _ = core.GetFavicon(COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG, &done);
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    unsafe {
+        let _ = core.add_FaviconChanged(&changed, &mut token);
+    }
+}
 /// True when both addresses are on the same host: a sign-in page elsewhere must not lend its icon.
 fn same_host(a: &str, b: &str) -> bool {
     let host = |u: &str| shields::host_of(u).trim_start_matches("www.").to_string();

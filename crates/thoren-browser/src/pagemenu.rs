@@ -54,19 +54,20 @@ fn encoded(text: &str) -> String {
     url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
 }
 
-fn google_code(to: &str) -> &str {
-    if to == "zh" { "zh-CN" } else { to }
+pub fn language_name_of(code: &str) -> Option<&'static str> {
+    language_name(code)
 }
 
-/// Google's translated copy of a web page. Google fetches the page itself, so it does not see
-/// anything you are signed in to.
-pub fn translate_page_url(page: &str, to: &str) -> String {
-    format!("https://translate.google.com/translate?sl=auto&tl={}&u={}", google_code(to), encoded(page))
-}
-
+/// Selected text goes to Bing Translator (Microsoft). A whole page is translated in place by
+/// translate.rs.
 pub fn translate_text_url(text: &str, to: &str) -> String {
-    let text: String = text.chars().take(3000).collect();
-    format!("https://translate.google.com/?sl=auto&tl={}&op=translate&text={}", google_code(to), encoded(&text))
+    let to = match to {
+        "zh" => "zh-Hans",
+        "tl" => "fil",
+        other => other,
+    };
+    let text: String = text.chars().take(1000).collect();
+    format!("https://www.bing.com/translator?from=auto&to={}&text={}", to, encoded(&text))
 }
 
 /// Whether highlighted text is a web address worth a "Go to" row.
@@ -372,7 +373,7 @@ impl App {
                 self.open_tab_from(&url, private, false, true, None);
             }
             "translate-text" => self.open_tab_from(&translate_text_url(arg, &to), private, false, true, None),
-            "translate" => self.load_in(tab, &translate_page_url(arg, &to)),
+            "translate" => { self.translate_from.clear(); self.translate_here(tab, &to) }
             "deep" => self.deep_scan_page(tab),
             "qr" => self.show_qr(arg),
             "cast" => self.open_cast(),
@@ -476,7 +477,8 @@ impl App {
         }
         // Addresses with a "?" part can carry sign-in codes: those are only sent if you say so.
         if !private && !page.contains('?') && self.settings.s("translate_always").split(',').any(|l| l == from) {
-            self.load_in(tab, &translate_page_url(page, &to));
+            self.translate_from = from.clone();
+            self.translate_here(tab, &to);
             return;
         }
         if !matches!(self.mode, Mode::None | Mode::LinkTip | Mode::Notice) || self.pw_offer.is_some() {
@@ -486,7 +488,7 @@ impl App {
         let into = language_name(&to).unwrap_or("English");
         self.ask_bar(
             "Translate this page?",
-            &format!("It is in {name}. Translating to {into} sends the page's address to Google."),
+            &format!("It is in {name}. Translating to {into} sends the page's words, not its address, to a free translation service."),
             &[("tr-yes", "Translate"), ("tr-always", "Always"), ("tr-no", "No")],
         );
     }
@@ -505,7 +507,8 @@ impl App {
             self.change_setting("translate_always", &json!(list));
         }
         let to = self.settings.s("translate_to").to_string();
-        self.load_in(tab, &translate_page_url(&page, &to));
+        self.translate_from = from;
+        self.translate_here(tab, &to);
     }
 
     pub(crate) fn show_qr(&mut self, page: &str) {
@@ -527,7 +530,7 @@ mod tests {
 
     #[test]
     fn translating_quotes_the_address() {
-        assert_eq!(translate_page_url("https://a.test/x?q=1&b=2", "zh"), "https://translate.google.com/translate?sl=auto&tl=zh-CN&u=https%3A%2F%2Fa.test%2Fx%3Fq%3D1%26b%3D2");
+        assert_eq!(translate_text_url("a b", "zh"), "https://www.bing.com/translator?from=auto&to=zh-Hans&text=a+b");
         assert_eq!(primary("fr-CA"), "fr");
         assert_eq!(primary("fil"), "tl");
         assert_eq!(LANGUAGES.len(), LANGUAGE_CODES.len());

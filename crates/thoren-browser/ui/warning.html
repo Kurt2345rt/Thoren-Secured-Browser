@@ -23,6 +23,17 @@ p { color: var(--muted); font-size: 13px; line-height: 1.55; }
 .brand { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin-top: 34px; }
 .brand img { width: 18px; height: 18px; }
 #more { display: none; }
+#tun { display: none; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line-soft); }
+#tun h3 { margin: 0 0 10px; font-size: 14px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; color: var(--sub); font-size: 13.5px; cursor: pointer; }
+.opt input { margin-top: 3px; accent-color: var(--accent); }
+.opt small { display: block; color: var(--muted); font-size: 12px; }
+.sure { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text); font-weight: 600; }
+#tunbtn { margin-top: 12px; }
+#tunbtn { border: 1px solid var(--line-soft); }
+#tunbtn:disabled { opacity: .4; cursor: not-allowed; }
+body.t #normal { display: none; }
+body.t #tun { display: block; }
 #more.show { display: block; }
 </style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
@@ -31,9 +42,20 @@ p { color: var(--muted); font-size: 13px; line-height: 1.55; }
   <div class="badge"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M12 8v5M12 16v.01"/></svg></div>
   <h1 id="h"></h1>
   <div class="host" id="host"></div>
-  <div class="why"><b>Why Thoren stopped this page</b><span id="reason"></span></div>
+  <div class="why"><b id="whyh">Why Thoren stopped this page</b><span id="reason"></span></div>
+  <div id="normal">
   <p>Sites like this try to steal passwords, card numbers or crypto, or to install malware. Thoren Browser did not load anything from it.</p>
   <div class="actions"><button class="btn primary" id="back">Go back to safety</button><button class="btn ghost" id="adv">Details</button></div>
+  </div>
+  <div id="tun">
+    <h3>Do you know this address?</h3>
+    <p style="margin-top:0">Open it only if the person who runs it told you, for example a friend showing you a website they are building. If someone sent it in a message, an email or an advert, go back.</p>
+    <label class="opt"><input type="radio" name="how" value="-1" checked><span>Just this time<small>Asks again next time</small></span></label>
+    <label class="opt"><input type="radio" name="how" value="7"><span>Allow for 7 days<small>Only this exact address</small></span></label>
+    <label class="opt"><input type="radio" name="how" value="0"><span>Always allow<small>Only this exact address, until you clear it</small></span></label>
+    <label class="opt sure"><input type="checkbox" id="sure"><span>I know what I am doing and I trust this address</span></label>
+    <div class="actions" style="margin-top:12px"><button class="btn primary" id="back2">Go back to safety</button><button class="btn ghost" id="tunbtn" disabled>Open the site</button></div>
+  </div>
   <div id="more"><p>If you are sure this site is safe, you can open it for this browsing session. Never enter a password or payment details on a site you were warned about.</p>
     <button class="btn ghost" id="go" style="padding:0">Open the site anyway (not recommended)</button></div>
   <div class="brand"><img src="/logo.png" alt="">Thoren Site Watch</div>
@@ -44,12 +66,19 @@ const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const q = new URLSearchParams(location.search);
 const u = q.get('u') || '', level = q.get('l') || '2';
 let host = u; try { host = new URL(u).hostname; } catch (e) {}
-if (level === '1') document.body.classList.add('l1');
-document.getElementById('h').textContent = level === '1' ? 'This site looks suspicious' : 'Dangerous site blocked';
-document.title = level === '1' ? 'Suspicious site' : 'Dangerous site blocked';
+if (level === '1' || level === '3') document.body.classList.add('l1');
+if (level === '3') document.body.classList.add('t');
+document.getElementById('h').textContent = level === '3' ? 'This is a free tunnel address' : level === '1' ? 'This site looks suspicious' : 'Dangerous site blocked';
+document.title = level === '3' ? 'Tunnel address' : level === '1' ? 'Suspicious site' : 'Dangerous site blocked';
 document.getElementById('host').textContent = host;
+if (level === '3') document.getElementById('whyh').textContent = 'Why Thoren stopped this address';
 document.getElementById('reason').textContent = q.get('r') || 'This site is on the dangerous-site list.';
-document.getElementById('back').onclick = () => post({ cmd: 'goback' });
+document.getElementById('back').onclick = document.getElementById('back2').onclick = () => post({ cmd: 'goback' });
+document.getElementById('sure').onchange = (e) => { document.getElementById('tunbtn').disabled = !e.target.checked; };
+document.getElementById('tunbtn').onclick = () => {
+  if (!document.getElementById('sure').checked) return;
+  post({ cmd: 'proceed', url: u, days: +document.querySelector('input[name=how]:checked').value });
+};
 document.getElementById('adv').onclick = () => document.getElementById('more').classList.toggle('show');
 document.getElementById('go').onclick = () => post({ cmd: 'proceed', url: u });
 </script>

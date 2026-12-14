@@ -1,9 +1,6 @@
 //! Tab search and the smaller tab and window commands.
 
 use serde_json::{json, Value};
-use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::core::Interface;
-use wry::WebViewExtWindows;
 
 use crate::{pages, shields, store, App, Mode, NEWTAB};
 
@@ -116,12 +113,5 @@ impl App {
         crate::message_box(&format!("{added} new bookmark(s) added."));
     }
 
-    /// The web engine's own task manager: memory and processor per tab.
-    pub(crate) fn task_manager(&self) {
-        if let Ok(core) = self.chrome.webview().cast::<ICoreWebView2_6>() {
-            unsafe {
-                let _ = core.OpenTaskManagerWindow();
-            }
-        }
-    }
+
 }

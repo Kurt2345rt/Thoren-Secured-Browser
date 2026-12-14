@@ -163,6 +163,7 @@ impl App {
                 }
             }
             "ext-add" => self.add_extension(tab),
+            "ext-add-file" => self.add_extension_file(tab),
             _ => {}
         }
     }
@@ -178,6 +179,32 @@ impl App {
             return;
         }
         self.install_extension(tab, &folder, m.page);
+    }
+
+    /// A .zip or .crx file, as the web stores hand them out.
+    fn add_extension_file(&mut self, tab: u32) {
+        let Some(file) = rfd::FileDialog::new().set_title("Choose the extension's .zip or .crx file").add_filter("Extension files", &["zip", "crx"]).pick_file() else { return };
+        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+        let temp = home().join(format!("opening-{stamp}"));
+        let mut left = 200 * 1024 * 1024;
+        let unpacked = crate::unzip::unpack(&file, &temp, &mut left);
+        // Some zips hold everything in one folder.
+        let folder = std::fs::read_dir(&temp).ok().and_then(|mut d| {
+            let first = d.next()?.ok()?;
+            (d.next().is_none() && first.path().is_dir()).then(|| first.path())
+        });
+        let folder = [Some(temp.clone()), folder].into_iter().flatten().find(|f| manifest(f).is_some());
+        match (unpacked, folder.as_deref().and_then(manifest)) {
+            (Err(why), _) => crate::message_box(&why),
+            (Ok(()), Some(m)) => {
+                let reach = if m.everywhere { "It can read and change EVERY website you visit, including what you type there." } else { "It can read and change the websites it asks for." };
+                if crate::ask(&format!("Add \"{}\"?\n\n{reach}\n\nOnly add extensions you got from someone you trust.", m.name)) {
+                    self.install_extension(tab, folder.as_deref().unwrap_or(&temp), m.page);
+                }
+            }
+            (Ok(()), None) => crate::message_box("That file is not an extension: it has no usable manifest.json."),
+        }
+        let _ = std::fs::remove_dir_all(&temp);
     }
 
     /// The part after you said yes.

@@ -34,7 +34,35 @@ html, body { background: var(--raised); }
 .line i { width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; flex: none; background: #2ecc8f; }
 .line.warn i { background: #ffb547; }
 .line.bad i { background: #ff5d6e; }
+.vr { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px 0 6px; }
+.vr button { width: 28px; height: 28px; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--text); }
+.vr button:hover { background: var(--hover); }
+.vr input { flex: 1; min-width: 0; accent-color: var(--accent-2); }
+.vr b { width: 36px; text-align: right; font-size: 12px; font-weight: 600; color: var(--muted); }
 .msep { height: 1px; margin: 4px 6px; background: var(--line-soft); }
+/* Screenshot to text: the page, dimmed, with a clear box where the words are. */
+#ocr { background: #000; overflow: hidden; cursor: crosshair; user-select: none; inset: 0; }
+#ocr img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
+#ocrdim { position: absolute; inset: 0; background: rgba(5, 9, 22, .6); animation: ocrIn .16s ease-out; transition: opacity .12s; }
+#ocr.drawing #ocrdim, #ocr.reading #ocrdim { opacity: 0; }
+@keyframes ocrIn { from { opacity: 0; } }
+#ocrsweep { position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(61, 123, 255, .16) 35%, rgba(34, 197, 235, .42) 50%, rgba(61, 123, 255, .16) 65%, transparent); animation: ocrSweep .5s cubic-bezier(.35, .6, .2, 1) forwards; }
+@keyframes ocrSweep { to { left: 110%; opacity: 0; } }
+#ocrbox { position: absolute; display: none; border-radius: 9px; border: 2px solid var(--accent-2); box-shadow: 0 0 0 100vmax rgba(5, 9, 22, .6), 0 0 22px 2px rgba(34, 197, 235, .55), inset 0 0 0 1px rgba(255, 255, 255, .35); pointer-events: none; overflow: hidden; }
+#ocrbox.on { display: block; }
+#ocrbox i { position: absolute; width: 14px; height: 14px; border: 3px solid #fff; }
+#ocrbox i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 9px; }
+#ocrbox i:nth-child(2) { right: -2px; top: -2px; border-left: 0; border-bottom: 0; border-top-right-radius: 9px; }
+#ocrbox i:nth-child(3) { left: -2px; bottom: -2px; border-right: 0; border-top: 0; border-bottom-left-radius: 9px; }
+#ocrbox i:nth-child(4) { right: -2px; bottom: -2px; border-left: 0; border-top: 0; border-bottom-right-radius: 9px; }
+#ocr.reading #ocrbox::after { content: ""; position: absolute; left: 0; right: 0; height: 40%; top: -40%; background: linear-gradient(transparent, rgba(34, 197, 235, .45), transparent); animation: ocrScan .9s ease-in-out infinite; }
+@keyframes ocrScan { to { top: 100%; } }
+#ocrtag { position: absolute; display: none; padding: 5px 11px; border-radius: 12px; background: #0b1020e6; color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; pointer-events: none; }
+#ocr.reading #ocrtag { display: block; }
+#ocrhint { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); padding: 9px 16px; border-radius: 18px; background: #0b1020e6; color: #fff; font-size: 13px; pointer-events: none; animation: ocrHint .3s .12s var(--ease) both; }
+#ocrhint b { color: var(--accent-2); }
+#ocr.drawing #ocrhint, #ocr.reading #ocrhint { opacity: 0; transition: opacity .15s; }
+@keyframes ocrHint { from { opacity: 0; transform: translate(-50%, -8px); } }
 #prompt { padding: 18px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; inset: 0; }
 #prompt h3 { margin: 0 0 12px; font-size: 14px; }
 label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4px; }
@@ -164,6 +192,12 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .ntext { margin: 5px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
 .ntext + .ntext { margin-top: 8px; }
 .ntext b { color: var(--text); font-weight: 600; }
+.pk { margin-top: 10px; display: grid; gap: 2px; font-size: 12.5px; }
+.pk b { font-size: 11.5px; letter-spacing: .4px; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.po { display: flex; align-items: center; gap: 9px; padding: 6px 8px; border-radius: 8px; cursor: pointer; color: var(--text); }
+.po:hover { background: var(--hover); }
+.po input { accent-color: var(--accent-2, #22c5eb); margin: 0; flex: none; }
+.po span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ask .ntext { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
 .nfoot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--raised), #000 14%); }
 .never { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-size: 12px; color: var(--sub); cursor: pointer; }
@@ -217,6 +251,7 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 <div id="closeask" class="box"></div>
 <div id="tabs" class="box"><input id="tq" placeholder="Search tabs" spellcheck="false" autocomplete="off"><button id="torg" hidden></button><div id="tl"></div></div>
 <div id="splash" class="box"></div>
+<div id="ocr" class="box"><img id="ocrimg" alt=""><div id="ocrdim"></div><div id="ocrsweep"></div><div id="ocrbox"><i></i><i></i><i></i><i></i></div><div id="ocrtag">Reading…</div><div id="ocrhint">Drag a box around the words to copy &nbsp;·&nbsp; <b>Esc</b> to cancel</div></div>
 <div id="sug" class="box" role="listbox"></div>
 <div id="find" class="box">
   <input id="fi" placeholder="Find on page" spellcheck="false" autocomplete="off">
@@ -243,6 +278,40 @@ window.showCard = (o) => {
   $('card').innerHTML = '<b>' + esc(o.title) + '</b><span class="site">' + esc(o.site) + '</span><div class="mem"><span>Memory</span>' +
     (o.state ? '<em>' + esc(o.state) + '</em>' : '') + '<strong>' + esc(o.memory || '…') + '</strong></div>';
 };
+/* Screenshot to text */
+let ocrFrom = null;
+window.showOcr = (o) => {
+  window.reset();
+  mode = 'ocr'; show('ocr');
+  const box = $('ocr');
+  box.className = 'box';
+  // The animations start again each time.
+  for (const id of ['ocrdim', 'ocrsweep', 'ocrhint']) { const el = $(id); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
+  $('ocrbox').classList.remove('on');
+  $('ocrimg').src = '/ocr.png?v=' + o.v;
+  ocrFrom = null;
+};
+const ocrRect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+const ocrPaint = (r) => { const el = $('ocrbox'); el.classList.add('on'); el.style.cssText = 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px'; };
+$('ocr').addEventListener('pointerdown', (e) => {
+  if (mode !== 'ocr' || $('ocr').classList.contains('reading')) return;
+  if (e.button !== 0) { post({ cmd: 'close' }); return; }
+  ocrFrom = { x: e.clientX, y: e.clientY };
+  $('ocr').classList.add('drawing');
+  try { $('ocr').setPointerCapture(e.pointerId); } catch (x) {}
+  ocrPaint({ x: e.clientX, y: e.clientY, w: 0, h: 0 });
+});
+$('ocr').addEventListener('pointermove', (e) => { if (ocrFrom) ocrPaint(ocrRect(ocrFrom, { x: e.clientX, y: e.clientY })); });
+$('ocr').addEventListener('pointerup', (e) => {
+  if (!ocrFrom) return;
+  const r = ocrRect(ocrFrom, { x: e.clientX, y: e.clientY });
+  ocrFrom = null;
+  if (r.w < 8 || r.h < 8) { $('ocr').classList.remove('drawing'); $('ocrbox').classList.remove('on'); return; }
+  $('ocr').classList.add('reading');
+  const tag = $('ocrtag');
+  tag.style.left = r.x + 'px'; tag.style.top = Math.min(innerHeight - 30, r.y + r.h + 10) + 'px';
+  post({ cmd: 'ocr-pick', x: r.x, y: r.y, w: r.w, h: r.h, vw: innerWidth, vh: innerHeight });
+});
 const PAD = '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg>';
 window.showSplash = (o) => {
   window.reset();
@@ -298,6 +367,7 @@ function drawMenu(measure) {
     if (it.head) return '<div class="mh">' + esc(it.head) + '</div>';
     if (it.banner) return '<div class="banner">' + brand('Thoren') + '<b>' + esc(it.banner) + '</b>' + (it.text ? '<p>' + esc(it.text) + '</p>' : '') + '</div>';
     if (it.line) return '<div class="line ' + esc(it.tone) + '"><i></i><span>' + esc(it.line) + '</span></div>';
+    if (it.vol != null) return '<div class="vr"><button data-vm title="Mute or unmute"><span class="ic">' + svg(it.muted || !it.vol ? '<path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>' : '<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>') + '</span></button><input type="range" min="0" max="100" step="5" value="' + it.vol + '" data-vol="' + it.id + '" aria-label="Volume of this tab"><b>' + it.vol + '%</b></div>';
     if (it.zoom != null) return '<div class="zr"><span class="ic">' + svg(IC.zoom) + '</span><span class="grow">Zoom</span><button data-z="-0.1" title="Zoom out">' + svg('<path d="M5 12h14"/>') + '</button><button id="zv" data-z="0" title="Reset zoom">' + it.zoom + '%</button><button data-z="0.1" title="Zoom in">' + svg('<path d="M12 5v14M5 12h14"/>') + '</button><i class="vs"></i><button data-full title="Full screen (F11)">' + svg(IC.full) + '</button></div>';
     return '<button class="mi' + (it.danger ? ' danger' : '') + '" data-i="' + i + '"' + (it.disabled ? ' disabled' : '') +
       ('check' in it ? ' role="menuitemcheckbox" aria-checked="' + !!it.check + '"' : '') + '>' +
@@ -318,7 +388,15 @@ window.showMenu = (items, open) => {
   drawMenu(!!first);
   window.focus();
 };
+$('menu').addEventListener('input', (e) => {
+  const r = e.target.closest('[data-vol]'); if (!r) return;
+  r.nextElementSibling.textContent = r.value + '%';
+  post({ cmd: 'tab-volume', id: +r.dataset.vol, value: +r.value });
+});
 $('menu').addEventListener('click', (e) => {
+  const vm = e.target.closest('[data-vm]');
+  if (vm) { const r = vm.nextElementSibling; post({ cmd: 'tab-volume', id: +r.dataset.vol, value: +r.value > 0 ? 0 : 100 }); r.value = +r.value > 0 ? 0 : 100; r.nextElementSibling.textContent = r.value + '%'; return; }
+  if (e.target.closest('[data-vol]')) return;
   const z = e.target.closest('[data-z]');
   if (z) { post({ cmd: 'menu-zoom', delta: +z.dataset.z }); return; }
   if (e.target.closest('[data-full]')) { post({ cmd: 'menu', act: 'fullscreen', arg: '' }); return; }
@@ -370,7 +448,7 @@ const brand = (name, close) => '<div class="brand"><img src="/logo.png" alt=""><
 const note = (name, title, body, foot, sign) => '<div class="nt"><div class="nin">' + brand(name) + '<div class="nhead">' + (sign || '') + '<div class="ntitle">' + esc(title) + '</div></div>' + body + '</div><div class="nfoot">' + foot + '</div></div>';
 window.showAsk = (o) => {
   mode = 'ask'; show('ask');
-  $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>',
+  $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>' + (o.pick || []).filter((p) => p.items.length).map((p) => '<div class="pk"><b>' + esc(p.label) + '</b>' + [''].concat(p.items).map((n, i) => '<label class="po" title="' + esc(n || 'Default') + '"><input type="radio" name="pick-' + p.key + '" value="' + esc(n) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(n || 'Default (set in Windows)') + '</span></label>').join('') + '</div>').join('') + (o.check ? '<label class="never"><input type="checkbox" id="askchk"> ' + esc(o.check) + '</label>' : ''),
     o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
   // The window is made as tall as the words need.
   post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
@@ -391,7 +469,7 @@ window.showUpdate = (o) => {
   if (o.can) $('autoup').onchange = (e) => { if (e.isTrusted) post({ cmd: 'update-auto', value: e.target.checked }); };
   post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
 };
-$('ask').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && e.isTrusted) post({ cmd: b.dataset.cmd }); });
+$('ask').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && e.isTrusted) post({ cmd: b.dataset.cmd, check: !!($('askchk') && $('askchk').checked), mic: (document.querySelector('input[name=pick-mic]:checked') || {}).value || '', cam: (document.querySelector('input[name=pick-cam]:checked') || {}).value || '' }); });
 const SHIELD = ['M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v5M12 16.500h.01', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 9.500l6 6M15 9.500l-6 6'];
 const badge = (level) => '<div class="badge"><svg viewBox="0 0 24 24"><path d="' + SHIELD[level] + '"/></svg></div>';
 // The short warning while the pointer is on a risky link.

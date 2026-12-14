@@ -25,13 +25,18 @@ impl Drop for Sound {
 }
 
 /// Starts recording; `hear` gets every piece, on a thread of its own.
+/// `only` is a program (and what it starts) to record alone, so other programs are left out.
 pub fn record(hear: impl Fn(&[u8]) + Send + 'static) -> Sound {
+    record_from(hear, None)
+}
+
+pub fn record_from(hear: impl Fn(&[u8]) + Send + 'static, only: Option<u32>) -> Sound {
     let stop = Arc::new(AtomicBool::new(false));
     let theirs = stop.clone();
     std::thread::spawn(move || unsafe {
         let com = CoInitializeEx(None, COINIT_MULTITHREADED);
         // With no speakers at all there is nothing to record: silence is sent instead.
-        let capture = open().ok();
+        let capture = only.and_then(|pid| super::process::open(pid).ok()).or_else(|| open().ok());
         let (started, mut sent) = (Instant::now(), 0u64);
         while !theirs.load(Ordering::Relaxed) {
             std::thread::sleep(Duration::from_millis(5));
@@ -65,6 +70,10 @@ pub fn record(hear: impl Fn(&[u8]) + Send + 'static) -> Sound {
         }
     });
     Sound(stop)
+}
+
+pub(super) fn format() -> WAVEFORMATEX {
+    WAVEFORMATEX { wFormatTag: WAVE_FORMAT_PCM as u16, nChannels: 2, nSamplesPerSec: RATE, nAvgBytesPerSec: RATE * FRAME as u32, nBlockAlign: FRAME as u16, wBitsPerSample: 16, cbSize: 0 }
 }
 
 unsafe fn open() -> windows::core::Result<(IAudioClient, IAudioCaptureClient)> {

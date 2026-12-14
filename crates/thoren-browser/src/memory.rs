@@ -200,6 +200,7 @@ impl App {
         }
         let owner = Arc::new(AtomicU32::new(0));
         let (assets, proxy, who) = (self.assets.clone(), self.proxy.clone(), owner.clone());
+        let (proxy_nav, who_nav) = (self.proxy.clone(), owner.clone());
         let bounds = self.content_rect();
         let bg = self.bg();
         let view = wry::WebViewBuilder::new_with_web_context(&mut self.ctx)
@@ -214,7 +215,18 @@ impl App {
                 };
             })
             .with_initialization_script(crate::gaming::keys::SCRIPT)
-            .with_navigation_handler(|u| pages::is_internal(&u))
+            .with_navigation_handler(move |u| {
+                if pages::is_internal(&u) {
+                    return true;
+                }
+                if store::is_web_url(&u) {
+                    let _ = proxy_nav.send_event(Ev::LeaveHome(who_nav.load(Ordering::Relaxed), u));
+                } else if let Some(path) = crate::media::media_path(&u) {
+                    // A file dropped on the new tab page.
+                    let _ = proxy_nav.send_event(Ev::OpenFile(who_nav.load(Ordering::Relaxed), vec![path]));
+                }
+                false
+            })
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
             .with_background_color(bg)
             .with_https_scheme(true)

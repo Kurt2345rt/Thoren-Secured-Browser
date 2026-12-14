@@ -23,39 +23,89 @@ use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectDat
 use crate::hello::Unlock;
 use crate::{item, pages, sep, App, Mode, SETTINGS};
 
-/// Added to the top frame of every page. It speaks only when you yourself press Enter or click a
-/// button in a form with a filled password box.
+/// Added to the top frame of every page. It speaks when you yourself press Enter, click, or send a
+/// sign-in form, and when you put the cursor in a box a name or password goes in (so the browser can
+/// offer your saved accounts). It never reads a password out of the page unless you sent a form.
 pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
+  // Taken before the page runs, so the page can neither read nor replace it.
+  const w = window.chrome && window.chrome.webview, send = w && w.postMessage.bind(w);
+  const post = (m) => { try { send && send(JSON.stringify(m)); } catch (error) {} };
   const shown = (e) => e.getClientRects().length > 0;
-  const isName = (i) => /^(text|email|tel)$/.test(i.type) && i.value && (i.type === 'email' || /username|email/.test(i.autocomplete) || /user|e-?mail|login|identifier/i.test(i.name + ' ' + i.id));
+  const NAMEY = /user|e-?mail|login|identifier|account|phone|mobile/i;
+  const textual = (i) => i.tagName === 'INPUT' && /^(text|email|tel)$/.test(i.type);
+  const isName = (i) => textual(i) && i.value && (i.type === 'email' || /username|email/.test(i.autocomplete) || NAMEY.test(i.name + ' ' + i.id));
+  // A box a name goes in: by what it is called, or because a password box sits beside it.
+  const nameBox = (i) => textual(i) && !i.readOnly && !i.disabled && (i.type === 'email' || /username|email|tel/.test(i.autocomplete) || NAMEY.test(i.name + ' ' + i.id + ' ' + i.placeholder + ' ' + (i.getAttribute('aria-label') || '')) || !!(i.form && i.form.querySelector('input[type=password]')));
+  const passBox = (i) => i.tagName === 'INPUT' && i.type === 'password' && !i.readOnly && !i.disabled;
+
+  // What was typed in the password box, kept for sites that rebuild the page before anything is sent.
+  let typed = null, last = '', lastAt = 0;
+  const nameBefore = (p) => {
+    const all = [...(p.form || document).querySelectorAll('input')];
+    for (let i = all.indexOf(p) - 1; i >= 0; i--) if (/^(text|email|tel)$/.test(all[i].type) && all[i].value) return all[i].value;
+    return '';
+  };
+  const tell = (user, pass) => {
+    if (!pass || pass.length > 200 || user.length > 200) return;
+    const key = user + '\n' + pass, now = Date.now();
+    if (key === last && now - lastAt < 3000) return;
+    last = key; lastAt = now;
+    post({ cmd: 'pw-offer', user, pass });
+  };
   const offer = (scope) => {
     const filled = [...(scope || document).querySelectorAll('input[type=password]')].filter((p) => p.value && shown(p));
     if (!filled.length) {
       // Sites that ask for the name first and the password on the next screen.
       const name = [...(scope || document).querySelectorAll('input')].find((i) => shown(i) && isName(i));
-      if (name && name.value.length <= 200) try { window.ipc.postMessage(JSON.stringify({ cmd: 'pw-user', user: name.value })); } catch (error) {}
+      if (name && name.value.length <= 200) post({ cmd: 'pw-user', user: name.value });
       return;
     }
-    const pass = filled[filled.length - 1].value;
-    const all = [...(filled[0].form || document).querySelectorAll('input')];
-    let user = '';
-    for (let i = all.indexOf(filled[0]) - 1; i >= 0; i--) {
-      if (/^(text|email|tel)$/.test(all[i].type) && all[i].value) { user = all[i].value; break; }
-    }
-    if (pass.length > 200 || user.length > 200) return;
-    try { window.ipc.postMessage(JSON.stringify({ cmd: 'pw-offer', user, pass })); } catch (error) {}
+    tell(nameBefore(filled[filled.length - 1]), filled[filled.length - 1].value);
   };
-  addEventListener('submit', (e) => { if (e.isTrusted) offer(e.target); }, true);
-  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && e.target && (e.target.type === 'password' || (e.target.tagName === 'INPUT' && isName(e.target)))) offer(e.target.form); }, true);
-  addEventListener('click', (e) => {
-    const button = e.isTrusted && e.target.closest && e.target.closest('button, input[type=submit], input[type=button], [role=button]');
-    if (button) offer(button.form);
+  // A page that clears or removes the form as it signs in: what was typed a moment ago still counts.
+  const fromTyped = () => { if (typed && Date.now() - typed.at < 20000) { const t = typed; typed = null; tell(t.user, t.pass); } };
+  addEventListener('input', (e) => {
+    if (!e.isTrusted || !e.target || !passBox(e.target)) return;
+    typed = { user: nameBefore(e.target), pass: e.target.value, at: Date.now() };
   }, true);
+  addEventListener('submit', (e) => { if (e.isTrusted) offer(e.target); }, true);
+  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && e.target && (passBox(e.target) || (e.target.tagName === 'INPUT' && isName(e.target)))) offer(e.target.form); }, true);
+  const PRESS = 'button, input[type=submit], input[type=button], [role=button], a, [onclick], [type=submit]';
+  const GO = /log\s?in|sign\s?in|continue|next|submit|enter|go|verify|connect/i;
+  addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.target || !e.target.closest) return;
+    const button = e.target.closest(PRESS);
+    if (button) { offer(button.form); return; }
+    // A plain box that acts as a button.
+    const text = (e.target.textContent || '').trim();
+    if (text.length < 24 && GO.test(text)) offer(null);
+  }, true);
+  new MutationObserver((changes) => {
+    for (const c of changes) for (const n of c.removedNodes) {
+      if (n.nodeType === 1 && (passBox(n) || n.querySelector('input[type=password]'))) { fromTyped(); return; }
+    }
+  }).observe(document, { childList: true, subtree: true });
+  addEventListener('pagehide', fromTyped, true);
+
+  // The cursor goes into a box for a name or password: the browser may offer the saved accounts under
+  // it. It sends nothing back to the page until you pick one.
+  let asked = false;
+  const closeOffer = () => { if (asked) { asked = false; post({ cmd: 'pw-blur' }); } };
+  addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (!e.isTrusted || !t || t.tagName !== 'INPUT' || t.value || !(passBox(t) || nameBox(t))) return;
+    const r = t.getBoundingClientRect();
+    asked = true;
+    post({ cmd: 'pw-focus', x: r.left, y: r.bottom, w: r.width });
+  }, true);
+  addEventListener('input', (e) => { if (e.isTrusted) closeOffer(); }, true);
+  addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Escape') closeOffer(); }, true);
+  addEventListener('pointerdown', (e) => { if (e.isTrusted && !(e.target && e.target.tagName === 'INPUT')) closeOffer(); }, true);
+  addEventListener('scroll', closeOffer, true);
 })();
 "#;
-
 #[derive(Clone, PartialEq, Debug)]
 pub struct Login {
     pub origin: String,
@@ -325,6 +375,31 @@ impl App {
         self.push_state();
     }
 
+    /// The cursor went into a sign-in box: offer the accounts saved for this site under it. Nothing
+    /// is filled until one is picked (and Windows Hello agrees, when that is on).
+    pub(crate) fn password_suggest(&mut self, tab: u32, page: &str, v: &Value) {
+        let free = self.mode == Mode::None || self.mode == Mode::Autofill;
+        if !self.settings.b("save_passwords") || !self.settings.b("autofill_offer") || tab != self.active || !free || self.split_shown().is_some() {
+            return;
+        }
+        let Some(origin) = origin_of(page) else { return };
+        if count_for(page) == 0 {
+            return;
+        }
+        let num = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+        let Some(zoom) = self.tab_index(tab).map(|i| self.tabs[i].zoom.max(0.25)) else { return };
+        let (cx, cy, _, _) = self.content_area();
+        let (x, y) = (cx + num("x") * zoom, cy + num("y") * zoom + 4.0);
+        let mut items = vec![json!({"head": format!("Sign in to {}", host(&origin))})];
+        for l in load().unwrap_or_default().logins.iter().filter(|l| l.origin == origin) {
+            let name = if l.user.is_empty() { "Password only" } else { &l.user };
+            items.push(item("pw-fill", &l.user, name, ""));
+        }
+        items.push(sep());
+        items.push(item("pw-manage", "", "Manage passwords", ""));
+        self.show_menu_as(Mode::Autofill, items, x, y);
+    }
+
     /// The accounts saved for the page in front.
     pub(crate) fn password_menu(&mut self, x: f64, y: f64) {
         let Some(origin) = self.active_tab().and_then(|t| origin_of(&t.url)) else { return };
@@ -422,9 +497,14 @@ impl App {
     }
     /// A small question in the corner. It never takes the keyboard from the page.
     pub(crate) fn ask_bar(&mut self, title: &str, text: &str, buttons: &[(&str, &str)]) {
+        self.ask_box(title, text, buttons, None);
+    }
+
+    /// The same, with a box to tick under the words. Its state comes back with the button as check.
+    pub(crate) fn ask_box(&mut self, title: &str, text: &str, buttons: &[(&str, &str)], check: Option<&str>) {
         let (w, _) = self.size();
         let (e, top) = (self.edge(), self.top_h());
-        let o = json!({"title": title, "text": text, "buttons": buttons.iter().map(|(cmd, label)| json!({"cmd": cmd, "label": label})).collect::<Vec<_>>()});
+        let o = json!({"title": title, "text": text, "check": check, "buttons": buttons.iter().map(|(cmd, label)| json!({"cmd": cmd, "label": label})).collect::<Vec<_>>()});
         self.show_overlay(Mode::Notice, w - e - 376.0, e + top + 8.0, 360.0, 172.0, format!("showAsk({o})"));
     }
 
@@ -435,7 +515,7 @@ impl App {
         }
         let (w, _) = self.size();
         let (x, y) = ((w - self.edge() - 376.0).max(0.0), self.edge() + self.top_h() + 8.0);
-        let tall = wanted.clamp(110.0, 320.0);
+        let tall = wanted.clamp(110.0, 460.0);
         if let Some(o) = &self.overlay {
             let _ = o.set_bounds(crate::rect(x, y, 360.0, tall));
             crate::round_corners(o, 360.0, tall, crate::CORNER, self.window.scale_factor());

@@ -5774,6 +5774,7 @@ dependencies = [
  "aes",
  "chrono",
  "embed-resource",
+ "flate2",
  "rfd",
  "roxmltree",
  "rustls",

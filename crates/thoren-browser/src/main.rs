@@ -23,6 +23,17 @@ mod qr;
 mod vault;
 mod tabtools;
 mod downloads;
+mod dlguard;
+mod speed;
+mod media;
+mod volume;
+mod translate;
+mod devices;
+mod ocr;
+mod tasks;
+mod unzip;
+mod clarity;
+mod power;
 mod filters;
 mod gaming;
 mod ghost;
@@ -81,6 +92,7 @@ pub const NEWTAB: &str = "https://thoren.newtab/";
 pub const SETTINGS: &str = "https://thoren.settings/";
 pub const HISTORY: &str = "https://thoren.history/";
 pub const ARCADE: &str = "https://thoren.arcade/";
+pub const TASKS: &str = "https://thoren.tasks/";
 const NEWTAB_PRIVATE: &str = "https://thoren.newtab/?private=1";
 const STRIP_H: f64 = 40.0;
 const TOOLBAR_H: f64 = 44.0;
@@ -152,6 +164,17 @@ pub enum Ev {
     /// How much the web cache takes on disk.
     CacheSize(u64),
     DownloadStarted(String, PathBuf),
+    /// A download nobody asked for was stopped in this tab: its address, and whether the site is blocked.
+    DownloadHeld(u32, String, bool),
+    /// Progress of the speed test in the sidebar (a JSON text).
+    Speed(String),
+    /// The engine found the icon of the site of a tab (the site, the picture).
+    TabIcon(String, Vec<u8>),
+    /// Files to show in the player, in this tab.
+    OpenFile(u32, Vec<PathBuf>),
+    /// A picture of a tab for Screenshot to text, and later the words read from it.
+    OcrShot(u32, Vec<u8>),
+    OcrDone(Result<String, String>),
     /// file as downloaded, file now, state, why
     Scanned(PathBuf, PathBuf, &'static str, String),
     FindCount(i64),
@@ -180,6 +203,9 @@ pub enum Ev {
     Holidays(String, Value),
     /// A key typed into a text box: 0 letter, 1 space, 2 Enter, 3 delete.
     Typed(u8),
+    /// A script to run in a tab (from a worker thread).
+    Script(u32, String),
+    MediaDevices(u32, u64, String, Vec<String>, Vec<String>),
     /// a tab from another window let go on our top bar, and how far from the left
     Dropped(String, i32),
     /// the same tab, with the tab it goes before and the group it joins
@@ -194,9 +220,19 @@ pub struct NavShared {
     https_only: AtomicBool,
     site_watch: AtomicBool,
     block_camera: AtomicBool,
+    /// Until when (milliseconds since 1970) the engine's own camera question is answered yes.
+    media_ok_until: std::sync::atomic::AtomicU64,
     block_location: AtomicBool,
     block_notifications: AtomicBool,
+    block_clipboard: AtomicBool,
+    tunnel_warn: AtomicBool,
     download_dir: RwLock<String>,
+    /// Question downloads a page starts by itself (dlguard.rs).
+    download_ask: AtomicBool,
+    /// Sites whose downloads you trusted (true) or blocked (false).
+    download_sites: RwLock<dlguard::Sites>,
+    /// Sites you allowed once, and when.
+    download_once: Mutex<std::collections::HashMap<String, Instant>>,
     /// Where each tab is, for Redirect Guard.
     tabs: guard::Paths,
     /// Files still being downloaded, so a second one of the same name gets its own.
@@ -251,6 +287,7 @@ struct Download {
     /// Why Thoren warned about or stopped the file.
     note: String,
     progress: Progress,
+    started_at: Option<Instant>,
 }
 
 /// How far a download is, for its progress bar.
@@ -287,6 +324,8 @@ enum Mode {
     Tip,
     /// A question in the corner (save a password, translate). It never takes the keyboard.
     Notice,
+    /// Your saved accounts under a sign-in box. It never takes the keyboard, so you can keep typing.
+    Autofill,
     /// What the link scanner found. It never takes the keyboard.
     LinkTip,
     /// The full answer about a link you asked about.
@@ -297,6 +336,8 @@ enum Mode {
     DevTools,
     /// "Close the browser?"
     CloseAsk,
+    /// Screenshot to text: the dimmed page where the box is drawn (ocr.rs).
+    Ocr,
 }
 
 struct App {
@@ -319,6 +360,26 @@ struct App {
     args: String,
     restart_needed: bool,
     drawer_open: Option<String>,
+    /// A download that was stopped and waits for your answer.
+    dl_held: Option<dlguard::Held>,
+    /// The battery, when this PC has one, and when it was last read.
+    power: Option<power::Power>,
+    power_read: Instant,
+    /// Power saving is calming the pages now.
+    power_saving: bool,
+    /// The Clarity strength the pages were last told.
+    clarity_sent: u8,
+    /// The Task Manager page: when it last read the processes, and their processor times then.
+    tasks_at: Option<Instant>,
+    /// The picture Screenshot to text is being drawn on, and how many were taken.
+    ocr_png: Option<Vec<u8>>,
+    /// Each tab's own volume (percent), the tabs making sound, and when that was last looked at.
+    volumes: std::collections::HashMap<u32, u8>,
+    audio_ids: Vec<u32>,
+    audio_looked: Option<Instant>,
+    boost_sent: u16,
+    ocr_version: u32,
+    tasks_times: std::collections::HashMap<u32, u64>,
     drawer_frac: f64,
     drawer_anim: Option<(Instant, f64, f64)>,
     downloads: Vec<Download>,
@@ -403,6 +464,18 @@ struct App {
     translate_offer: Option<(u32, String, String)>,
     /// Sites you said not to translate, until the browser closes.
     translate_no: HashSet<String>,
+    /// The language of the page being translated (empty when not known).
+    translate_from: String,
+    /// The microphone/camera question on screen (tab, request, site) and what was chosen per site.
+    media_ask: Option<(u32, u64, String)>,
+    /// The finished download the corner notice offers to open or install.
+    dl_ready: Option<PathBuf>,
+    /// Ads and trackers blocked in earlier runs, and the total last written to disk.
+    blocked_before: u64,
+    /// 0: the last run ended normally. 1: it did not, and the question is waiting. 2: asked.
+    crash_offer: u8,
+    blocked_saved: u64,
+    media_pick: std::collections::HashMap<String, (String, String)>,
     /// The tab where you are choosing an element to block.
     picking: Option<u32>,
     /// When tab search was last drawn: opening it, or closing a tab from it, moves the keyboard
@@ -518,6 +591,13 @@ fn nav_decide(id: u32, u: &str, nav: &NavShared, proxy: &EventLoopProxy<Ev>) -> 
         return true;
     }
     let lower = u.to_ascii_lowercase();
+    // A picture, video or song from this PC (dropped on the page, or opened) plays in our own player.
+    if lower.starts_with("file:") {
+        if let Some(path) = media::media_path(u) {
+            let _ = proxy.send_event(Ev::OpenFile(id, vec![path]));
+            return false;
+        }
+    }
     if !(lower.starts_with("http://") || lower.starts_with("https://")) {
         // No silent launching of other programs through links (mailto:, ms-settings:, custom app links).
         return ["about:", "data:", "blob:", "file:", "view-source:http", "chrome-extension://"].iter().any(|s| lower.starts_with(s));
@@ -529,6 +609,12 @@ fn nav_decide(id: u32, u: &str, nav: &NavShared, proxy: &EventLoopProxy<Ev>) -> 
             let _ = proxy.send_event(if first_try { Ev::Load(id, up) } else { Ev::Insecure(id, u.to_string()) });
             return false;
         }
+    }
+    // Free tunnel addresses (trycloudflare.com and friends): stopped until the user says they know them.
+    if nav.tunnel_warn.load(Ordering::Relaxed) && store::tunnel_service(&host).is_some() && !nav.allowed.read().unwrap().contains(&host) && !store::tunnel_allowed(&host) {
+        let reason = "This is a free temporary address that points to somebody's own computer, made with a tunnel service. Anyone can make one in seconds without signing up, so they are often used for fake login pages and malware, and they disappear before they can be reported.";
+        let _ = proxy.send_event(Ev::Warn(id, u.to_string(), reason.to_string(), 3));
+        return false;
     }
     if nav.site_watch.load(Ordering::Relaxed) && !nav.allowed.read().unwrap().iter().any(|a| web::is_within(&host, a)) {
         if let Some(b) = nav.blocked.iter().find(|b| web::is_within(&host, b)) {
@@ -815,7 +901,8 @@ impl App {
         let nav_m = self.nav.clone();
         let shared_w = self.shared.clone();
         let assets = self.assets.clone();
-        let script = shields::content_script(self.settings.b("fingerprint"), self.settings.b("block_ads"), self.settings.b("send_gpc"));
+        let script = // A private tab always gets fingerprint noise and Global Privacy Control, whatever the settings say.
+        shields::content_script(self.settings.b("fingerprint") || private, self.settings.b("block_ads"), self.settings.b("send_gpc") || private);
         let amp = if self.settings.b("amp_redirect") { privacy::AMP_SCRIPT } else { "" };
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
         let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
@@ -830,6 +917,10 @@ impl App {
             .with_initialization_script_for_main_only(vault::SCRIPT, true)
             .with_initialization_script_for_main_only(linkcheck::SCRIPT, true)
             .with_initialization_script_for_main_only(pagemenu::SCRIPT, true)
+            .with_initialization_script_for_main_only(dlguard::script(), false)
+            .with_initialization_script_for_main_only(clarity::SCRIPT, true)
+            .with_initialization_script_for_main_only(volume::SCRIPT, false)
+            .with_initialization_script_for_main_only(devices::SCRIPT, true)
             .with_custom_protocol("thoren".into(), move |_, req| pages::serve(&req, &assets))
             .with_ipc_handler(move |req: wry::http::Request<String>| {
                 if let Some(kind) = gaming::keys::message(req.body()) {
@@ -868,6 +959,18 @@ impl App {
                 let _ = p5.send_event(Ev::Loading(id, matches!(e, PageLoadEvent::Started)));
             })
             .with_download_started_handler(move |u, path| {
+                // A file nobody asked for waits for your answer (dlguard.rs).
+                match nav_d.download_verdict(id, &u) {
+                    dlguard::Verdict::Allow => {}
+                    dlguard::Verdict::Ask(_) => {
+                        let _ = p6.send_event(Ev::DownloadHeld(id, u, false));
+                        return false;
+                    }
+                    dlguard::Verdict::Refuse(_) => {
+                        let _ = p6.send_event(Ev::DownloadHeld(id, u, true));
+                        return false;
+                    }
+                }
                 let dir = nav_d.download_dir.read().unwrap().clone();
                 if !dir.is_empty() {
                     let d = PathBuf::from(&dir);
@@ -897,9 +1000,12 @@ impl App {
                     PermissionKind::Camera | PermissionKind::Microphone => nav_p.block_camera.load(Ordering::Relaxed),
                     PermissionKind::Geolocation => nav_p.block_location.load(Ordering::Relaxed),
                     PermissionKind::Notifications => nav_p.block_notifications.load(Ordering::Relaxed),
+                    PermissionKind::ClipboardRead => nav_p.block_clipboard.load(Ordering::Relaxed),
                     _ => false,
                 };
-                if block { PermissionResponse::Deny } else { PermissionResponse::Default }
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+                let asked = matches!(kind, PermissionKind::Camera | PermissionKind::Microphone) && nav_p.media_ok_until.load(Ordering::Relaxed) > now;
+                if block { PermissionResponse::Deny } else if asked { PermissionResponse::Allow } else { PermissionResponse::Default }
             })
             .with_incognito(private)
             .with_devtools(true)
@@ -930,10 +1036,13 @@ impl App {
         guard::watch_frames(&core, id, self.nav.clone(), self.proxy.clone());
         let net = limits::TabNet::watch(&core, self.gx.received.clone());
         self.gx.downloads.watch(&core, id);
+        if !private {
+            icons::watch_tab_icon(&view, self.proxy.clone());
+        }
         let calm_script = guard::ScriptSlot::default();
         perf::apply(&view, &core, &calm_script, self.perf_wanted());
         let trap_script = guard::ScriptSlot::default();
-        guard::set_script(&core, &trap_script, guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), &self.off_sites()));
+        guard::set_script(&core, &trap_script, guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), self.settings.b("youtube_skip"), &self.off_sites(), &self.settings.ads_ok));
         // A page's own request is checked like any other; ours is marked as ours.
         match opener {
             Some(from) => self.nav.tabs.opened_by(id, from, url),
@@ -960,6 +1069,9 @@ impl App {
         self.keep_side_panel();
         let before = self.active;
         self.active = id;
+        if self.mode == Mode::Autofill {
+            self.hide_overlay(false);
+        }
         self.settle_home();
         // "Translate this page?" was about the tab you just left.
         if self.mode == Mode::Notice && self.pw_offer.is_none() && self.translate_offer.as_ref().is_some_and(|(tab, ..)| *tab != id) {
@@ -1003,16 +1115,131 @@ impl App {
     }
 
     /// Tabs behind, and sleeping ones, get a low memory target: the engine trims what they hold on
-    /// to, and they carry on running. A call or something playing is left as it is.
+    /// to, and they carry on running. A call, active download, or something playing is left as it is.
     fn apply_memory(&self) {
         for t in &self.tabs {
-            let behind = !self.page_visible(t.id) && !memory::must_stay(&t.url) && !gaming::playing_audio(t);
+            let behind = !self.page_visible(t.id) && !memory::must_stay(&t.url) && !gaming::playing_audio(t) && !self.gx.downloads.busy(t.id);
             let level = if t.asleep || behind { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
             unsafe {
                 if let Some(Ok(w19)) = t.view.webview().map(|w| w.cast::<ICoreWebView2_19>()) {
                     let _ = w19.SetMemoryUsageTargetLevel(level);
                 }
             }
+        }
+    }
+
+    fn downloads_file() -> PathBuf {
+        store::browser_dir().join("downloads.json")
+    }
+
+    fn load_downloads(&mut self) {
+        let Ok(raw) = std::fs::read_to_string(Self::downloads_file()) else { return };
+        let Ok(Value::Array(items)) = serde_json::from_str::<Value>(&raw) else { return };
+        self.downloads = items
+            .into_iter()
+            .filter_map(|v| {
+                let path_str = v.get("path")?.as_str()?;
+                if path_str.is_empty() {
+                    return None;
+                }
+                let path = PathBuf::from(path_str);
+                let url = v.get("url").and_then(Value::as_str).unwrap_or("").to_string();
+                let note = v.get("note").and_then(Value::as_str).unwrap_or("").to_string();
+                let mut got = v.get("got").and_then(Value::as_u64).unwrap_or(0);
+                let mut total = v.get("total").and_then(Value::as_u64).unwrap_or(0);
+                if let Ok(meta) = std::fs::metadata(&path) {
+                    if meta.is_file() {
+                        got = meta.len();
+                        if total < got {
+                            total = got;
+                        }
+                    }
+                }
+                let state = match v.get("state").and_then(Value::as_str).unwrap_or("done") {
+                    "warning" => "warning",
+                    "blocked" => "blocked",
+                    "failed" => "failed",
+                    "downloading" => {
+                        if path.is_file() && total > 0 && got >= total {
+                            "done"
+                        } else {
+                            "failed"
+                        }
+                    }
+                    "scanning" => {
+                        if path.is_file() {
+                            "done"
+                        } else {
+                            "failed"
+                        }
+                    }
+                    _ => "done",
+                };
+                Some(Download {
+                    url,
+                    path,
+                    state,
+                    note,
+                    progress: Progress { got, total, speed: 0.0, paused: false, measured: None },
+                    started_at: None,
+                })
+            })
+            .collect();
+        self.downloads.dedup_by(|a, b| a.path == b.path && a.url == b.url);
+    }
+
+    fn save_downloads(&self) {
+        let list: Vec<Value> = self
+            .downloads
+            .iter()
+            .filter(|d| !d.path.as_os_str().is_empty())
+            .take(500)
+            .map(|d| {
+                json!({
+                    "url": d.url,
+                    "path": d.path.display().to_string(),
+                    "state": d.state,
+                    "note": d.note,
+                    "got": d.progress.got,
+                    "total": d.progress.total,
+                })
+            })
+            .collect();
+        if let Ok(text) = serde_json::to_string_pretty(&list) {
+            let _ = std::fs::write(Self::downloads_file(), text);
+        }
+    }
+
+    /// Catches 75MB+ EXEs where WebView2 finished writing 100% to disk but delayed StateChanged,
+    /// or where background signature scanning took too long.
+    fn check_stalled_downloads(&mut self) {
+        let ready: Vec<(String, PathBuf)> = self
+            .downloads
+            .iter()
+            .filter(|d| {
+                d.state == "downloading"
+                    && !d.progress.paused
+                    && d.progress.total > 0
+                    && d.progress.got >= d.progress.total
+                    && std::fs::metadata(&d.path).is_ok_and(|m| m.is_file() && m.len() >= d.progress.total)
+            })
+            .map(|d| (d.url.clone(), d.path.clone()))
+            .collect();
+        for (url, path) in ready {
+            self.gx.downloads.forget(&path);
+            self.download_finished(limits::Finished { url, path, ok: true });
+        }
+
+        let mut timed_out = false;
+        for d in &mut self.downloads {
+            if d.state == "scanning" && d.started_at.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
+                d.state = "done";
+                timed_out = true;
+            }
+        }
+        if timed_out {
+            self.save_downloads();
+            self.push_state();
         }
     }
 
@@ -1047,15 +1274,23 @@ impl App {
         let limits::Finished { url, path, ok } = done;
         self.nav.claimed.lock().unwrap().remove(&path);
         let mut found = finished_entry(&self.downloads, &url, Some(&path));
+        // Ignore duplicate completion notices for a file already scanning or finished.
+        if found.is_none() && ok && self.downloads.iter().any(|d| d.path == path && d.url == url && matches!(d.state, "scanning" | "done")) {
+            return;
+        }
         // A finished file is checked even if the list was cleared while it downloaded.
         if found.is_none() && ok {
-            self.downloads.insert(0, Download { url: url.clone(), path: PathBuf::new(), state: "downloading", note: String::new(), progress: Progress::default() });
+            self.downloads.insert(0, Download { url: url.clone(), path: PathBuf::new(), state: "downloading", note: String::new(), progress: Progress::default(), started_at: Some(Instant::now()) });
             found = Some(0);
         }
         if let Some(d) = found.map(|i| &mut self.downloads[i]) {
             d.progress.got = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(d.progress.got);
+            if d.progress.total < d.progress.got {
+                d.progress.total = d.progress.got;
+            }
             d.progress.paused = false;
             d.path = path;
+            d.started_at = Some(Instant::now());
             if ok {
                 d.state = "scanning";
                 downloads::check(d.path.clone(), d.url.clone(), self.proxy.clone());
@@ -1064,6 +1299,7 @@ impl App {
             }
         }
         self.drop_replaced(&url, false);
+        self.save_downloads();
         self.push_state();
     }
 
@@ -1106,6 +1342,7 @@ impl App {
             std::thread::sleep(Duration::from_millis(500));
         }
         self.save_session(true);
+        store::closed_on_purpose();
         self.forget_chosen_sites();
         // Closing one of several windows must not sign the others out.
         let others = self.mark.release();
@@ -1206,6 +1443,7 @@ impl App {
         self.stop_cast();
         self.save_session(true);
         self.mark.release(); // so the new copy restores the session
+        store::closed_on_purpose();
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::process::Command::new(exe).spawn();
         }
@@ -1407,6 +1645,8 @@ impl App {
             "find" => self.open_find(),
             "settings" => self.open_settings(""),
             "history" => self.open_history(),
+            "openfile" => self.pick_media(),
+            "ocr" => self.start_ocr(),
             "gaming" => self.toggle_gaming(),
             "focusmode" => self.set_focus_mode(!self.modes.focus),
             k if k.starts_with("tab") => {
@@ -1488,19 +1728,25 @@ impl App {
         filters::set_cookie_banners(s.b("block_cookie_banners"), s.b("update_lists"));
         self.shared.gpc.store(s.b("send_gpc"), Ordering::Relaxed);
         self.shared.dnt.store(s.b("send_dnt"), Ordering::Relaxed);
+        self.shared.set_guard(s);
         self.shared.privacy.set(s);
         privacy::block_recall(self.window.hwnd() as isize, s.b("block_recall"));
+        ocr::set_key(s.s("ocr_key"));
         self.nav.https_only.store(s.b("https_only"), Ordering::Relaxed);
         self.nav.site_watch.store(s.b("site_watch"), Ordering::Relaxed);
         self.nav.block_camera.store(s.b("block_camera"), Ordering::Relaxed);
         self.nav.block_location.store(s.b("block_location"), Ordering::Relaxed);
         self.nav.block_notifications.store(s.b("block_notifications"), Ordering::Relaxed);
+        self.nav.block_clipboard.store(s.b("block_clipboard"), Ordering::Relaxed);
+        self.nav.tunnel_warn.store(s.b("tunnel_warn"), Ordering::Relaxed);
         *self.nav.download_dir.write().unwrap() = s.s("download_dir").to_string();
+        self.nav.download_ask.store(s.b("download_ask"), Ordering::Relaxed);
         *self.shared.site_off.write().unwrap() = self.off_sites().into_iter().collect();
+        *self.shared.ads_ok.write().unwrap() = s.ads_ok.iter().cloned().collect();
         self.shared.set_guard(s);
         for t in self.tabs.iter().chain(self.side_apps()) {
             if let Some(core) = t.view.webview() {
-                guard::set_script(&core, &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), &self.off_sites()));
+                guard::set_script(&core, &t.trap_script, guard::page_script(s.b("overlay_guard"), s.b("block_ads"), s.b("youtube_skip"), &self.off_sites(), &s.ads_ok));
             }
         }
         let swipe = s.b("swipe_nav");
@@ -1515,6 +1761,8 @@ impl App {
         self.restart_needed = shields::browser_args(&self.settings) != self.args || self.settings.b("extensions_on") != self.extensions_on;
         self.apply_memory();
         self.apply_gaming();
+        self.clarity_changed();
+        self.boost_changed();
         self.update_theme();
         self.layout();
         self.last_state.clear();
@@ -1533,6 +1781,9 @@ impl App {
         }
         if let Some(o) = &self.overlay {
             let _ = o.evaluate_script(js);
+        }
+        if let Some(h) = &self.home {
+            let _ = h.view().evaluate_script(js);
         }
         for t in &self.tabs {
             if pages::is_internal(&t.url) {
@@ -1633,6 +1884,7 @@ impl App {
                 updates::check_now(self.proxy.clone());
                 say(self, "Checking for updates…");
             }
+            "dl-forget" | "dl-forget-all" => self.download_sites_command(cmd, v),
             "clear-recent" => {
                 self.clear_recent();
                 self.lists_changed();
@@ -1642,6 +1894,11 @@ impl App {
                 let h = s("host");
                 self.settings.redirect_block.retain(|x| *x != h);
                 self.settings.redirect_allow.retain(|x| *x != h);
+                self.apply_settings();
+            }
+            "remove-ads-site" => {
+                let h = s("host");
+                self.settings.ads_ok.retain(|x| *x != h);
                 self.apply_settings();
             }
             "remove-shield-site" => {
@@ -1685,7 +1942,7 @@ impl App {
         bring_to_front(o);
         if self.overlay_ready {
             let _ = o.evaluate_script(&js);
-            if !matches!(mode, Mode::Tip | Mode::Notice | Mode::LinkTip) {
+            if !matches!(mode, Mode::Tip | Mode::Notice | Mode::LinkTip | Mode::Autofill) {
                 let _ = o.focus();
             }
         } else {
@@ -1695,6 +1952,10 @@ impl App {
 
     fn hide_overlay(&mut self, refocus: bool) {
         let closed = self.mode;
+        if closed == Mode::Ocr {
+            self.ocr_png = None;
+            self.assets.ocr.write().unwrap().clear();
+        }
         self.forget_suggestions();
         self.mode = Mode::None;
         self.popup = "";
@@ -1715,11 +1976,15 @@ impl App {
     }
 
     fn show_menu(&mut self, items: Vec<Value>, x: f64, y: f64) {
+        self.show_menu_as(Mode::Menu, items, x, y);
+    }
+
+    fn show_menu_as(&mut self, mode: Mode, items: Vec<Value>, x: f64, y: f64) {
         let rows: f64 = items.iter().map(|i| {
             // A long note wraps onto more lines.
             let note = i.get("note").and_then(Value::as_str).map(|n| (10.0 + 17.0 * (n.len() as f64 / 34.0).ceil()).max(32.0));
             let banner = i.get("banner").map(|_| 75.0 + 17.0 * (i.get("text").and_then(Value::as_str).map_or(0, str::len) as f64 / 34.0).ceil());
-            if i.get("sep").is_some() { 9.0 } else if i.get("head").is_some() { 26.0 } else { banner.or(note).unwrap_or(32.0) }
+            if i.get("sep").is_some() { 9.0 } else if i.get("vol").is_some() { 38.0 } else if i.get("head").is_some() { 26.0 } else { banner.or(note).unwrap_or(32.0) }
         }).sum();
         let js = format!("showMenu({})", Value::Array(items));
         self.app_menu_open = false;
@@ -1727,7 +1992,7 @@ impl App {
         let (ww, wh) = self.size();
         let (w, h) = (244.0, (rows + 14.0).min(wh - 8.0));
         self.menu_at = (x.min(ww - w - 4.0).max(0.0), y.min(wh - h - 4.0).max(0.0), w);
-        self.show_overlay(Mode::Menu, x, y, w, h, js);
+        self.show_overlay(mode, x, y, w, h, js);
     }
 
     /// Closes an open menu because the user clicked or went somewhere else.
@@ -1786,6 +2051,74 @@ impl App {
         });
     }
 
+    /// A file arrived and is clean: offer to install or open it from the corner.
+    fn download_ready_notice(&mut self, path: &Option<PathBuf>) {
+        let Some(path) = path else { return };
+        if self.fullscreen || self.mode != Mode::None || self.drawer_open.as_deref() == Some("downloads") {
+            return;
+        }
+        let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let setup = matches!(ext.as_str(), "exe" | "msi" | "msix" | "msixbundle" | "appx" | "appxbundle");
+        self.dl_ready = Some(path.clone());
+        self.ask_bar(
+            "Download finished",
+            &format!("{name} was checked and is ready."),
+            &[("dl-open-now", if setup { "Install" } else { "Open" }), ("dl-folder-now", "Show in folder"), ("close", "Later")],
+        );
+    }
+
+    /// The all-time count is kept on disk, so it survives closing the browser.
+    fn save_blocked_total(&mut self) {
+        let now = self.blocked_before + self.shared.total_blocked.load(Ordering::Relaxed);
+        if now != self.blocked_saved {
+            self.blocked_saved = now;
+            store::save_blocked_total(now);
+        }
+    }
+
+    /// After a crash: asks once whether to bring the tabs back.
+    fn offer_crash_restore(&mut self) {
+        if self.crash_offer != 1 || self.started.elapsed() < Duration::from_millis(1800) || self.mode != Mode::None {
+            return;
+        }
+        self.crash_offer = 2;
+        self.ask_bar(
+            "Thoren was not closed properly",
+            "It looks like the browser closed by accident or crashed last time. Do you want your tabs back?",
+            &[("crash-restore", "Restore tabs"), ("close", "No thanks")],
+        );
+    }
+
+    /// Opens the tabs of the last session next to the new tab, then drops the empty new tab.
+    fn restore_after_crash(&mut self) {
+        let (tabs, _titles, active, saved) = store::load_crash_session();
+        if tabs.is_empty() {
+            return;
+        }
+        let blank: Vec<u32> = self.tabs.iter().filter(|t| t.url.starts_with(NEWTAB) && !t.private).map(|t| t.id).collect();
+        self.restoring = true;
+        let groups: Vec<u32> = saved.iter().map(|(name, colour, folded)| self.add_group(name, groups::color(colour), *folded)).collect();
+        for (i, (u, pinned, group)) in tabs.iter().enumerate() {
+            if !self.room_for_tab() {
+                break;
+            }
+            let before = self.next_id;
+            self.open_tab_ex(u, false, *pinned, i == active.min(tabs.len() - 1));
+            if let (Some(&g), Some(t)) = (group.checked_sub(1).and_then(|n| groups.get(n)), self.tab_index(before)) {
+                self.tabs[t].group = g;
+            }
+        }
+        self.restoring = false;
+        for id in blank {
+            if self.tabs.len() > 1 {
+                self.close_tab(id);
+            }
+        }
+        self.tidy_groups();
+        self.select(self.active);
+    }
+
     fn tab_menu(&mut self, id: u32, x: f64, y: f64) {
         let Some(t) = self.tabs.iter().find(|t| t.id == id) else { return };
         let ids = id.to_string();
@@ -1808,7 +2141,7 @@ impl App {
                 item("split-tab", &ids, "Show side by side with this page", "")
             },
             item("tab-pin", &ids, if t.pinned { "Unpin tab" } else { "Pin tab" }, ""),
-            item("tab-mute", &ids, if t.muted { "Unmute site" } else { "Mute site" }, ""),
+            json!({"vol": if t.muted { 0 } else { self.tab_volume(id) }, "id": id, "muted": t.muted}),
             sep(),
         ];
         items.extend(self.group_items(t));
@@ -1921,7 +2254,7 @@ impl App {
                 return;
             }
             "win-cast" => self.open_cast(),
-            "win-tasks" => self.task_manager(),
+            "win-tasks" => self.open_tasks(),
             "win-min" => self.window.set_minimized(true),
             "win-max" => {
                 let max = !self.window.is_maximized();
@@ -1929,6 +2262,10 @@ impl App {
             }
             "win-quit" => self.quit(),
             "pw-fill" => self.password_fill(arg),
+            "power-set" => {
+                self.change_setting("power_saving", &json!(arg));
+                self.watch_power(true);
+            }
             "pw-manage" => self.open_settings("passwords"),
             "tab-newprivate" => self.open_tab(NEWTAB_PRIVATE, true),
             "tab-reload" => {
@@ -2038,6 +2375,7 @@ impl App {
             "newprivate" => self.open_tab(NEWTAB_PRIVATE, true),
             "select" => self.select(id),
             "update-get" if !from_drawer => self.show_update(),
+            "tab-mute-click" if !from_drawer => self.toggle_mute(id),
             "close" if !from_drawer => self.close_tab(id),
             "close" => self.set_drawer(None),
             "navigate" => {
@@ -2192,6 +2530,7 @@ impl App {
                 self.trust_site(self.active, if on { "no" } else { "always" });
             }
             "site-trust" if from_drawer => self.trust_site(self.active, &s("value")),
+            "site-ads" if from_drawer => self.set_site_ads(v.get("value").and_then(Value::as_bool).unwrap_or(false)),
             "site-scripts" if from_drawer => self.set_site_scripts(v.get("value").and_then(Value::as_bool).unwrap_or(false)),
             "site-forget" if from_drawer => self.set_site_forget(v.get("value").and_then(Value::as_bool).unwrap_or(false)),
             "site-redirects" if from_drawer => self.set_site_redirects(v.get("value").and_then(Value::as_bool).unwrap_or(true)),
@@ -2226,6 +2565,7 @@ impl App {
                 // Only files Thoren stopped or warned about, from this session's own list.
                 if self.downloads.iter().any(|d| d.path == p && matches!(d.state, "blocked" | "warning")) && (std::fs::remove_file(&p).is_ok() || !p.exists()) {
                     self.downloads.retain(|d| d.path != p);
+                    self.save_downloads();
                     self.push_state();
                 }
             }
@@ -2244,6 +2584,7 @@ impl App {
                     self.nav.claimed.lock().unwrap().remove(&p);
                     self.downloads.retain(|d| d.path != p || d.state != "downloading");
                     self.parting.retain(|t| self.gx.downloads.busy(t.id));
+                    self.save_downloads();
                     self.push_state();
                 }
             }
@@ -2251,16 +2592,19 @@ impl App {
             "remove-download" if from_drawer => {
                 let p = PathBuf::from(s("path"));
                 self.downloads.retain(|d| d.path != p || matches!(d.state, "downloading" | "scanning"));
+                self.save_downloads();
                 self.push_state();
             }
             "clear-downloads" if from_drawer => {
                 self.downloads.retain(|d| matches!(d.state, "downloading" | "scanning"));
+                self.save_downloads();
                 self.push_state();
             }
             "zoom" => self.set_zoom(f("delta")),
             "peek" if !from_drawer => self.set_peek(v.get("on").and_then(Value::as_bool).unwrap_or(false)),
             "focus-leave" if !from_drawer => self.set_focus_mode(false),
             "win-name" if !from_drawer => self.ask_window_name(),
+            "power" => self.power_menu(self.edge() + f("x"), self.edge() + f("y")),
             "passwords" => {
                 if self.button_opens("passwords") {
                     self.password_menu(self.edge() + f("x"), self.edge() + f("y"));
@@ -2298,6 +2642,7 @@ impl App {
             "suggest-pick" => self.suggestion_clicked(v.get("i").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize, b("newtab")),
             "menu" => self.menu_action(&s("act"), &s("arg")),
             "menu-size" => self.resize_menu(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
+            "tab-volume" => self.set_tab_volume(v.get("id").and_then(Value::as_u64).unwrap_or(0) as u32, v.get("value").and_then(Value::as_u64).unwrap_or(100).min(100) as u8),
             "menu-zoom" => {
                 self.set_zoom(v.get("delta").and_then(Value::as_f64).unwrap_or(0.0));
                 let zoom = self.active_tab().map(|t| (t.zoom * 100.0).round()).unwrap_or(100.0);
@@ -2317,9 +2662,31 @@ impl App {
             }
             "find" => self.run_find(&s("text"), b("back"), b("fresh"), b("case")),
             "pw-save" | "pw-never" if self.mode == Mode::Notice => self.password_answer(&s("cmd")),
+            "dl-allow" | "dl-trust" | "dl-block" if self.mode == Mode::Notice => self.download_answer(&s("cmd"), b("check")),
+            "cap-raise" | "cap-keep" if self.mode == Mode::Notice => self.cap_answer(&s("cmd"), b("check")),
+            "ocr-again" if self.mode == Mode::Notice => self.start_ocr(),
+            "ocr-pick" if self.mode == Mode::Ocr => self.ocr_pick(&v),
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
+            "dl-open-now" | "dl-folder-now" if self.mode == Mode::Notice && self.dl_ready.is_some() => {
+                if let Some(p) = self.dl_ready.take() {
+                    self.hide_overlay(true);
+                    if self.downloads.iter().any(|d| d.path == p && d.state == "done") {
+                        if s("cmd") == "dl-folder-now" {
+                            limits::spawn_outside(std::process::Command::new("explorer.exe").arg(format!("/select,{}", p.display())));
+                        } else {
+                            limits::spawn_outside(std::process::Command::new("explorer.exe").arg(&p));
+                        }
+                    }
+                }
+            }
+            "crash-restore" if self.mode == Mode::Notice && self.crash_offer == 2 => {
+                self.crash_offer = 0;
+                self.hide_overlay(true);
+                self.restore_after_crash();
+            }
+            "media-allow" | "media-block" if self.mode == Mode::Notice && self.media_ask.is_some() => self.media_answer(s("cmd") == "media-allow", &v),
             "ask-height" => self.fit_notice(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
             "update-now" | "update-notes" | "update-auto" if self.mode == Mode::Notice => self.update_command(&s("cmd"), b("value")),
             "safety-height" => self.fit_safety(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
@@ -2369,6 +2736,16 @@ impl App {
             // These may come from any page. Each is checked where it is handled.
             "pw-offer" => self.password_typed(id, page, &v),
             "pw-user" => self.password_name(id, page, &v),
+            "pw-focus" => self.password_suggest(id, page, &v),
+            "clarity-ask" if store::is_web_url(page) => self.clarity_for(id),
+            "volume-ask" if store::is_web_url(page) => self.volume_for(id),
+            "tr-go" if !pages::is_internal(page) => self.translate_words(id, &v),
+            "media-ask" if store::is_web_url(page) => self.media_asked(id, &shields::host_of(page), &v),
+            "pw-blur" => {
+                if self.mode == Mode::Autofill {
+                    self.hide_overlay(false);
+                }
+            }
             "link-check" => self.check_link(id, &v),
             "link-leave" => self.end_link_tip(),
             "page-ready" => self.page_ready(id, page, &v),
@@ -2394,6 +2771,13 @@ impl App {
             }
             "history-remove" if internal("history") => history::remove(&s("url"), v.get("time").and_then(Value::as_u64).unwrap_or(0)),
             "history-clear" if internal("history") => history::clear(),
+            "tasks-ask" if internal("tasks") => self.request_frames(),
+            "tasks-close" if internal("tasks") => {
+                let target = v.get("id").and_then(Value::as_u64).unwrap_or(0) as u32;
+                if target != id && self.tab_index(target).is_some() {
+                    self.close_tab(target);
+                }
+            }
             "proceed" if internal("warning") || internal("insecure") => {
                 let u = s("url");
                 if !store::is_web_url(&u) {
@@ -2401,6 +2785,13 @@ impl App {
                 }
                 let host = shields::host_of(&u);
                 if internal("warning") {
+                    // A tunnel address is allowed by itself and for as long as the user chose (days: 0 is for good).
+                    if store::tunnel_service(&host).is_some() {
+                        match v.get("days").and_then(Value::as_i64) {
+                            Some(d) if d >= 0 => store::allow_tunnel(&host, d as u64),
+                            _ => {}
+                        }
+                    }
                     self.nav.allowed.write().unwrap().insert(host.clone());
                     thoren_core::log::write(format!("Thoren Browser: opened {host} after a warning"));
                 } else {
@@ -2494,6 +2885,7 @@ impl App {
                 self.gx.frames = list;
                 self.card_memory();
                 self.push_side();
+                self.push_tasks();
             }
             Ev::Cast(msg) => self.on_cast(&msg),
             Ev::CastEngine(msg) => self.on_cast_engine(&msg),
@@ -2575,27 +2967,47 @@ impl App {
                     self.close_tab(id);
                 }
             }
+            Ev::DownloadHeld(tab, url, refused) => self.download_held(tab, url, refused),
+            Ev::OpenFile(tab, paths) => self.open_media(tab, paths),
+            Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
+            Ev::OcrDone(result) => self.ocr_done(result),
+            Ev::TabIcon(site, bytes) => {
+                let mut icons = self.assets.tab_icons.write().unwrap();
+                if icons.len() >= icons::TAB_ICONS_KEPT {
+                    icons.clear();
+                }
+                icons.insert(icons::key(&site), bytes);
+                drop(icons);
+                self.last_state.clear();
+                self.push_state();
+            }
+            Ev::Speed(report) => self.side_theme(&format!("window.__speed && __speed({report})")),
             Ev::DownloadStarted(url, path) => {
                 self.downloads.retain(|d| d.path != path || d.state == "scanning");
-                self.downloads.insert(0, Download { url: url.clone(), path, state: "downloading", note: String::new(), progress: Progress::default() });
+                self.downloads.insert(0, Download { url: url.clone(), path, state: "downloading", note: String::new(), progress: Progress::default(), started_at: Some(Instant::now()) });
                 self.drop_replaced(&url, true);
-                self.downloads.truncate(50);
+                self.downloads.truncate(500);
+                self.save_downloads();
                 if self.drawer_open.is_none() && !self.fullscreen {
                     self.set_drawer(Some("downloads".into()));
                 }
                 self.push_state();
             }
             Ev::Scanned(was, now, state, why) => {
+                let was_path = now.clone();
                 if let Some(d) = self.downloads.iter_mut().find(|d| d.path == was && d.state == "scanning") {
                     d.path = now;
                     d.state = state;
                     d.note = why;
                 }
+                self.save_downloads();
                 if state != "done" && self.drawer_open.as_deref() != Some("downloads") && !self.fullscreen {
                     self.set_drawer(Some("downloads".into()));
+                } else if state == "done" {
+                    self.download_ready_notice(&self.downloads.iter().find(|d| d.state == "done" && d.path == was_path).map(|d| d.path.clone()));
                 }
                 self.push_state();
-            }            Ev::Shortcut(name) => self.handle_key(name),
+            }           Ev::Shortcut(name) => self.handle_key(name),
             Ev::SiteIcon(url, bytes) => self.icon_arrived(&url, &bytes),
             Ev::Torn(id, to) => self.torn_off(id, to),
             Ev::PopOut(id, what) => self.popped_out(id, &what),
@@ -2612,12 +3024,15 @@ impl App {
             Ev::Hello(what, heard) => self.hello_answered(what, heard),
             Ev::Holidays(key, value) => self.holidays_arrived(key, value),
             Ev::Typed(kind) => self.typed(kind),
+            Ev::Script(tab, js) => self.tab_script(tab, &js),
+            Ev::MediaDevices(tab, id, host, mics, cams) => self.media_devices(tab, id, host, mics, cams),
             Ev::Dropped(tab, x) => self.tab_dropped(tab, x),
             Ev::Adopt(tab, before, group) => self.adopt(&tab, before, group),
             Ev::Hover(over) => self.tab_hover(over),
             Ev::Screenshot(path, ok) => {
                 let state = if ok { "done" } else { "failed" };
-                self.downloads.insert(0, Download { url: String::new(), path, state, note: String::new(), progress: Progress::default() });
+                self.downloads.insert(0, Download { url: String::new(), path, state, note: String::new(), progress: Progress::default(), started_at: None });
+                self.save_downloads();
                 if self.drawer_open.is_none() && !self.fullscreen {
                     self.set_drawer(Some("downloads".into()));
                 }
@@ -2668,6 +3083,8 @@ impl App {
 
     fn tick(&mut self) {
         self.watch_foreground();
+        self.watch_power(false);
+        self.check_stalled_downloads();
         if let Some(i) = self.tab_index(self.active) {
             self.refresh_tab(i);
             // Sites like YouTube change the address without loading a new page.
@@ -2675,6 +3092,9 @@ impl App {
         }
         self.save_session(false);
         self.gaming_tick();
+        self.watch_audio();
+        self.save_blocked_total();
+        self.offer_crash_restore();
         self.save_memory();
         // Create the side panels in the background shortly after start, so they open instantly.
         if !self.prewarmed && self.started.elapsed() > Duration::from_millis(1200) {
@@ -2703,7 +3123,7 @@ impl App {
             .map(|t| {
                 let internal = pages::is_internal(&t.url);
                 let secure = if internal { "thoren" } else if t.url.starts_with("https://") { "https" } else { "http" };
-                let fallback = if t.url.starts_with(SETTINGS) { "Settings" } else if t.url.starts_with(HISTORY) { "History" } else if t.url.starts_with(ARCADE) { "Arcade" } else if internal { "New tab" } else { "" };
+                let fallback = if t.url.starts_with(SETTINGS) { "Settings" } else if t.url.starts_with(HISTORY) { "History" } else if t.url.starts_with(ARCADE) { "Arcade" } else if t.url.starts_with(TASKS) { "Task manager" } else if internal { "New tab" } else { "" };
                 let title = if t.title.is_empty() || t.title.starts_with("https://thoren.") { if internal { fallback.to_string() } else { shields::host_of(&t.url) } } else { t.title.clone() };
                 let display = if t.url.starts_with("https://thoren.warning/") {
                     warning_target(&t.url)
@@ -2720,8 +3140,8 @@ impl App {
                 };
                 json!({
                     "id": t.id, "title": title, "url": t.url, "host": shields::host_of(&t.url), "display": display,
-                    "private": t.private, "loading": t.loading, "secure": secure, "pinned": t.pinned, "group": t.group, "muted": t.muted, "internal": internal, "asleep": t.asleep, "split": self.partner_of(t.id).is_some(),
-                    "warning": t.url.starts_with("https://thoren.warning/"),
+                    "private": t.private, "loading": t.loading, "secure": secure, "pinned": t.pinned, "group": t.group, "muted": t.muted, "audio": self.audio_ids.contains(&t.id), "internal": internal, "asleep": t.asleep, "split": self.partner_of(t.id).is_some(),
+                    "warning": t.url.starts_with("https://thoren.warning/"), "icon": self.tab_icon(&t.url, t.private),
                 })
             })
             .collect();
@@ -2752,10 +3172,11 @@ impl App {
             })).collect::<Vec<_>>(),
             "shields": {
                 "host": host, "webPage": web_page, "on": self.shields_up(&host) && self.settings.b("block_ads"), "trust": self.trust_of(&host),
-                "noScripts": self.settings.scripts_off.contains(&host), "forget": self.settings.forget_sites.contains(&sites::site_of(&host)),
+                "noScripts": self.settings.scripts_off.contains(&host), "adsOk": self.settings.ads_ok.contains(&sites::site_of(&host)), "forget": self.settings.forget_sites.contains(&sites::site_of(&host)),
                 "blocked": active.map(|t| t.stats.blocked.load(Ordering::Relaxed)).unwrap_or(0),
                 "hosts": blocked_hosts,
                 "total": self.shared.total_blocked.load(Ordering::Relaxed),
+                "allTime": self.blocked_before + self.shared.total_blocked.load(Ordering::Relaxed),
                 "listSize": shields::list_size() + filters::rule_count(),
             },
             "engines": store::ENGINES.iter().map(|(id, name, _)| json!({"id": id, "name": name})).collect::<Vec<_>>(),
@@ -2766,6 +3187,8 @@ impl App {
             "logins": active.map(|t| vault::count_for(&t.url)).unwrap_or(0),
             "redirectGuard": active.map(|t| self.shared.guard.guards(&guard::site(&t.url))).unwrap_or(false),
             "version": updates::VERSION,
+            "downloadSites": self.download_sites_json(),
+            "battery": self.power.map(|p| json!({"percent": p.percent, "plugged": p.plugged, "minutes": p.minutes, "saving": self.power_saving})),
             "newVersion": self.new_version,
             // The shared screens show Windows-only options only when this is set.
             "win": true,
@@ -2904,6 +3327,7 @@ fn main() {
 
     let shared = shields::Shared::new(settings.b("block_ads"), &settings.shields_off);
     *shared.no_scripts.write().unwrap() = settings.scripts_off.iter().cloned().collect();
+    *shared.ads_ok.write().unwrap() = settings.ads_ok.iter().cloned().collect();
     shared.gpc.store(settings.b("send_gpc"), Ordering::Relaxed);
     shared.dnt.store(settings.b("send_dnt"), Ordering::Relaxed);
     shared.privacy.set(&settings);
@@ -2912,9 +3336,15 @@ fn main() {
         https_only: AtomicBool::new(settings.b("https_only")),
         site_watch: AtomicBool::new(settings.b("site_watch")),
         block_camera: AtomicBool::new(settings.b("block_camera")),
+        media_ok_until: std::sync::atomic::AtomicU64::new(0),
         block_location: AtomicBool::new(settings.b("block_location")),
         block_notifications: AtomicBool::new(settings.b("block_notifications")),
+        block_clipboard: AtomicBool::new(settings.b("block_clipboard")),
+        tunnel_warn: AtomicBool::new(settings.b("tunnel_warn")),
         download_dir: RwLock::new(settings.s("download_dir").to_string()),
+        download_ask: AtomicBool::new(settings.b("download_ask")),
+        download_sites: RwLock::new(dlguard::load()),
+        download_once: Mutex::new(Default::default()),
         claimed: Mutex::new(HashSet::new()),
         tabs: guard::Paths::default(),
         allowed: RwLock::new(HashSet::new()),
@@ -2947,6 +3377,19 @@ fn main() {
         args,
         restart_needed: false,
         drawer_open: None,
+        dl_held: None,
+        power: power::read(),
+        power_read: Instant::now(),
+        power_saving: false,
+        clarity_sent: 0,
+        tasks_at: None,
+        ocr_png: None,
+        volumes: Default::default(),
+        audio_ids: Vec::new(),
+        audio_looked: None,
+        boost_sent: 100,
+        ocr_version: 0,
+        tasks_times: Default::default(),
         drawer_frac: 0.0,
         drawer_anim: None,
         downloads: Vec::new(),
@@ -3001,11 +3444,19 @@ fn main() {
         lock: Default::default(),
         translate_offer: None,
         translate_no: HashSet::new(),
+        translate_from: String::new(),
+        media_ask: None,
+        dl_ready: None,
+        blocked_before: store::load_blocked_total(),
+        crash_offer: 0,
+        blocked_saved: 0,
+        media_pick: Default::default(),
         picking: None,
         search_at: Instant::now(),
         extensions_on,
         modes: Default::default(),
     };
+    app.load_downloads();
     app.ensure_column();
     if app.settings.s("newtab_sites") == "recent" && !app.settings.b("clear_on_exit") {
         app.recent = store::load_recent();
@@ -3025,6 +3476,8 @@ fn main() {
 
     let start: Vec<String> = std::env::args().skip(1).filter(|a| store::is_web_url(a) && !pages::is_internal(a)).collect();
     app.restoring = true;
+    let crashed = app.mark.first && store::started_after_crash();
+    app.crash_offer = u8::from(crashed && torn.is_none() && start.is_empty() && !store::load_crash_session().0.is_empty());
     if let Some(t) = torn {
         app.open_tab_ex(&t.url, t.private, t.pinned, true);
         if !app.tabs.is_empty() {
@@ -3041,7 +3494,7 @@ fn main() {
         }
     } else if !app.mark.first {
         app.open_tab(NEWTAB, false);
-    } else if startup == "continue" {
+    } else if startup == "continue" && app.crash_offer != 1 {
         let (tabs, titles, active, saved) = store::load_session();
         if tabs.is_empty() {
             app.open_tab(NEWTAB, false);
@@ -3050,12 +3503,7 @@ fn main() {
             for (i, (u, pinned, group)) in tabs.iter().enumerate() {
                 let before = app.next_id;
                 let front = i == active.min(tabs.len() - 1);
-                // As in other browsers, the tabs behind load when you first go to them.
-                if !front && !*pinned && store::is_web_url(u) && !pages::is_internal(u) {
-                    app.add_unloaded_tab(u, &titles[i]);
-                } else {
-                    app.open_tab_ex(u, false, *pinned, front);
-                }
+                app.open_tab_ex(u, false, *pinned, front);
                 if let (Some(&g), Some(t)) = (group.checked_sub(1).and_then(|n| groups.get(n)), app.tab_index(before)) {
                     app.tabs[t].group = g;
                 }
@@ -3147,13 +3595,24 @@ fn main() {
     });
 }
 
+impl App {
+    /// The key of the icon the engine found for the site of this address, or "" when it has none.
+    fn tab_icon(&self, url: &str, private: bool) -> String {
+        if private || !store::is_web_url(url) {
+            return String::new();
+        }
+        let Some(site) = url::Url::parse(url).ok().map(|u| u.origin().ascii_serialization()) else { return String::new() };
+        let key = icons::key(&site);
+        if self.assets.tab_icons.read().unwrap().contains_key(&key) { key } else { String::new() }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn each_finished_download_finds_its_own_entry() {
-        let entry = |path: &str| Download { url: "https://x.test/f".into(), path: path.into(), state: "downloading", note: String::new(), progress: Progress::default() };
+        let entry = |path: &str| Download { url: "https://x.test/f".into(), path: path.into(), state: "downloading", note: String::new(), progress: Progress::default(), started_at: None };
         // Newest first, both from the same address.
         let list = vec![entry("b (1).exe"), entry("b.exe")];
         assert_eq!(finished_entry(&list, "https://x.test/f", Some(Path::new("b.exe"))), Some(1));

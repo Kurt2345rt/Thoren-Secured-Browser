@@ -14,6 +14,7 @@
 mod device;
 mod live;
 mod mute;
+mod process;
 mod sound;
 
 use std::borrow::Cow;
@@ -473,7 +474,9 @@ impl App {
         if self.cast.sound.is_none() {
             if let Some(server) = &self.cast.server {
                 let (shared, pcm) = (server.shared.clone(), self.cast.pcm.clone());
-                self.cast.sound = Some(sound::record(move |bytes| {
+                // Casting a tab sends only the browser's own sound, not other programs.
+                let only = (self.cast.source == Source::Tab).then(std::process::id);
+                self.cast.sound = Some(sound::record_from(move |bytes| {
                     shared.sound.lock().unwrap().send(bytes.to_vec());
                     let mut waiting = pcm.lock().unwrap();
                     waiting.extend_from_slice(bytes);
@@ -481,7 +484,7 @@ impl App {
                         let extra = waiting.len() - PCM_MOST;
                         waiting.drain(..extra);
                     }
-                }));
+                }, only));
             }
         }
         if self.cast.engine.is_none() || (picture && !self.cast.engine_picture) {
@@ -552,7 +555,7 @@ impl App {
                         p.live = true;
                         p.slow = what == "playing-slow";
                         // The sound is on the other device now, so not here too.
-                        if self.cast.quiet.is_none() {
+                        if self.cast.quiet.is_none() && self.settings.s("cast_mute") == "pc" {
                             self.cast.quiet = mute::speakers_off();
                         }
                     }

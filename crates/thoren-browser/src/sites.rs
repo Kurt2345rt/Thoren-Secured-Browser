@@ -92,6 +92,21 @@ impl App {
         (store::is_web_url(url) && !crate::pages::is_internal(url)).then(|| shields::host_of(url)).filter(|h| !h.is_empty())
     }
 
+    /// Lets the ads of this site through (or blocks them again). The page reloads to show it.
+    pub(crate) fn set_site_ads(&mut self, allowed: bool) {
+        let Some(site) = self.active_web_host().map(|h| site_of(&h)) else { return };
+        self.settings.ads_ok.retain(|s| *s != site);
+        if allowed {
+            self.settings.ads_ok.push(site);
+        }
+        self.apply_settings();
+        if let Some(t) = self.active_tab() {
+            let _ = t.view.reload();
+        }
+        self.last_state.clear();
+        self.push_state();
+    }
+
     pub(crate) fn set_site_scripts(&mut self, blocked: bool) {
         let Some(host) = self.active_web_host() else { return };
         self.settings.scripts_off.retain(|h| *h != host);

@@ -34,9 +34,9 @@ const APPS: &[(&str, &str, &str)] = &[
     ("steam", "Steam", "https://store.steampowered.com/"),
 ];
 /// Panels the sidebar page draws itself.
-const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "setup"];
+const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "speed", "ambient", "setup"];
 /// The settings the sidebar may change.
-const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume"];
+const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_boost"];
 /// The typing sounds offered in the sidebar (the same as on the Settings page).
 const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade")];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
@@ -116,8 +116,51 @@ fn cache_folders() -> [PathBuf; 3] {
     [profile.join("Cache"), profile.join("Code Cache"), profile.join("Service Worker").join("CacheStorage")]
 }
 
-fn notes_file() -> PathBuf {
+/// The old single note, kept as the first of the list when the list is first made.
+fn old_notes_file() -> PathBuf {
     store::browser_dir().join("notes.txt")
+}
+
+fn notes_file() -> PathBuf {
+    store::browser_dir().join("notes.json")
+}
+
+/// Most notes kept, and the most all of them may hold together.
+const NOTES_COUNT: usize = 200;
+const NOTES_TOTAL: usize = 1_000_000;
+
+/// The notes a panel sent, cleaned: only ids, texts and times, within the limits. None if it is not a list.
+fn clean_notes(list: &str, current: u64) -> Option<Value> {
+    let Value::Array(items) = serde_json::from_str::<Value>(list).ok()? else { return None };
+    let mut total = 0usize;
+    let mut kept: Vec<Value> = Vec::new();
+    for v in items.iter().take(NOTES_COUNT) {
+        let (Some(id), Some(text)) = (v.get("id").and_then(Value::as_u64), v.get("text").and_then(Value::as_str)) else { continue };
+        let length = text.chars().count();
+        if length > NOTES_MAX || kept.iter().any(|k| k["id"] == id) {
+            continue;
+        }
+        total += length;
+        if total > NOTES_TOTAL {
+            break;
+        }
+        kept.push(json!({"id": id, "text": text, "at": v.get("at").and_then(Value::as_u64).unwrap_or(0)}));
+    }
+    let current = if kept.iter().any(|k| k["id"] == current) { current } else { kept.first().and_then(|k| k["id"].as_u64()).unwrap_or(0) };
+    Some(json!({"notes": kept, "current": current}))
+}
+
+/// The saved notes. The single note of the earlier versions becomes the first one.
+fn load_notes() -> Value {
+    if let Some(v) = std::fs::read_to_string(notes_file()).ok().and_then(|raw| serde_json::from_str::<Value>(&raw).ok()).filter(|v| v["notes"].is_array()) {
+        return v;
+    }
+    let old = std::fs::read_to_string(old_notes_file()).unwrap_or_default();
+    if old.trim().is_empty() {
+        json!({"notes": [], "current": 0})
+    } else {
+        json!({"notes": [{"id": 1, "text": old, "at": 0}], "current": 1})
+    }
 }
 
 impl App {
@@ -564,7 +607,11 @@ impl App {
             return;
         }
         let chosen = self.settings.s("gx_apps");
-        let list: Vec<&str> = store::GAMING_APPS.iter().copied().filter(|a| listed(chosen, a) != (*a == id)).collect();
+        // Keeps the order you set: a new app goes last, a removed one just leaves.
+        let mut list: Vec<&str> = chosen.split(',').filter(|a| !a.is_empty() && *a != id).collect();
+        if !listed(chosen, id) {
+            list.push(id);
+        }
         let list = list.join(",");
         self.change_setting("gx_apps", &json!(list));
         self.push_side();
@@ -784,6 +831,17 @@ impl App {
             "site-add" => self.add_own_site("", &s("text")),
             "site-add-page" => self.add_current_page(),
             "site-remove" => self.remove_own_site(&s("url")),
+            "site-move" => {
+                let (url, dir) = (s("url"), v.get("dir").and_then(Value::as_i64).unwrap_or(0));
+                if let Some(i) = self.settings.side_sites.iter().position(|x| x.url == url) {
+                    let j = i as i64 + dir.signum();
+                    if j >= 0 && (j as usize) < self.settings.side_sites.len() {
+                        self.settings.side_sites.swap(i, j as usize);
+                        self.settings.save();
+                        self.push_side();
+                    }
+                }
+            }
             "boost" => {
                 let ids: Vec<u32> = self.tabs.iter().map(|t| t.id).collect();
                 for id in ids {
@@ -803,12 +861,19 @@ impl App {
             }
             "clean" => self.clean(&v),
             "notes" => {
-                let text = s("text");
-                if text.chars().count() <= NOTES_MAX {
+                let current = v.get("current").and_then(Value::as_u64).unwrap_or(0);
+                if let Some(clean) = clean_notes(&s("list"), current) {
                     let _ = std::fs::create_dir_all(store::browser_dir());
-                    let _ = std::fs::write(notes_file(), text);
+                    let _ = thoren_core::fileio::write_atomic(&notes_file(), clean.to_string().as_bytes());
                 }
             }
+            "speed" => {
+                if !crate::speed::start(self.proxy.clone()) {
+                    self.side_theme("window.__speed && __speed({\"phase\":\"busy\"})");
+                }
+            }
+            // Closes Thoren, asking first when Settings says to.
+            "quit" => self.ask_close(),
             "snapshot" => self.screenshot(),
             "popout" => self.pop_out_video(),
             "arcade" => {
@@ -847,8 +912,7 @@ impl App {
     }
 
     fn send_notes(&self) {
-        let text = std::fs::read_to_string(notes_file()).unwrap_or_default();
-        self.side_theme(&format!("window.__notes && __notes({})", json!(text)));
+        self.side_theme(&format!("window.__notes && __notes({})", load_notes()));
     }
 
     // ------------------------------------------------------------------ the cleaner
@@ -963,6 +1027,19 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notes_are_kept_within_their_limits() {
+        let list = r#"[{"id":1,"text":"one","at":5},{"id":1,"text":"same id again"},{"id":"x","text":"no id"},{"id":2,"text":"two"},{"id":3}]"#;
+        let clean = clean_notes(list, 2).unwrap();
+        assert_eq!(clean["notes"].as_array().unwrap().len(), 2, "a repeated id, a bad id and a note without text are dropped");
+        assert_eq!(clean["current"], 2);
+        // A current note that is gone falls back to the first.
+        assert_eq!(clean_notes(list, 99).unwrap()["current"], 1);
+        assert!(clean_notes("nonsense", 1).is_none());
+        let long = format!(r#"[{{"id":1,"text":"{}"}}]"#, "a".repeat(NOTES_MAX + 1));
+        assert_eq!(clean_notes(&long, 1).unwrap()["notes"].as_array().unwrap().len(), 0);
+    }
 
     #[test]
     fn unread_numbers_are_read_from_titles() {

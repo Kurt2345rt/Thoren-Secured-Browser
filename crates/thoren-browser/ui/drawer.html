@@ -151,6 +151,8 @@ function shields() {
       trustButtons(sh) +
       '<div style="margin-top:14px" class="big">' + sh.blocked + '</div><div class="sub">ads, trackers and fingerprinting scripts blocked on this page</div>' +
       (sh.hosts.length ? '<div class="list">' + sh.hosts.map((x) => '<div>' + esc(x) + '</div>').join('') + '</div>' : '') + '</div>';
+    if (sh.adsOk !== undefined) h += '<div class="card"><div class="row" style="padding-top:0;padding-bottom:0"><div class="t"><b>Allow ads on this site</b><span>' + (sh.adsOk ? 'Its ads show, so it can earn money. Pop-up and dangerous-site protection stays on' : 'Turn on to support a site or fix a page that breaks. Reloads the page') + '</span></div>' +
+      '<div class="sw' + (sh.adsOk ? ' on' : '') + '" id="adsSw" title="Allow ads on this site"></div></div></div>';
     h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block redirects on this site</b><span>' + (S.redirectGuard ? 'Nothing leaves this site without asking you' : 'Only advertising redirects are stopped') + '</span></div>' +
       '<div class="sw' + (S.redirectGuard ? ' on' : '') + '" id="redirSw"></div></div>' +
       '<div class="muted">Stopped on this page: ' + S.redirects + ' redirects, ' + S.traps + ' invisible click traps</div></div>';
@@ -160,7 +162,7 @@ function shields() {
       '<div class="sw' + (sh.forget ? ' on' : '') + '" id="forgetSw"></div></div></div>';
     if (!S.settings.block_ads) h += '<div class="card sub">Ad and tracker blocking is turned off in Settings.</div>';
   } else {
-    h += '<div class="card hero"><div class="sub">Shields work on every website you visit.</div><div style="margin-top:12px" class="big">' + sh.total + '</div><div class="sub">blocked since you opened Thoren Browser</div></div>';
+    h += '<div class="card hero"><div class="sub">Shields work on every website you visit.</div><div style="margin-top:12px" class="big">' + sh.allTime + '</div><div class="sub">ads and trackers blocked in total, since you started using Thoren</div><div class="sub" style="margin-top:4px">' + sh.total + ' of them this time you opened it</div></div>';
   }
   h += '<div class="card">' +
     setting('copy_guard', 'Copy Guard', 'Stops pages from copying commands for you to paste') +
@@ -172,7 +174,7 @@ function shields() {
     setting('https_only', 'Upgrade to HTTPS', 'Opens the secure version of every site; asks before using an insecure one') +
     setting('fingerprint', 'Block fingerprinting', 'Adds noise to canvas, audio and graphics details trackers use to identify you') +
     setting('site_watch', 'Thoren Site Watch', 'Warns before phishing, scam and malware sites (' + S.threats + ' known dangerous sites)') + '</div>' +
-    '<div class="card"><div class="stat"><div><b>' + sh.total + '</b><span>blocked this session</span></div><div><b>On</b><span>Global Privacy Control</span></div></div>' +
+    '<div class="card"><div class="stat"><div><b>' + sh.total + '</b><span>blocked this time</span></div><div><b>' + sh.allTime + '</b><span>blocked in total</span></div><div><b>On</b><span>Global Privacy Control</span></div></div>' +
     '<div class="muted" style="margin-top:10px">WebRTC cannot reveal your local IP address, link-tracking pings are off and Microsoft SmartScreen checks downloads.</div></div>';
   return h;
 }
@@ -213,11 +215,11 @@ function downloads() {
       const ext = extension(d.name), b = bar(d), ready = d.state === 'done' || d.state === 'warning';
       let acts = '';
       if (d.state === 'downloading' && S.win) acts += (d.paused ? act('Resume', 'data-resume', d.path, '', 'primary') : act('Pause', 'data-pause', d.path)) + act('Cancel', 'data-cancel', d.path, '', 'danger');
-      if (ready) acts += act('Open', 'data-open', d.path, I.file, 'primary') + act('Folder', 'data-show', d.path, I.folder);
+      if (ready) acts += act(/\.(exe|msi|msix|msixbundle|appx|appxbundle)$/i.test(d.name) ? 'Install' : 'Open', 'data-open', d.path, I.file, 'primary') + act('Folder', 'data-show', d.path, I.folder);
       if (d.state === 'blocked' || d.state === 'warning') acts += act('Delete file', 'data-del', d.path, I.trash, 'danger');
       if (S.win && d.state !== 'downloading' && d.state !== 'scanning') acts += act('Remove', 'data-gone', d.path, I.x);
       return '<div class="dl' + (d.state === 'blocked' || d.state === 'failed' ? ' bad' : '') + '" data-i="' + i + '"><div class="top"><div class="ext" style="--c:' + colour(ext) + '">' + esc(ext.slice(0, 4).toUpperCase() || 'FILE') + '</div>' +
-        '<div class="t"><b title="' + esc(d.name) + '">' + esc(d.name) + '</b><span class="st">' + esc(status(d)) + '</span></div></div>' +
+        '<div class="t"' + (d.state === 'done' ? ' data-open="' + esc(d.path) + '" style="cursor:pointer"' : '') + '><b title="' + esc(d.name) + (d.state === 'done' ? ' (click to open)' : '') + '">' + esc(d.name) + '</b><span class="st">' + esc(status(d)) + '</span></div></div>' +
         (b ? '<div class="prog ' + b[0] + '" role="progressbar" aria-valuenow="' + b[1] + '"><i style="width:' + b[1] + '%"></i></div>' : '') +
         (d.note ? '<div class="why' + (d.state === 'blocked' ? ' bad' : '') + '">' + esc(d.note) + '</div>' : '') +
         (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
@@ -316,6 +318,7 @@ document.addEventListener('click', (e) => {
   if ((el = q('[data-set]'))) post({ cmd: 'set', key: el.dataset.set, value: !el.classList.contains('on') });
   else if ((el = q('#siteSw'))) post({ cmd: 'site-shields', value: !el.classList.contains('on') });
   else if ((el = q('[data-trust]'))) post({ cmd: 'site-trust', value: el.dataset.trust });
+  else if ((el = q('#adsSw'))) post({ cmd: 'site-ads', value: !el.classList.contains('on') });
   else if ((el = q('#jsSw'))) post({ cmd: 'site-scripts', value: !el.classList.contains('on') });
   else if ((el = q('#forgetSw'))) post({ cmd: 'site-forget', value: !el.classList.contains('on') });
   else if ((el = q('#redirSw'))) post({ cmd: 'site-redirects', value: !el.classList.contains('on') });

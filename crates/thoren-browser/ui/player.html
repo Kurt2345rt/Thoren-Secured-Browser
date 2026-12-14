@@ -1,0 +1,214 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Player</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { background: #000; overflow: hidden; }
+#stage { position: fixed; inset: 0 0 68px 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #000; }
+body.chromeless #stage { bottom: 0; }
+body.chromeless #bar { opacity: 0; pointer-events: none; transform: translateY(8px); }
+body.chromeless { cursor: none; }
+#v, #img { max-width: 100%; max-height: 100%; outline: 0; background: #000; }
+#v { width: 100%; height: 100%; object-fit: contain; }
+#img { display: none; transition: transform .12s ease-out; cursor: grab; user-select: none; -webkit-user-drag: none; }
+#img.grab { cursor: grabbing; transition: none; }
+body.image #v, body.audio #v { display: none; }
+body.image #img { display: block; }
+body.audio #art { display: flex; }
+#art { display: none; flex-direction: column; align-items: center; gap: 18px; color: var(--sub); }
+#art svg { width: 96px; height: 96px; stroke-width: 1.2; color: var(--accent-2); }
+#art b { font-size: 18px; color: var(--text); max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#msg { position: fixed; inset: 0 0 68px 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--sub); padding: 30px; pointer-events: none; }
+#msg.on { display: flex; }
+#big { position: fixed; left: 50%; top: calc(50% - 34px); width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: #000a; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; }
+#big svg { width: 34px; height: 34px; color: #fff; fill: #fff; stroke: none; }
+#big.pop { animation: bigpop .5s var(--ease); }
+@keyframes bigpop { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.35); } }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 68px; padding: 8px 16px 10px; background: linear-gradient(transparent, #000c 30%); display: flex; flex-direction: column; gap: 2px; transition: opacity .25s, transform .25s; }
+#seekrow { display: flex; align-items: center; gap: 10px; }
+#time, #dur { font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; min-width: 42px; }
+#dur { text-align: right; }
+#seek { flex: 1; }
+input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-2) var(--p, 0%), #ffffff30 var(--p, 0%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #0006; }
+#row { display: flex; align-items: center; gap: 2px; }
+#row .icon { width: 32px; height: 32px; color: #e8ecf6; }
+#row .icon.on { color: var(--accent-2); }
+#row .sp { flex: 1; }
+#vol { width: 84px; }
+.chip { height: 26px; padding: 0 10px; border-radius: 13px; font-size: 12px; font-weight: 600; color: #e8ecf6; background: #ffffff1c; margin-left: 4px; white-space: nowrap; }
+.chip:hover { background: #ffffff30; }
+.chip.on { background: var(--accent-soft); color: var(--accent-2); }
+#name { font-size: 12px; color: var(--sub); max-width: 26vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 8px; }
+#hint { position: fixed; top: 14px; right: 16px; padding: 7px 12px; border-radius: 9px; background: #000b; color: #fff; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#hint.on { opacity: 1; }
+#drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; color: #fff; font-size: 20px; z-index: 9; pointer-events: none; }
+#drop.on { display: flex; }
+body.image .vonly, body.audio .vonly, body.image .mediaonly { display: none !important; }
+body:not(.image) .ionly { display: none; }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="sharpen" color-interpolation-filters="sRGB"><feConvolveMatrix id="kern" order="3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter></svg>
+<div id="stage">
+  <video id="v" playsinline preload="auto"></video>
+  <img id="img" alt="">
+  <div id="art"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><b id="artname"></b></div>
+</div>
+<div id="msg"></div>
+<div id="big"><svg viewBox="0 0 24 24" id="bigicon"><path d="M7 4l13 8-13 8z"/></svg></div>
+<div id="hint"></div>
+<div id="drop">Drop to play</div>
+<div id="bar">
+  <div id="seekrow" class="mediaonly"><span id="time">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"><span id="dur">0:00</span></div>
+  <div id="row">
+    <button class="icon" id="prev" title="Previous (P)" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+    <button class="icon mediaonly" id="play" title="Play or pause (Space)" aria-label="Play or pause"></button>
+    <button class="icon" id="next" title="Next (N)" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+    <button class="icon mediaonly" id="mute" title="Mute (M)" aria-label="Mute"></button>
+    <input class="mediaonly" id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <span id="name"></span>
+    <span class="sp"></span>
+    <button class="chip mediaonly" id="speed" title="Speed ( [ and ] )">1×</button>
+    <button class="icon mediaonly" id="loop" title="Repeat (R)" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg></button>
+    <button class="chip ionly" id="zout" title="Smaller (-)">−</button><button class="chip ionly" id="fit" title="Fit to window (0)">Fit</button><button class="chip ionly" id="zin" title="Bigger (+)">+</button>
+    <button class="icon ionly" id="rot" title="Turn (T)" aria-label="Turn"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.400-5.700M20 4v4h-4"/></svg></button>
+    <button class="chip" id="clarity" title="Make it sharper (C)">Clarity: Off</button>
+    <button class="icon vonly mediaonly" id="pip" title="Picture in picture (I)" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/></svg></button>
+    <button class="icon" id="full" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const v = $('v'), img = $('img');
+const PLAY = '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4l13 8-13 8z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const SOUND = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg>';
+const MUTED = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/></svg>';
+
+/* ---- what was chosen: a list of { t: secret, n: name, k: video | audio | image } */
+let list = [], at = 0;
+try { list = JSON.parse(new URLSearchParams(location.search).get('l') || '[]').filter((x) => x && /^[0-9a-f]{32}$/.test(x.t) && ['video', 'audio', 'image'].includes(x.k)); } catch (e) {}
+
+const fmt = (s) => { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+let hintTimer = 0;
+const hint = (t) => { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.remove('on'), 1300); };
+const paint = (el) => { const max = +el.max || 100; el.style.setProperty('--p', (100 * el.value / max) + '%'); };
+
+/* ---- clarity: sharpens what is shown (a small filter drawn by the graphics card where it can) */
+const LEVELS = [['Off', 0], ['Soft', 0.25], ['Sharp', 0.55], ['Ultra', 1]];
+let level = 0;
+try { level = Math.min(3, Math.max(0, +localStorage.getItem('clarity') || 0)); } catch (e) {}
+const sharpen = () => {
+  const a = LEVELS[level][1];
+  $('kern').setAttribute('kernelMatrix', [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0].map((n) => +n.toFixed(3)).join(' '));
+  const css = level ? 'url(#sharpen) contrast(' + (1 + 0.03 * level) + ') saturate(' + (1 + 0.04 * level) + ')' : 'none';
+  v.style.filter = css; img.style.filter = css;
+  $('clarity').textContent = 'Clarity: ' + LEVELS[level][0];
+  $('clarity').classList.toggle('on', level > 0);
+};
+const cycleClarity = () => { level = (level + 1) % LEVELS.length; try { localStorage.setItem('clarity', level); } catch (e) {} sharpen(); hint('Clarity: ' + LEVELS[level][0]); };
+
+/* ---- showing one file */
+let zoom = 1, turn = 0, panX = 0, panY = 0;
+const place = () => { img.style.transform = 'translate(' + panX + 'px,' + panY + 'px) rotate(' + turn + 'deg) scale(' + zoom + ')'; };
+const say = (t) => { $('msg').textContent = t || ''; $('msg').classList.toggle('on', !!t); };
+const show = (i) => {
+  if (!list.length) { say('Drop a picture, video or song here, or press Ctrl+O in the browser.'); document.body.className = 'audio'; $('art').style.display = 'none'; return; }
+  at = (i + list.length) % list.length;
+  const x = list[at];
+  say(''); v.pause(); v.removeAttribute('src'); img.removeAttribute('src');
+  document.body.className = x.k;
+  document.title = x.n; $('name').textContent = x.n + (list.length > 1 ? '  (' + (at + 1) + ' of ' + list.length + ')' : ''); $('artname').textContent = x.n;
+  zoom = 1; turn = 0; panX = 0; panY = 0; place();
+  $('prev').style.visibility = $('next').style.visibility = list.length > 1 ? 'visible' : 'hidden';
+  if (x.k === 'image') { img.src = '/file/' + x.t; return; }
+  v.src = '/file/' + x.t; v.load();
+  v.play().catch(() => {});
+};
+v.addEventListener('error', () => say('This file cannot be played here. Its format may not be supported.'));
+img.addEventListener('error', () => say('This picture cannot be shown. Its format may not be supported.'));
+
+/* ---- controls */
+$('play').innerHTML = PLAY; $('mute').innerHTML = SOUND;
+const toggle = () => { if (document.body.classList.contains('image')) return; if (v.paused) { v.play().catch(() => {}); blink(false); } else { v.pause(); blink(true); } };
+const blink = (paused) => { $('bigicon').innerHTML = paused ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; $('big').classList.remove('pop'); void $('big').offsetWidth; $('big').classList.add('pop'); };
+v.addEventListener('play', () => { $('play').innerHTML = PAUSE; });
+v.addEventListener('pause', () => { $('play').innerHTML = PLAY; });
+v.addEventListener('ended', () => { if (list.length > 1 && !v.loop) show(at + 1); });
+let seeking = false;
+v.addEventListener('timeupdate', () => { if (!seeking && v.duration) { $('seek').value = 1000 * v.currentTime / v.duration; paint($('seek')); } $('time').textContent = fmt(v.currentTime); });
+v.addEventListener('loadedmetadata', () => { $('dur').textContent = fmt(v.duration); });
+$('seek').addEventListener('input', () => { seeking = true; paint($('seek')); if (v.duration) $('time').textContent = fmt(v.duration * $('seek').value / 1000); });
+$('seek').addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * $('seek').value / 1000; seeking = false; });
+const volume = (n) => { v.volume = Math.min(1, Math.max(0, n)); v.muted = v.volume === 0; $('vol').value = v.volume * 100; paint($('vol')); $('mute').innerHTML = v.muted ? MUTED : SOUND; };
+$('vol').addEventListener('input', () => volume($('vol').value / 100));
+$('mute').addEventListener('click', () => { v.muted = !v.muted; $('mute').innerHTML = v.muted ? MUTED : SOUND; hint(v.muted ? 'Muted' : 'Sound on'); });
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const speed = (step) => { const i = Math.min(SPEEDS.length - 1, Math.max(0, SPEEDS.indexOf(v.playbackRate) + step)); v.playbackRate = SPEEDS[i]; $('speed').textContent = SPEEDS[i] + '×'; hint('Speed ' + SPEEDS[i] + '×'); };
+$('speed').addEventListener('click', () => { const i = SPEEDS.indexOf(v.playbackRate); v.playbackRate = SPEEDS[(i + 1) % SPEEDS.length]; $('speed').textContent = v.playbackRate + '×'; });
+$('loop').addEventListener('click', () => { v.loop = !v.loop; $('loop').classList.toggle('on', v.loop); hint(v.loop ? 'Repeat on' : 'Repeat off'); });
+$('play').addEventListener('click', toggle);
+$('prev').addEventListener('click', () => show(at - 1));
+$('next').addEventListener('click', () => show(at + 1));
+$('clarity').addEventListener('click', cycleClarity);
+$('pip').addEventListener('click', () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {}); });
+const full = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+$('full').addEventListener('click', full);
+$('stage').addEventListener('dblclick', full);
+$('stage').addEventListener('click', (e) => { if (e.target === v || e.target === $('stage')) toggle(); });
+
+/* ---- pictures: wheel zoom, drag to move */
+const zoomBy = (f) => { zoom = Math.min(12, Math.max(0.1, zoom * f)); place(); };
+$('zin').addEventListener('click', () => zoomBy(1.25)); $('zout').addEventListener('click', () => zoomBy(0.8));
+$('fit').addEventListener('click', () => { zoom = 1; panX = panY = 0; place(); });
+$('rot').addEventListener('click', () => { turn = (turn + 90) % 360; place(); });
+$('stage').addEventListener('wheel', (e) => { if (document.body.classList.contains('image')) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); } }, { passive: false });
+let drag = null;
+img.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - panX, y: e.clientY - panY }; img.classList.add('grab'); img.setPointerCapture(e.pointerId); });
+img.addEventListener('pointermove', (e) => { if (drag) { panX = e.clientX - drag.x; panY = e.clientY - drag.y; place(); } });
+img.addEventListener('pointerup', () => { drag = null; img.classList.remove('grab'); });
+
+/* ---- keys */
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const image = document.body.classList.contains('image'), k = e.key.toLowerCase();
+  const skip = (s) => { if (!image && v.duration) { v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + s)); hint((s > 0 ? '+' : '') + s + ' s'); } };
+  if (k === ' ' || k === 'k') toggle();
+  else if (k === 'arrowright') { if (image) show(at + 1); else skip(5); }
+  else if (k === 'arrowleft') { if (image) show(at - 1); else skip(-5); }
+  else if (k === 'l') skip(10);
+  else if (k === 'j') skip(-10);
+  else if (k === 'arrowup') { volume(v.volume + 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'arrowdown') { volume(v.volume - 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'm') $('mute').click();
+  else if (k === 'f') full();
+  else if (k === 'c') cycleClarity();
+  else if (k === 'n') show(at + 1);
+  else if (k === 'p') show(at - 1);
+  else if (k === 'r') { if (image) $('rot').click(); else $('loop').click(); }
+  else if (k === 't') $('rot').click();
+  else if (k === 'i') $('pip').click();
+  else if (k === ']') speed(1);
+  else if (k === '[') speed(-1);
+  else if (k === '+' || k === '=') zoomBy(1.25);
+  else if (k === '-') zoomBy(0.8);
+  else if (k === '0') $('fit').click();
+  else if (!image && /^[0-9]$/.test(k) && v.duration) v.currentTime = v.duration * (+k) / 10;
+  else return;
+  e.preventDefault();
+});
+
+/* ---- controls hide while a video plays and the pointer rests */
+let idle = 0;
+const wake = () => { document.body.classList.remove('chromeless'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && !document.body.classList.contains('image')) document.body.classList.add('chromeless'); }, 2600); };
+addEventListener('pointermove', wake); addEventListener('keydown', wake); addEventListener('pointerdown', wake);
+
+/* ---- another file dropped on the player */
+addEventListener('dragover', (e) => { e.preventDefault(); $('drop').classList.add('on'); });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('on'); });
+addEventListener('drop', () => $('drop').classList.remove('on'));
+window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
+
+sharpen(); volume(1); show(0); wake();
+</script>
+</body></html>

@@ -26,6 +26,14 @@ h1 { margin: 34px 0 4px; font: 800 38px/1.1 Consolas, monospace; letter-spacing:
 #screen { width: 100%; height: 100%; display: block; border-radius: 12px; border: 2px solid #4a37a0; background: #05030c; box-shadow: 0 0 40px #6b3dff55; cursor: pointer; }
 #note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: #05030cb8; text-align: center; pointer-events: none; }
 #note b { font: 800 30px Consolas, monospace; letter-spacing: 3px; text-shadow: 2px 2px 0 #ff3d9a; }
+#howto { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 10px; padding: 26px 34px; border-radius: 12px; background: #07040ff0; overflow: auto; }
+#howto.on { display: flex; }
+#howto h2 { margin: 0; font: 800 24px Consolas, monospace; letter-spacing: 2px; color: #22e5ff; }
+#howto ol { margin: 0; padding-left: 22px; display: grid; gap: 7px; font-size: 14.5px; }
+#howto .tip { color: #ffd45c; font-size: 13px; }
+#howto .rule { color: #a9b4d8; font-size: 12.5px; border-top: 1px solid #3a2c66; padding-top: 9px; }
+#howto button { align-self: flex-start; padding: 9px 20px; background: #22e5ff; color: #07040f; font-weight: 700; border-color: #22e5ff; }
+.card .mk { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #07040f; background: #22e5ff; border-radius: 6px; padding: 1px 7px; }
 #keys { color: #a9b4d8; font-size: 12.5px; text-align: center; }
 body.playing { --size: max(300px, min(600px, 94vw, calc(100vh - 110px))); }
 body.playing h1, body.playing .sub, body.playing #games { display: none; }
@@ -36,8 +44,8 @@ body.playing #play { display: flex; }
 <p class="sub">Retro mini games. They work without internet.</p>
 <div id="games"></div>
 <div id="play">
-  <div id="bar"><button id="back">‹ Games</button><span id="info"></span><span id="score"></span><button id="again">Restart</button><button id="sound"></button></div>
-  <div id="stage"><canvas id="screen" width="600" height="600" tabindex="0"></canvas><div id="note"><b></b><span></span></div></div>
+  <div id="bar"><button id="back">‹ Games</button><span id="info"></span><span id="score"></span><button id="help" title="How to play">? Rules</button><button id="again">Restart</button><button id="sound"></button></div>
+  <div id="stage"><canvas id="screen" width="600" height="600" tabindex="0"></canvas><div id="note"><b></b><span></span></div><div id="howto"></div></div>
   <div id="keys"></div>
 </div>
 <script>
@@ -474,14 +482,276 @@ function hopper() {
   return game;
 }
 
+/* ---- 9. Wolf run (made by Thoren) */
+function wolf() {
+  const game = { score: 0, over: false, won: false };
+  const GROUND = 470;
+  let y = GROUND, v = 0, duck = false, obs = [], gap = 1.1, run = 0, dist = 0;
+  const jump = () => { if (y >= GROUND - 1) { v = -640; beep(520, 60); } };
+  game.key = (k) => { if (k === 'up' || k === 'fire') jump(); };
+  game.pointer = (x, py, down) => { if (down) jump(); };
+  game.step = (dt) => {
+    duck = held.has('down');
+    v += 1900 * dt; y = Math.min(GROUND, y + v * dt); if (y >= GROUND) v = 0;
+    const speed = 300 + Math.min(game.score, 400) * 1.1;
+    dist += speed * dt; game.score = Math.floor(dist / 12); run += dt * speed / 40;
+    gap -= dt;
+    if (gap <= 0) {
+      if (Math.random() < 0.3 && game.score > 40) obs.push({ x: W + 20, w: 40, h: 22, y: GROUND - 62, bat: true });
+      else { const h = 30 + Math.random() * 36; obs.push({ x: W + 20, w: 24 + Math.random() * 24, h, y: GROUND - h }); }
+      gap = (0.75 + Math.random() * 0.9) * (300 / speed) * 1.3 + 0.35;
+    }
+    const wh = duck && y >= GROUND ? 22 : 40, wy = y - wh;
+    for (const o of obs) {
+      o.x -= (speed + (o.bat ? 90 : 0)) * dt;
+      if (110 + 8 < o.x + o.w && 110 + 50 > o.x && wy + 4 < o.y + o.h && wy + wh > o.y) { game.over = true; beep(150, 200); }
+    }
+    obs = obs.filter((o) => o.x > -60);
+  };
+  game.draw = (g) => {
+    box(g, 0, 0, W, GROUND - 120, '#0b0a24');
+    for (let i = 0; i < 24; i++) box(g, (i * 97 + 20) % W, (i * 53) % 220, 2, 2, '#ffffff88');
+    box(g, 460, 70, 46, 46, '#e7ecff'); box(g, 474, 70, 32, 46, '#0b0a24');
+    box(g, 0, GROUND, W, H - GROUND, '#1a1740'); box(g, 0, GROUND, W, 4, '#6b3dff');
+    for (let i = 0; i < 12; i++) box(g, ((i * 90 - dist * 0.5) % W + W) % W, GROUND + 24 + (i % 3) * 20, 30, 3, '#3a2c66');
+    const wh = duck && y >= GROUND ? 22 : 40, wy = y - wh, leg = Math.floor(run) % 2;
+    box(g, 106, wy + 6, 40, wh - 14, '#9aa3c7'); box(g, 136, wy, 20, 16, '#c3cae6'); box(g, 150, wy + 4, 8, 6, '#c3cae6');
+    box(g, 138, wy - 6, 5, 7, '#c3cae6'); box(g, 148, wy - 6, 5, 7, '#c3cae6'); box(g, 146, wy + 4, 3, 3, '#07040f');
+    box(g, 96, wy + 4 + (leg ? 3 : 0), 14, 6, '#9aa3c7');
+    if (y >= GROUND) { box(g, 112 + leg * 6, y - 8, 7, 8, '#6f789c'); box(g, 134 - leg * 6, y - 8, 7, 8, '#6f789c'); } else { box(g, 112, y - 6, 7, 6, '#6f789c'); box(g, 136, y - 6, 7, 6, '#6f789c'); }
+    for (const o of obs) {
+      if (o.bat) { box(g, o.x, o.y + 6, o.w, 10, '#ff3d9a'); box(g, o.x + 6, o.y, 8, 8, '#ff3d9a'); box(g, o.x + o.w - 14, o.y, 8, 8, '#ff3d9a'); }
+      else { box(g, o.x, o.y, o.w, o.h, '#5a4a9a'); box(g, o.x + 3, o.y + 3, o.w - 6, 4, '#7f6dd0'); }
+    }
+    text(g, String(game.score), W - 30, 50, 30, '#fff', 'right');
+    if (game.score < 5) text(g, 'Space or click to jump · ↓ to duck', W / 2, 250, 18, '#a9b4d8');
+  };
+  return game;
+}
+
+/* ---- 10. Virus buster (made by Thoren) */
+function virus() {
+  const game = { score: 0, over: false, won: false };
+  const CX = W / 2, CY = H / 2;
+  let list = [], spawn = 0.4, life = 3, hurt = 0, t = 0, pops = [];
+  const add = () => {
+    const a = Math.random() * 6.283, good = Math.random() < 0.18;
+    const s = 55 + Math.min(game.score, 400) * 0.35 + Math.random() * 25;
+    list.push({ x: CX + Math.cos(a) * 440, y: CY + Math.sin(a) * 440, a, s, good, r: good ? 22 : 20 + Math.random() * 8 });
+  };
+  game.key = () => {};
+  game.pointer = (px, py, down) => {
+    if (!down) return;
+    for (let i = list.length - 1; i >= 0; i--) {
+      const o = list[i];
+      if (Math.hypot(px - o.x, py - o.y) < o.r + 10) {
+        list.splice(i, 1); pops.push({ x: o.x, y: o.y, t: 0, good: o.good });
+        if (o.good) { life--; hurt = 0.4; beep(180, 160); } else { game.score += 10; beep(700 + Math.random() * 200, 50); }
+        if (life <= 0) game.over = true;
+        return;
+      }
+    }
+  };
+  game.step = (dt) => {
+    t += dt; hurt = Math.max(0, hurt - dt); spawn -= dt;
+    if (spawn <= 0) { add(); spawn = Math.max(0.28, 1.0 - game.score * 0.0025) * (0.7 + Math.random() * 0.6); }
+    for (const o of list) { o.x -= Math.cos(o.a) * o.s * dt; o.y -= Math.sin(o.a) * o.s * dt; }
+    for (let i = list.length - 1; i >= 0; i--) {
+      const o = list[i];
+      if (Math.hypot(o.x - CX, o.y - CY) < 52) { list.splice(i, 1); if (!o.good) { life--; hurt = 0.4; beep(150, 180); } else game.score += 5; }
+    }
+    pops.forEach((p) => { p.t += dt; }); pops = pops.filter((p) => p.t < 0.3);
+    if (life <= 0) game.over = true;
+  };
+  game.draw = (g) => {
+    g.strokeStyle = '#6b3dff33'; for (let r = 90; r < 420; r += 80) { g.beginPath(); g.arc(CX, CY, r, 0, 7); g.stroke(); }
+    g.fillStyle = hurt ? '#ff3d6b' : '#22e5ff'; g.beginPath(); g.arc(CX, CY, 38 + Math.sin(t * 4) * 2, 0, 7); g.fill();
+    g.fillStyle = '#07040f'; g.beginPath(); g.arc(CX, CY, 28, 0, 7); g.fill();
+    text(g, 'T', CX, CY + 10, 30, hurt ? '#ff3d6b' : '#22e5ff');
+    for (const o of list) {
+      if (o.good) { box(g, o.x - 17, o.y - 14, 34, 28, '#22b062'); box(g, o.x - 17, o.y - 19, 16, 6, '#22b062'); text(g, '✓', o.x, o.y + 7, 20, '#eafff3'); }
+      else {
+        g.fillStyle = '#ff3d6b'; g.beginPath(); g.arc(o.x, o.y, o.r, 0, 7); g.fill();
+        g.strokeStyle = '#ff3d6b'; g.lineWidth = 3; for (let k = 0; k < 8; k++) { const a = k * 0.785 + t * 1.5; g.beginPath(); g.moveTo(o.x + Math.cos(a) * o.r, o.y + Math.sin(a) * o.r); g.lineTo(o.x + Math.cos(a) * (o.r + 8), o.y + Math.sin(a) * (o.r + 8)); g.stroke(); }
+        box(g, o.x - 8, o.y - 6, 5, 5, '#fff'); box(g, o.x + 3, o.y - 6, 5, 5, '#fff');
+      }
+    }
+    for (const p of pops) { g.strokeStyle = p.good ? '#22b062' : '#ffd45c'; g.lineWidth = 3; g.beginPath(); g.arc(p.x, p.y, 10 + p.t * 90, 0, 7); g.stroke(); }
+    text(g, '♥'.repeat(Math.max(0, life)), 20, 40, 28, '#ff4d6d', 'left');
+    if (game.score === 0 && t < 4) text(g, 'Click the red viruses', W / 2, 570, 18, '#a9b4d8');
+  };
+  return game;
+}
+
+/* ---- 11. Memory match */
+function memory() {
+  const game = { score: 0, over: false, won: false };
+  const N = 4, S = 130, OFF = (W - N * S) / 2 + 0;
+  const sym = ['★', '♥', '♦', '♣', '☀', '☾', '✿', '♪'];
+  const deck = [...sym, ...sym].sort(() => Math.random() - 0.5);
+  const up = new Array(16).fill(false), done = new Array(16).fill(false);
+  let a = -1, b = -1, wait = 0, cur = 0, moves = 0, pairs = 0;
+  const pick = (i) => {
+    if (i < 0 || i > 15 || done[i] || up[i] || b >= 0) return;
+    up[i] = true; beep(440 + i * 12, 50);
+    if (a < 0) { a = i; return; }
+    b = i; moves++; wait = 0.8;
+    if (deck[a] === deck[b]) { done[a] = done[b] = true; pairs++; game.score += 20; beep(880, 90); a = b = -1; wait = 0; if (pairs === 8) { game.score += Math.max(0, 60 - moves * 3); game.over = game.won = true; } }
+    else game.score = Math.max(0, game.score - 2);
+  };
+  game.key = (k) => {
+    if (k === 'left') cur = (cur + 15) % 16; else if (k === 'right') cur = (cur + 1) % 16;
+    else if (k === 'up') cur = (cur + 12) % 16; else if (k === 'down') cur = (cur + 4) % 16;
+    else if (k === 'fire') pick(cur);
+  };
+  game.pointer = (px, py, down) => {
+    const x = Math.floor((px - OFF) / S), y = Math.floor((py - OFF) / S);
+    if (x >= 0 && x < N && y >= 0 && y < N) { cur = y * N + x; if (down) pick(cur); }
+  };
+  game.step = (dt) => { if (b >= 0) { wait -= dt; if (wait <= 0) { up[a] = up[b] = false; a = b = -1; } } };
+  game.draw = (g) => {
+    for (let i = 0; i < 16; i++) {
+      const x = OFF + (i % N) * S + 6, y = OFF + Math.floor(i / N) * S + 6, s = S - 12, open = up[i] || done[i];
+      box(g, x, y, s, s, done[i] ? '#12301f' : open ? '#2b2160' : '#17102e');
+      g.strokeStyle = i === cur ? '#22e5ff' : done[i] ? '#22b062' : '#4a37a0'; g.lineWidth = i === cur ? 4 : 2; g.strokeRect(x, y, s, s);
+      if (open) text(g, deck[i], x + s / 2, y + s / 2 + 18, 54, done[i] ? '#6bffb0' : '#ffd45c');
+      else text(g, '?', x + s / 2, y + s / 2 + 12, 36, '#4a37a0');
+    }
+    text(g, 'Moves ' + moves, 14, 22, 16, '#a9b4d8', 'left');
+  };
+  return game;
+}
+
+/* ---- 12. Space rocks */
+function rocks() {
+  const game = { score: 0, over: false, won: false };
+  let ship = { x: W / 2, y: H / 2, vx: 0, vy: 0, a: -Math.PI / 2, safe: 2 }, shots = [], list = [], lives = 3, cool = 0, level = 0;
+  const make = (n) => { for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, s = 30 + Math.random() * 40; list.push({ x: Math.random() < 0.5 ? 0 : W, y: Math.random() * H, vx: Math.cos(a) * s, vy: Math.sin(a) * s, r: 44, spin: Math.random() * 2 - 1, a: 0 }); } };
+  make(4);
+  game.key = () => {};
+  const wrap = (o) => { o.x = (o.x + W) % W; o.y = (o.y + H) % H; };
+  game.step = (dt) => {
+    if (held.has('left')) ship.a -= 4.2 * dt; if (held.has('right')) ship.a += 4.2 * dt;
+    if (held.has('up')) { ship.vx += Math.cos(ship.a) * 330 * dt; ship.vy += Math.sin(ship.a) * 330 * dt; }
+    ship.vx *= 1 - 0.4 * dt; ship.vy *= 1 - 0.4 * dt; ship.x += ship.vx * dt; ship.y += ship.vy * dt; wrap(ship); ship.safe = Math.max(0, ship.safe - dt);
+    cool -= dt;
+    if (held.has('fire') && cool <= 0) { shots.push({ x: ship.x + Math.cos(ship.a) * 16, y: ship.y + Math.sin(ship.a) * 16, vx: Math.cos(ship.a) * 520 + ship.vx, vy: Math.sin(ship.a) * 520 + ship.vy, t: 1.1 }); cool = 0.22; beep(900, 30); }
+    for (const s of shots) { s.x += s.vx * dt; s.y += s.vy * dt; s.t -= dt; wrap(s); }
+    shots = shots.filter((s) => s.t > 0);
+    for (const r of list) { r.x += r.vx * dt; r.y += r.vy * dt; r.a += r.spin * dt; wrap(r); }
+    for (const s of shots) for (const r of list) {
+      if (!s.dead && !r.dead && Math.hypot(s.x - r.x, s.y - r.y) < r.r) {
+        s.dead = r.dead = true; game.score += r.r > 30 ? 20 : r.r > 18 ? 50 : 100; beep(200, 90);
+        if (r.r > 18) for (let k = 0; k < 2; k++) { const a = Math.random() * 6.283; list.push({ x: r.x, y: r.y, vx: Math.cos(a) * 80, vy: Math.sin(a) * 80, r: r.r / 2 + 2, spin: Math.random() * 3 - 1.5, a: 0 }); }
+      }
+    }
+    shots = shots.filter((s) => !s.dead); list = list.filter((r) => !r.dead);
+    if (!ship.safe) for (const r of list) if (Math.hypot(ship.x - r.x, ship.y - r.y) < r.r + 8) { lives--; ship = { x: W / 2, y: H / 2, vx: 0, vy: 0, a: -Math.PI / 2, safe: 2.5 }; beep(120, 300); if (lives <= 0) game.over = true; break; }
+    if (!list.length) { level++; make(4 + level); }
+  };
+  game.draw = (g) => {
+    g.strokeStyle = '#eaf0ff'; g.lineWidth = 2;
+    for (const r of list) { g.beginPath(); for (let k = 0; k < 9; k++) { const a = r.a + k * 0.698, d = r.r * (0.82 + 0.18 * ((k * 7) % 3) / 2); g.lineTo(r.x + Math.cos(a) * d, r.y + Math.sin(a) * d); } g.closePath(); g.stroke(); }
+    for (const s of shots) box(g, s.x - 2, s.y - 2, 4, 4, '#ffd45c');
+    if (!ship.safe || Math.floor(ship.safe * 8) % 2) {
+      g.strokeStyle = '#22e5ff'; g.beginPath();
+      g.moveTo(ship.x + Math.cos(ship.a) * 16, ship.y + Math.sin(ship.a) * 16); g.lineTo(ship.x + Math.cos(ship.a + 2.5) * 13, ship.y + Math.sin(ship.a + 2.5) * 13);
+      g.lineTo(ship.x + Math.cos(ship.a + Math.PI) * 5, ship.y + Math.sin(ship.a + Math.PI) * 5); g.lineTo(ship.x + Math.cos(ship.a - 2.5) * 13, ship.y + Math.sin(ship.a - 2.5) * 13); g.closePath(); g.stroke();
+      if (held.has('up')) { g.strokeStyle = '#ff7a1f'; g.beginPath(); g.moveTo(ship.x + Math.cos(ship.a + 2.9) * 9, ship.y + Math.sin(ship.a + 2.9) * 9); g.lineTo(ship.x + Math.cos(ship.a + Math.PI) * 20, ship.y + Math.sin(ship.a + Math.PI) * 20); g.lineTo(ship.x + Math.cos(ship.a - 2.9) * 9, ship.y + Math.sin(ship.a - 2.9) * 9); g.stroke(); }
+    }
+    text(g, '♥'.repeat(Math.max(0, lives)), 16, 34, 24, '#ff4d6d', 'left');
+  };
+  return game;
+}
+
+/* ---- 13. Road crossing */
+function road() {
+  const game = { score: 0, over: false, won: false };
+  const C = 50, N = 12;
+  let fx = 6, fy = 11, lives = 3, flash = 0, lanes = [];
+  const build = (speedUp) => {
+    lanes = [];
+    for (let row = 1; row <= 10; row++) {
+      if (row === 5 || row === 6) continue;
+      const dir = row % 2 ? 1 : -1, n = 2 + (row % 3);
+      const cars = []; for (let i = 0; i < n; i++) cars.push({ x: i * (W / n) + Math.random() * 40, w: 60 + (row % 2) * 40 });
+      lanes.push({ row, dir, speed: (70 + row * 9 + speedUp * 14) * (0.8 + Math.random() * 0.5), cars, colour: ['#ff4d6d', '#ffd45c', '#22e5ff', '#b45cff', '#ff9f43'][row % 5] });
+    }
+  };
+  build(0);
+  let level = 0;
+  const hit = () => { lives--; flash = 0.5; fx = 6; fy = 11; beep(140, 250); if (lives <= 0) game.over = true; };
+  game.key = (k) => {
+    if (k === 'up' && fy > 0) { fy--; beep(400, 25); if (fy === 0) { game.score += 50; level++; fx = 6; fy = 11; build(level); beep(900, 150); } }
+    else if (k === 'down' && fy < 11) fy++; else if (k === 'left' && fx > 0) fx--; else if (k === 'right' && fx < N - 1) fx++;
+  };
+  game.step = (dt) => {
+    flash = Math.max(0, flash - dt);
+    for (const l of lanes) for (const c of l.cars) { c.x += l.dir * l.speed * dt; if (l.dir > 0 && c.x > W + 10) c.x = -c.w - 10; if (l.dir < 0 && c.x < -c.w - 10) c.x = W + 10; }
+    for (const l of lanes) if (l.row === fy) for (const c of l.cars) if (fx * C + 38 > c.x && fx * C + 12 < c.x + c.w) { hit(); return; }
+  };
+  game.draw = (g) => {
+    for (let r = 0; r < N; r++) box(g, 0, r * C, W, C, r === 0 || r === 5 || r === 6 || r === 11 ? '#14391f' : '#1c1a2e');
+    for (let r = 1; r <= 10; r++) if (r !== 5 && r !== 6) for (let x = 0; x < W; x += 60) box(g, x, r * C + C - 2, 30, 2, '#ffffff22');
+    for (const l of lanes) for (const c of l.cars) { box(g, c.x, l.row * C + 10, c.w, C - 20, l.colour); box(g, c.x + (l.dir > 0 ? c.w - 16 : 6), l.row * C + 14, 10, C - 28, '#07040f88'); }
+    if (!flash || Math.floor(flash * 12) % 2) { box(g, fx * C + 12, fy * C + 12, 26, 26, '#9aa3c7'); box(g, fx * C + 12, fy * C + 8, 8, 8, '#c3cae6'); box(g, fx * C + 30, fy * C + 8, 8, 8, '#c3cae6'); box(g, fx * C + 20, fy * C + 18, 4, 4, '#07040f'); box(g, fx * C + 28, fy * C + 18, 4, 4, '#07040f'); }
+    text(g, '♥'.repeat(Math.max(0, lives)), 12, 36, 24, '#ff4d6d', 'left');
+    if (game.score === 0 && fy === 11) text(g, 'Reach the top. Do not get hit.', W / 2, 330, 18, '#a9b4d8');
+  };
+  return game;
+}
+
+/* ---- 14. Three in a row */
+function three() {
+  const game = { score: 0, over: false, won: false };
+  const board = new Array(9).fill(''), S = 180, OFF = 30;
+  let cur = 4, turn = 'X', pause = 0, msg = '';
+  const lines = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
+  const winner = (b) => { for (const [x, y, z] of lines) if (b[x] && b[x] === b[y] && b[y] === b[z]) return b[x]; return b.every(Boolean) ? 'draw' : ''; };
+  const best = (b, who) => {
+    const w = winner(b); if (w) return { score: w === 'O' ? 1 : w === 'X' ? -1 : 0 };
+    let top = null;
+    for (let i = 0; i < 9; i++) if (!b[i]) { b[i] = who; const r = best(b, who === 'O' ? 'X' : 'O'); b[i] = ''; const s = r.score; if (!top || (who === 'O' ? s > top.score : s < top.score)) top = { score: s, move: i }; }
+    return top;
+  };
+  const end = () => { const w = winner(board); if (!w) return false; game.over = true; game.won = w === 'X'; game.score = w === 'X' ? 1 : 0; msg = w === 'draw' ? 'A draw' : w === 'X' ? 'You win' : 'The computer wins'; if (w === 'draw') { game.over = true; } return true; };
+  const place = (i) => { if (turn !== 'X' || board[i] || pause) return; board[i] = 'X'; beep(660, 60); if (end()) return; turn = 'O'; pause = 0.45; };
+  game.key = (k) => { if (k === 'left') cur = cur % 3 ? cur - 1 : cur + 2; else if (k === 'right') cur = cur % 3 < 2 ? cur + 1 : cur - 2; else if (k === 'up') cur = (cur + 6) % 9; else if (k === 'down') cur = (cur + 3) % 9; else if (k === 'fire') place(cur); };
+  game.pointer = (px, py, down) => { const x = Math.floor((px - OFF) / S), y = Math.floor((py - OFF) / S); if (x >= 0 && x < 3 && y >= 0 && y < 3) { cur = y * 3 + x; if (down) place(cur); } };
+  game.step = (dt) => {
+    if (turn === 'O' && !game.over) {
+      pause -= dt;
+      if (pause <= 0) {
+        // Not always perfect, so a careful player can win.
+        const free = board.map((v, i) => v ? -1 : i).filter((i) => i >= 0);
+        const m = Math.random() < 0.22 ? free[Math.floor(Math.random() * free.length)] : best(board.slice(), 'O').move;
+        board[m] = 'O'; beep(330, 60); if (!end()) turn = 'X';
+      }
+    }
+  };
+  game.draw = (g) => {
+    g.strokeStyle = '#4a37a0'; g.lineWidth = 6;
+    for (let i = 1; i < 3; i++) { g.beginPath(); g.moveTo(OFF + i * S, OFF + 10); g.lineTo(OFF + i * S, OFF + 3 * S - 10); g.stroke(); g.beginPath(); g.moveTo(OFF + 10, OFF + i * S); g.lineTo(OFF + 3 * S - 10, OFF + i * S); g.stroke(); }
+    box(g, OFF + (cur % 3) * S + 8, OFF + Math.floor(cur / 3) * S + 8, S - 16, S - 16, '#22e5ff18');
+    for (let i = 0; i < 9; i++) if (board[i]) text(g, board[i], OFF + (i % 3) * S + S / 2, OFF + Math.floor(i / 3) * S + S / 2 + 28, 90, board[i] === 'X' ? '#22e5ff' : '#ff3d9a');
+    if (game.over) text(g, msg, W / 2, 590, 22, '#ffd45c');
+    else text(g, turn === 'X' ? 'Your turn (X)' : 'Thinking…', W / 2, 590, 18, '#a9b4d8');
+  };
+  return game;
+}
 const GAMES = [  { id: 'snake', name: 'Snake', about: 'Eat the apples. Do not bite yourself.', keys: 'Arrows or W A S D', make: snake },
-  { id: 'stack', name: 'Block stack', about: 'Fill whole rows with the falling blocks.', keys: '← → move · ↑ turn · ↓ faster · Space drop', make: stack },
+  { id: 'wolf', name: 'Wolf run', about: 'Made by Thoren. Run, jump and duck.', keys: 'Space or ↑ jump · ↓ duck', make: wolf, thoren: true },
+  { id: 'virus', name: 'Virus buster', about: 'Made by Thoren. Pop the viruses, spare the files.', keys: 'Click or tap the viruses', make: virus, thoren: true },  { id: 'stack', name: 'Block stack', about: 'Fill whole rows with the falling blocks.', keys: '← → move · ↑ turn · ↓ faster · Space drop', make: stack },
   { id: 'bricks', name: 'Brick breaker', about: 'Bounce the ball and break the wall.', keys: 'Mouse or ← → · Space launches', make: bricks },
   { id: 'duel', name: 'Paddle duel', about: 'First to 7 against the computer.', keys: 'Mouse or ↑ ↓', make: duel, record: 'Wins' },
   { id: 'defender', name: 'Star defender', about: 'Shoot the aliens before they land.', keys: 'Mouse or ← → · Space or click shoots', make: defender },
   { id: 'mines', name: 'Mine finder', about: 'Dig every square that has no mine.', keys: 'Click digs · Right-click or F flags · or arrows and Space', make: mines },
   { id: 'merge', name: 'Merge tiles', about: 'Slide equal numbers together up to 2048.', keys: 'Arrows or W A S D', make: merge },
   { id: 'hopper', name: 'Sky hopper', about: 'Flap through the gaps in the pipes.', keys: 'Space, ↑ or click to flap', make: hopper },
+  { id: 'memory', name: 'Memory match', about: 'Find the pairs in the fewest moves.', keys: 'Click a card · or arrows and Space', make: memory },
+  { id: 'rocks', name: 'Space rocks', about: 'Blast the drifting rocks. Do not crash.', keys: '← → turn · ↑ thrust · Space shoots', make: rocks },
+  { id: 'road', name: 'Road crossing', about: 'Get across the busy road.', keys: 'Arrows or W A S D', make: road },
+  { id: 'three', name: 'Three in a row', about: 'Beat the computer at X and O.', keys: 'Click a square · or arrows and Space', make: three, record: 'Wins' },
 ];
 
 /* ---- small pictures for the menu */
@@ -494,17 +764,54 @@ const ICONS = {
   mines: (g) => { for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) box(g, 8 + x * 28, 8 + y * 28, 25, 25, (x + y) % 3 ? '#35276e' : '#120e26'); text(g, '2', 20, 27, 18, '#3dff8a'); g.fillStyle = '#ff4d6d'; g.beginPath(); g.arc(48, 48, 8, 0, 7); g.fill(); box(g, 70, 68, 2, 16, '#eaf0ff'); box(g, 72, 68, 9, 7, '#ff4d6d'); },
   merge: (g) => [[8, 8, '#2f5fd0', '8'], [50, 8, '#22b062', '64'], [8, 50, '#c9a21a', '128'], [50, 50, '#e0386a', '2']].forEach(([x, y, c, n]) => { box(g, x, y, 38, 38, c); text(g, n, x + 19, y + 25, n.length > 2 ? 15 : 18, '#fff'); }),
   hopper: (g) => { box(g, 62, 0, 20, 30, '#2ee088'); box(g, 62, 68, 20, 28, '#2ee088'); box(g, 22, 40, 20, 20, '#ffd45c'); box(g, 34, 44, 5, 5, '#fff'); box(g, 42, 52, 8, 6, '#ff7a1f'); },
+  wolf: (g) => { box(g, 0, 80, 96, 16, '#1a1740'); box(g, 0, 80, 96, 3, '#6b3dff'); box(g, 22, 52, 36, 20, '#9aa3c7'); box(g, 52, 42, 20, 16, '#c3cae6'); box(g, 66, 46, 8, 6, '#c3cae6'); box(g, 54, 36, 5, 7, '#c3cae6'); box(g, 64, 36, 5, 7, '#c3cae6'); box(g, 26, 70, 7, 10, '#6f789c'); box(g, 50, 70, 7, 10, '#6f789c'); box(g, 10, 50, 14, 6, '#9aa3c7'); box(g, 78, 62, 12, 18, '#5a4a9a'); },
+  virus: (g) => { g.fillStyle = '#22e5ff'; g.beginPath(); g.arc(48, 48, 14, 0, 7); g.fill(); g.fillStyle = '#ff3d6b'; g.beginPath(); g.arc(22, 24, 11, 0, 7); g.fill(); g.beginPath(); g.arc(74, 70, 11, 0, 7); g.fill(); g.strokeStyle = '#ff3d6b'; g.lineWidth = 3; for (const [x, y] of [[22, 24], [74, 70]]) for (let k = 0; k < 8; k++) { const a = k * 0.785; g.beginPath(); g.moveTo(x + Math.cos(a) * 11, y + Math.sin(a) * 11); g.lineTo(x + Math.cos(a) * 18, y + Math.sin(a) * 18); g.stroke(); } text(g, 'T', 48, 58, 22, '#07040f'); },
+  memory: (g) => { [[8, 8, '#2b2160', '★'], [50, 8, '#17102e', '?'], [8, 50, '#17102e', '?'], [50, 50, '#12301f', '♥']].forEach(([x, y, c, s]) => { box(g, x, y, 38, 38, c); text(g, s, x + 19, y + 28, 24, s === '?' ? '#4a37a0' : '#ffd45c'); }); },
+  rocks: (g) => { g.strokeStyle = '#eaf0ff'; g.lineWidth = 3; g.beginPath(); [[12, 30], [30, 14], [52, 20], [56, 40], [40, 54], [16, 48]].forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.stroke(); g.strokeStyle = '#22e5ff'; g.beginPath(); g.moveTo(70, 66); g.lineTo(82, 90); g.lineTo(70, 84); g.lineTo(58, 90); g.closePath(); g.stroke(); box(g, 69, 50, 3, 8, '#ffd45c'); },
+  road: (g) => { box(g, 0, 20, 96, 56, '#1c1a2e'); box(g, 0, 20, 96, 6, '#14391f'); box(g, 0, 70, 96, 6, '#14391f'); box(g, 10, 36, 34, 14, '#ff4d6d'); box(g, 52, 54, 34, 14, '#ffd45c'); box(g, 38, 74, 14, 14, '#9aa3c7'); },
+  three: (g) => { g.strokeStyle = '#4a37a0'; g.lineWidth = 4; for (const v of [32, 64]) { g.beginPath(); g.moveTo(v, 8); g.lineTo(v, 88); g.stroke(); g.beginPath(); g.moveTo(8, v); g.lineTo(88, v); g.stroke(); } text(g, 'X', 20, 28, 26, '#22e5ff'); text(g, 'O', 48, 56, 26, '#ff3d9a'); text(g, 'X', 76, 84, 26, '#22e5ff'); },
 };
-
+/* ---- how to play: shown the first time, and from the Rules button */
+const RULES = {
+  snake: { goal: 'Eat apples to grow longer. The longer you get, the higher your score.', steps: ['Steer with the arrow keys or W A S D.', 'Each apple is 10 points and makes you grow.', 'The game ends if you touch a wall or your own tail.'], tip: 'Plan your turns early. Staying near the middle gives you room.' },
+  stack: { goal: 'Make full rows. A full row disappears and gives points.', steps: ['← → move the piece, ↑ turns it.', '↓ makes it fall faster, Space drops it at once.', 'It ends when the pile reaches the top.'], tip: 'Clearing several rows at once gives more points.' },
+  bricks: { goal: 'Break every brick with the ball.', steps: ['Move the paddle with the mouse or ← →.', 'Press Space or click to launch the ball.', 'Do not let the ball fall below the paddle.'], tip: 'Where the ball hits the paddle changes its angle.' },
+  duel: { goal: 'Be the first to 7 points against the computer.', steps: ['Move your paddle with the mouse or ↑ ↓.', 'Send the ball past the computer to score.', 'Every match you win is counted on the card.'], tip: 'Hit the ball with the edge of the paddle for a sharp angle.' },
+  defender: { goal: 'Shoot the aliens before they reach the ground.', steps: ['Move with the mouse or ← →.', 'Space or click shoots.', 'You lose if they land or hit you.'], tip: 'Shoot the lowest row first.' },
+  mines: { goal: 'Dig every safe square without touching a mine.', steps: ['Click a square to dig it.', 'Right-click or press F to put a flag on a square you think has a mine.', 'A number shows how many mines touch that square.'], tip: 'Start in a corner and work from the numbers.' },
+  merge: { goal: 'Slide tiles so equal numbers join. Reach 2048.', steps: ['Slide everything with the arrow keys or W A S D.', 'Two equal tiles join into one with double the number.', 'It ends when nothing can move.'], tip: 'Keep your biggest tile in one corner.' },
+  hopper: { goal: 'Fly through the gaps between the pipes.', steps: ['Space, ↑ or a click makes you flap up.', 'You fall when you do not flap.', 'Touching a pipe or the ground ends the game.'], tip: 'Short, steady taps are easier than big ones.' },
+  wolf: { goal: 'Run as far as you can.', steps: ['Space, ↑ or a click makes the wolf jump.', 'Hold ↓ to duck under the bats.', 'You get faster as you go. Touching anything ends the run.'], tip: 'Jump a little early, not at the last moment.', thoren: 'Thoren rule: the run is fair. Nothing appears out of nowhere, and the first rocks are far apart.' },
+  virus: { goal: 'Protect the Thoren core. Pop the viruses before they reach it.', steps: ['Click or tap a red virus to pop it. 10 points each.', 'Do not click the green files. They are safe, and you lose a heart if you hit one.', 'A virus that reaches the core costs a heart. You have three.'], tip: 'Pop the ones closest to the core first.', thoren: 'Thoren rule: safe files are always green with a check mark, and viruses are always red.' },
+  memory: { goal: 'Find all 8 pairs in as few moves as you can.', steps: ['Click a card, or move with the arrows and press Space.', 'Turn over two. If they match they stay open.', 'If not, they turn back. Remember where they were.'], tip: 'Fewer moves give a bonus at the end.' },
+  rocks: { goal: 'Shoot the rocks. Big ones break into smaller ones.', steps: ['← → turn the ship, ↑ pushes it forward.', 'Hold Space to shoot.', 'You have three lives. When you leave one side you come back on the other.'], tip: 'Small rocks give more points. Keep moving.' },
+  road: { goal: 'Get across all the lanes to the top.', steps: ['Move one square at a time with the arrow keys.', 'Cars kill the frog and you lose a life. You have three.', 'Each crossing is 50 points, and the cars get faster.'], tip: 'Wait on the grass in the middle and look.' },
+  three: { goal: 'Get three of your X in a row.', steps: ['Click a square, or move with the arrows and press Space.', 'You go first. The computer plays O.', 'Rows, columns and corners all count.'], tip: 'Take the middle square first.' },
+};
+let helpOpen = false;
+function howto(on) {
+  helpOpen = on;
+  const box = $('howto');
+  box.classList.toggle('on', on);
+  if (!on) return;
+  const r = RULES[current.id] || { goal: current.about, steps: [current.keys], tip: '' };
+  box.innerHTML = '<h2>HOW TO PLAY</h2><div><b>' + current.name + '.</b> ' + r.goal + '</div><ol>' + r.steps.map((s) => '<li>' + s + '</li>').join('') + '</ol>' +
+    (r.tip ? '<div class="tip">Tip: ' + r.tip + '</div>' : '') + '<div class="rule">Keys: ' + current.keys + '. P pauses, Esc goes back.' + (r.thoren ? '<br>' + r.thoren : '') + '</div><button id="gotit">Got it</button>';
+  $('gotit').onclick = () => { howto(false); screen.focus(); };
+}
 /* ---- running a game */
 const screen = $('screen'), g = screen.getContext('2d');
 let current = null, game = null, state = 'menu', last = 0, frame = 0;
-const bestOf = (id) => read('arcade.best.' + id);
+// The best score is kept as it happens, so leaving a game half way does not lose it.
+const seen = {};
+const bestOf = (id) => (id in seen ? seen[id] : (seen[id] = read('arcade.best.' + id)));
+const keepBest = (id, v) => { seen[id] = v; save('arcade.best.' + id, v); };
 
 function menu() {
+  helpOpen = false; document.getElementById('howto').classList.remove('on');
   state = 'menu'; cancelAnimationFrame(frame); held.clear();
   document.body.classList.remove('playing');
-  $('games').innerHTML = GAMES.map((x) => '<button class="card" data-id="' + x.id + '"><canvas width="96" height="96"></canvas><b>' + x.name + '</b><span>' + x.about + '</span><em>' + (x.record || 'Best') + ': ' + bestOf(x.id) + '</em></button>').join('');
+  $('games').innerHTML = GAMES.map((x) => '<button class="card" data-id="' + x.id + '"><canvas width="96" height="96"></canvas><b>' + x.name + '</b>' + (x.thoren ? '<i class="mk">Made by Thoren</i>' : '') + '<span>' + x.about + '</span><em>' + (x.record || 'Best') + ': ' + bestOf(x.id) + '</em></button>').join('');
   for (const card of $('games').children) ICONS[card.dataset.id](card.querySelector('canvas').getContext('2d'));
 }
 function note(title, line) {
@@ -515,6 +822,7 @@ function note(title, line) {
 function paint() {
   g.clearRect(0, 0, W, H);
   game.draw(g);
+  if (!current.record && game.score > bestOf(current.id)) keepBest(current.id, game.score);
   $('score').textContent = 'Score ' + game.score;
   $('info').textContent = current.name + ' · ' + (current.record || 'Best') + ' ' + bestOf(current.id);
 }
@@ -524,6 +832,8 @@ function start(x) {
   $('keys').textContent = x.keys + ' · P pauses · Esc back';
   note(x.name.toUpperCase(), 'Press Space or click to start');
   paint(); screen.focus();
+  // The first time a game is opened, its rules are shown.
+  howto(!read('arcade.seen.' + x.id)); save('arcade.seen.' + x.id, 1);
 }
 function run() {
   state = 'play'; note(''); last = performance.now(); cancelAnimationFrame(frame); frame = requestAnimationFrame(tick);
@@ -535,8 +845,8 @@ function pause() {
 function finish() {
   state = 'over'; held.clear();
   // The duel keeps the number of matches won; the others keep the highest score.
-  if (current.record) { if (game.won) save('arcade.best.' + current.id, bestOf(current.id) + 1); }
-  else if (game.score > bestOf(current.id)) save('arcade.best.' + current.id, game.score);
+  if (current.record) { if (game.won) keepBest(current.id, bestOf(current.id) + 1); }
+  else if (game.score > bestOf(current.id)) keepBest(current.id, game.score);
   paint(); note(game.won ? 'YOU WIN' : 'GAME OVER', 'Score ' + game.score + ' · Space or click to play again');
   jingle(game.won ? [523, 659, 784, 1046] : [392, 330, 262, 196]);
 }
@@ -551,6 +861,7 @@ function tick(now) {
   frame = requestAnimationFrame(tick);
 }
 function go() {
+  if (helpOpen) { howto(false); screen.focus(); return; }
   if (state === 'ready' || state === 'paused') run();
   else if (state === 'over') { start(current); run(); }
 }
@@ -585,6 +896,7 @@ addEventListener('blur', pause);
 $('games').addEventListener('click', (e) => { const card = e.target.closest('.card'); if (card) start(GAMES.find((x) => x.id === card.dataset.id)); });
 $('back').addEventListener('click', menu);
 $('again').addEventListener('click', () => { start(current); });
+$('help').addEventListener('click', () => { if (state === 'play') pause(); howto(true); });
 const soundLabel = () => { $('sound').textContent = quiet ? 'Sound off' : 'Sound on'; };
 $('sound').addEventListener('click', () => { quiet = !quiet; save('arcade.quiet', quiet ? 1 : 0); soundLabel(); screen.focus(); });
 soundLabel();
