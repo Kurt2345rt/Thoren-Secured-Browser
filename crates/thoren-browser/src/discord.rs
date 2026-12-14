@@ -4,8 +4,10 @@
 //! What can be seen is kept narrow on purpose:
 //! - private tabs: nothing at all;
 //! - adult pages: only "Browsing" and a timer;
-//! - video and music sites: the site, the title (drug words blanked) and a link;
-//! - every other site: only its name, never the page's title or address.
+//! - video and music sites, and public pages such as a Roblox game: the title (drug words
+//!   blanked), a picture and a link to that page;
+//! - every other site: its name and a link to its front page only, never the page you are on.
+//! Sites that could break Discord's rules (gambling, drugs, piracy, cheats, IP loggers) get no link.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Write};
@@ -28,6 +30,12 @@ const MEDIA: &[(&str, &str)] = &[
     ("vimeo.com", "Vimeo"), ("dailymotion.com", "Dailymotion"), ("bilibili.com", "Bilibili"), ("tiktok.com", "TikTok"),
     ("spotify.com", "Spotify"), ("soundcloud.com", "SoundCloud"),
 ];
+/// Pages anyone can open and that carry nothing personal: the start of the path, per site.
+const PUBLIC: &[(&str, &str, &str)] = &[
+    ("roblox.com", "/games/", "Roblox"), ("store.steampowered.com", "/app/", "Steam"), ("wikipedia.org", "/wiki/", "Wikipedia"),
+];
+/// In a site's name, these mean: say the name, but give no link to click.
+const NO_LINK: &[&str] = &["casino", "gambl", "poker", "bet365", "1xbet", "stake.", "torrent", "pirate", "warez", "crack", "cheat", "exploit", "hack", "grabify", "iplogger", "nitro", "weed", "cannabis", "drug", "shabu", "kush"];
 /// Anywhere in an address, these mean "show nothing about it". Better to hide one site too many.
 const ADULT_HOST: &[&str] = &["porn", "xvideos", "xnxx", "xhamster", "redtube", "spankbang", "hentai", "rule34", "onlyfans", "chaturbate", "stripchat", "brazzers", "xxx", "sex", "fapello", "eporner", "motherless", "camsoda", "livejasmin", "erome", "nsfw", "fansly", "xnudes", "javhd", "missav"];
 /// Whole words in a title or path.
@@ -41,7 +49,10 @@ pub struct Card {
     pub details: String,
     pub state: String,
     pub link: Option<String>,
-    pub watching: bool,
+    /// A picture of what is open (a video's own), shown large with the logo in its corner.
+    pub picture: Option<String>,
+    /// Discord's kind of activity: 0 playing, 2 listening, 3 watching.
+    pub kind: u8,
     /// The timer starts again when this changes.
     pub site: String,
 }
@@ -80,7 +91,13 @@ fn fit(text: &str) -> String {
 }
 
 fn plain(site: &str) -> Card {
-    Card { details: "Browsing".into(), state: String::new(), link: None, watching: false, site: site.into() }
+    Card { details: "Browsing".into(), state: String::new(), link: None, picture: None, kind: 0, site: site.into() }
+}
+
+/// A site that is only named, with a way to its front page.
+fn named(host: String) -> Card {
+    let link = (!NO_LINK.iter().any(|w| host.contains(w)) && host.len() <= 100).then(|| format!("https://{host}/"));
+    Card { details: fit(&format!("Browsing {host}")), state: "with Thoren Browser".into(), link, picture: None, kind: 0, site: host }
 }
 
 /// What to show for the tab in front. None: show nothing.
@@ -100,12 +117,21 @@ pub fn card(address: &str, title: &str, private: bool) -> Option<Card> {
     }
     let media = MEDIA.iter().filter(|(d, _)| host == *d || host.ends_with(&format!(".{d}"))).max_by_key(|(d, _)| d.len());
     let Some((_, name)) = media else {
-        return Some(Card { details: "Browsing".into(), state: fit(&format!("on {host}")), link: None, watching: false, site: host });
+        let public = PUBLIC.iter().find(|(d, start, _)| (host == *d || host.ends_with(&format!(".{d}"))) && url.path().starts_with(start) && url.path().len() <= 300);
+        let Some((_, _, name)) = public else { return Some(named(host)) };
+        let title = title.trim().strip_suffix(&format!(" - {name}")).unwrap_or(title.trim());
+        let link = Some(format!("https://{host}{}", url.path()));
+        return Some(Card { details: fit(&blank_drugs(title)), state: format!("on {name}"), link, picture: None, kind: 0, site: host });
     };
+    let mut video = None;
     let link = if name.starts_with("YouTube") {
         let id = url.query_pairs().find(|(k, _)| k == "v").map(|(_, v)| v.into_owned()).filter(|v| v.len() <= 20 && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'));
         match id {
-            Some(v) if url.path() == "/watch" => Some(format!("https://{host}/watch?v={v}")),
+            Some(v) if url.path() == "/watch" => {
+                let link = format!("https://{host}/watch?v={v}");
+                video = Some(v);
+                Some(link)
+            }
             _ if url.path().starts_with("/shorts/") || host == "youtu.be" => Some(format!("https://{host}{}", url.path())),
             _ => None,
         }
@@ -115,7 +141,7 @@ pub fn card(address: &str, title: &str, private: bool) -> Option<Card> {
     let link = link.filter(|l| l.len() <= 500);
     // A title is only shown for something being watched or heard, not for feeds and searches.
     let Some(link) = link else {
-        return Some(Card { details: "Browsing".into(), state: format!("on {name}"), link: None, watching: false, site: host });
+        return Some(Card { details: format!("Browsing {name}"), state: "with Thoren Browser".into(), link: Some(format!("https://{host}/")), picture: None, kind: 0, site: host });
     };
     // "(3) Song - YouTube" is "Song".
     let title = title.trim();
@@ -124,12 +150,16 @@ pub fn card(address: &str, title: &str, private: bool) -> Option<Card> {
         _ => title,
     };
     let title = title.strip_suffix(&format!(" - {name}")).unwrap_or(title);
-    Some(Card { details: fit(&blank_drugs(title)), state: format!("on {name}"), link: Some(link), watching: true, site: host })
+    let clean = blank_drugs(title);
+    // No picture for a title that had to be blanked.
+    let picture = video.filter(|_| clean == title).map(|v| format!("https://i.ytimg.com/vi/{v}/hqdefault.jpg"));
+    let kind = if matches!(*name, "Spotify" | "SoundCloud" | "YouTube Music") { 2 } else { 3 };
+    Some(Card { details: fit(&clean), state: format!("on {name}"), link: Some(link), picture, kind, site: host })
 }
 
 fn activity(card: &Card, since: u64) -> Value {
     let mut a = json!({
-        "type": if card.watching { 3 } else { 0 },
+        "type": card.kind,
         "details": card.details,
         "timestamps": {"start": since},
         "assets": {"large_image": LOGO, "large_text": "Thoren Browser"},
@@ -137,13 +167,41 @@ fn activity(card: &Card, since: u64) -> Value {
     if !card.state.is_empty() {
         a["state"] = card.state.clone().into();
     }
+    // The site's own icon sits in the corner; a video's picture takes the big place instead.
+    if let Some(picture) = &card.picture {
+        a["assets"] = json!({"large_image": picture, "large_text": card.details, "small_image": LOGO, "small_text": "Thoren Browser"});
+    } else if card.site.contains('.') {
+        a["assets"]["small_image"] = format!("https://www.google.com/s2/favicons?domain={}&sz=128", card.site).into();
+        a["assets"]["small_text"] = card.site.clone().into();
+    }
     if let Some(link) = &card.link {
-        a["buttons"] = json!([{"label": "Watch this", "url": link}]);
+        let label = match (card.kind, format!("Visit {}", card.site)) {
+            (3, _) => "Watch this".to_string(),
+            (2, _) => "Listen too".to_string(),
+            (_, visit) if visit.chars().count() <= 32 => visit,
+            _ => "Visit this site".to_string(),
+        };
+        a["buttons"] = json!([{"label": label, "url": link}]);
+        // Newer Discord also opens it from the title and the picture.
+        a["details_url"] = link.clone().into();
+        a["assets"]["large_url"] = link.clone().into();
     }
     a
 }
 
-fn exchange(pipe: &mut File, op: u32, body: &Value) -> std::io::Result<()> {
+/// For a Discord that does not know the newer fields.
+fn simpler(mut activity: Value) -> Value {
+    if let Some(a) = activity.as_object_mut() {
+        a.remove("details_url");
+        if let Some(assets) = a.get_mut("assets").and_then(Value::as_object_mut) {
+            assets.remove("large_url");
+        }
+    }
+    activity
+}
+
+/// Sends one message and reads the answer. False: Discord answered that it would not take it.
+fn exchange(pipe: &mut File, op: u32, body: &Value) -> std::io::Result<bool> {
     let body = body.to_string().into_bytes();
     let mut frame = op.to_le_bytes().to_vec();
     frame.extend((body.len() as u32).to_le_bytes());
@@ -152,12 +210,13 @@ fn exchange(pipe: &mut File, op: u32, body: &Value) -> std::io::Result<()> {
     let mut head = [0u8; 8];
     pipe.read_exact(&mut head)?;
     let length = u32::from_le_bytes([head[4], head[5], head[6], head[7]]).min(1 << 20);
-    pipe.read_exact(&mut vec![0u8; length as usize])?;
+    let mut answer = vec![0u8; length as usize];
+    pipe.read_exact(&mut answer)?;
     // 2 is Discord closing the connection.
     if u32::from_le_bytes([head[0], head[1], head[2], head[3]]) == 2 {
         return Err(std::io::ErrorKind::ConnectionAborted.into());
     }
-    Ok(())
+    Ok(!String::from_utf8_lossy(&answer).contains("\"evt\":\"ERROR\""))
 }
 
 fn connect() -> Option<File> {
@@ -189,8 +248,12 @@ fn run() -> Sender<Option<Value>> {
             }
             let Some(open) = pipe.as_mut() else { continue };
             nonce += 1;
-            let body = json!({"cmd": "SET_ACTIVITY", "args": {"pid": std::process::id(), "activity": want}, "nonce": nonce.to_string()});
-            if exchange(open, 1, &body).is_ok() {
+            let body = |activity: &Option<Value>| json!({"cmd": "SET_ACTIVITY", "args": {"pid": std::process::id(), "activity": activity}, "nonce": nonce.to_string()});
+            let mut answer = exchange(open, 1, &body(&want));
+            if matches!(answer, Ok(false)) {
+                answer = exchange(open, 1, &body(&want.clone().map(simpler)));
+            }
+            if answer.is_ok() {
                 dirty = false;
             } else {
                 pipe = None;
@@ -237,10 +300,11 @@ mod tests {
     #[test]
     fn a_video_is_shown_with_its_title_and_a_clean_link() {
         let c = card("https://www.youtube.com/watch?v=abc123&list=PL1&t=5", "(2) A song - YouTube", false).unwrap();
-        assert_eq!((c.details.as_str(), c.state.as_str(), c.watching), ("A song", "on YouTube", true));
+        assert_eq!((c.details.as_str(), c.state.as_str(), c.kind), ("A song", "on YouTube", 3));
+        assert_eq!(c.picture.as_deref(), Some("https://i.ytimg.com/vi/abc123/hqdefault.jpg"));
         assert_eq!(c.link.as_deref(), Some("https://youtube.com/watch?v=abc123"));
         let home = card("https://www.youtube.com/", "YouTube", false).unwrap();
-        assert_eq!((home.state.as_str(), home.link), ("on YouTube", None));
+        assert_eq!((home.details.as_str(), home.link.as_deref()), ("Browsing YouTube", Some("https://youtube.com/")));
     }
 
     #[test]
@@ -251,7 +315,13 @@ mod tests {
             assert_eq!((c.details.as_str(), c.state.as_str(), c.link), ("Browsing", "", None), "{url}");
         }
         let mail = card("https://mail.google.com/mail/u/0/#inbox/secret", "Inbox - someone@example.com", false).unwrap();
-        assert_eq!((mail.details.as_str(), mail.state.as_str(), mail.link), ("Browsing", "on mail.google.com", None));
+        // Only the front page: never the page that is open.
+        assert_eq!((mail.details.as_str(), mail.link.as_deref()), ("Browsing mail.google.com", Some("https://mail.google.com/")));
+        let game = card("https://www.roblox.com/games/920587237/Adopt-Me?privateServerLinkCode=secret", "Adopt Me! - Roblox", false).unwrap();
+        assert_eq!((game.details.as_str(), game.link.as_deref()), ("Adopt Me!", Some("https://roblox.com/games/920587237/Adopt-Me")));
+        for url in ["https://bigcasino.com/play", "https://grabify.link/x", "https://thepiratebay.org/"] {
+            assert_eq!(card(url, "x", false).unwrap().link, None, "{url}");
+        }
         for url in ["http://192.168.1.1/admin", "file:///C:/secret.txt", "http://localhost:3000/"] {
             assert_eq!(card(url, "secret", false).unwrap().state, "", "{url}");
         }

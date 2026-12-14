@@ -322,7 +322,7 @@ const PAGES = {
         S.win ? tog('link_check', 'Check links before you click', 'Warns when you point at or highlight a risky link. Checked on this PC, nothing is sent') : '',
         S.win ? tog('devtools_warning', 'Warn before developer tools', 'Asks every time, because scammers get people to paste code there that steals their accounts') : '',
         S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
-        S.win ? tog('discord_presence', 'Show on Discord what I am watching', 'Off by default. Friends see the site, and for videos and music the title and a link. Adult pages show only a timer, private tabs show nothing, and other sites show just their name') : '',
+        S.win ? tog('discord_presence', 'Show on Discord what I am watching', 'Off by default. Friends see the site and can click to open it. Videos, music and public game pages also show the title and open that page; other sites open only their front page. Adult pages show only a timer and private tabs show nothing') : '',
         S.win ? row('Keep history for', 'Older visits are deleted when the browser starts', seg('history_keep', [['forever', 'Forever'], ['3months', '3 months'], ['month', '1 month'], ['week', '1 week'], ['day', '1 day']])) : tog('save_passwords', 'Offer to save passwords', 'Off by default. A password manager is safer')) +
       (S.win ? '<h2>Stop being followed</h2>' + card(
         tog('block_3p_cookies', 'Block third-party cookies', 'Other companies inside a page cannot keep a cookie on you. Turn off if a sign-in box inside a page fails. Needs a restart'),
