@@ -149,6 +149,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("block_clipboard", Kind::Bool, "true"),
     // stop at free tunnel addresses such as trycloudflare.com (see TUNNELS)
     ("tunnel_warn", Kind::Bool, "true"),
+    // Off until asked for: tells the Discord program on this PC what is open (discord.rs).
+    ("discord_presence", Kind::Bool, "false"),
     // all traffic goes through this proxy: http://host:port or socks5://host:port. Empty is none
     ("proxy_server", Kind::Text(120), ""),
     // ask before a download a page starts by itself (dlguard.rs)

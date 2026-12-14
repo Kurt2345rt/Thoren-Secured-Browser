@@ -28,6 +28,7 @@ mod media;
 mod volume;
 mod translate;
 mod devices;
+mod discord;
 mod ocr;
 mod tasks;
 mod unzip;
@@ -373,6 +374,7 @@ struct App {
     tasks_at: Option<Instant>,
     /// The picture Screenshot to text is being drawn on, and how many were taken.
     ocr_png: Option<Vec<u8>>,
+    presence: discord::Presence,
     /// A picture was right-clicked: its box on the page (x y w h) and the page's size, read at once.
     ocr_direct: Option<(f64, f64, f64, f64, f64, f64)>,
     ocr_waiting: bool,
@@ -3096,6 +3098,7 @@ impl App {
         self.save_session(false);
         self.gaming_tick();
         self.watch_audio();
+        self.update_presence();
         self.save_blocked_total();
         self.offer_crash_restore();
         self.save_memory();
@@ -3387,6 +3390,7 @@ fn main() {
         clarity_sent: 0,
         tasks_at: None,
         ocr_png: None,
+        presence: Default::default(),
         ocr_direct: None,
         ocr_waiting: false,
         volumes: Default::default(),
