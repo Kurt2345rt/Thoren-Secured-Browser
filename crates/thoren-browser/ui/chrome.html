@@ -158,7 +158,7 @@ body.still #shields.hit .s, body.still #shields.hit::after { animation: none; }
 
 /* Gaming mode: a lit button, a moving neon line under the toolbar, dimmed icons on sleeping tabs. */
 #gxside { display: none; }
-body.gaming #gxside { display: inline-flex; }
+body.gaming #gxside, body.sideon #gxside { display: inline-flex; }
 body.gaming #gx { color: #fff; background: linear-gradient(135deg, #ff2d78, #8b5cff); box-shadow: 0 0 12px #ff2d7880; }
 #neon { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; display: none; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb, #8b5cff, #ff2d78); background-size: 200% 100%; animation: neon 4s linear infinite; }
 body.gaming #neon { display: block; }
@@ -265,7 +265,7 @@ document.addEventListener('load', (e) => {
   <button id="shields" class="icon" title="Thoren Shields"><svg class="s" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg><span id="count"></span></button>
   <div class="sep"></div>
   <button id="gx" class="icon" title="Gaming mode (Ctrl+Shift+G)"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg></button>
-  <button id="gxside" class="icon" title="Expand or collapse the gaming sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
+  <button id="gxside" class="icon" title="Expand or collapse the sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
   <button id="bmk" class="icon" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
   <button id="bat" title="Battery"><svg viewBox="0 0 24 24"><rect x="2.500" y="7.500" width="16" height="9" rx="2"/><path d="M21 10.500v3"/><rect class="lvl" id="batlvl" x="4" y="9" width="13" height="6" rx="1"/></svg><span id="batv"></span></button>
   <button id="castbtn" class="icon" title="Casting: click to see or stop" style="display:none;color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
@@ -535,6 +535,7 @@ function render() {
   $('dl').querySelector('.dlbar i').style.width = (all ? Math.min(100, going.reduce((n, d) => n + (d.total ? d.got : 0), 0) * 100 / all) : 100) + '%';
   $('bmk').className = 'icon' + (S.drawer === 'bookmarks' || S.drawer === 'reading' ? ' active' : '');
   document.body.classList.toggle('gaming', !!S.gaming);
+  document.body.classList.toggle('sideon', !!S.sideOn);
   document.body.classList.toggle('still', !S.settings.animations || !S.awake);
   $('gx').title = (S.gaming ? 'Turn off gaming mode' : 'Turn on gaming mode') + ' (Ctrl+Shift+G)';
   // Grayed at the gaming tab limit. Still clickable, so it can say why.

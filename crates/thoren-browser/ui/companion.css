@@ -1,0 +1,125 @@
+/* Cub, the companion in the corner of the new tab page. Small and quiet: a round button until opened. */
+.cchipbtn { position: fixed; left: 16px; bottom: 16px; z-index: 30; width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--text);
+  background: conic-gradient(var(--accent) calc(var(--p, 0) * 1%), var(--line-soft) 0); transition: transform .15s; }
+.cchipbtn::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; background: color-mix(in srgb, var(--panel) 92%, #000); }
+.cchipbtn:hover { transform: scale(1.06); }
+.cchipbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.cchipbtn svg { position: absolute; inset: 5px; width: 36px; height: 36px; }
+.cchipbtn u { position: absolute; top: -3px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: var(--on-accent, #fff); font-weight: 700; font-size: 10px; line-height: 16px; text-align: center; text-decoration: none; box-sizing: border-box; }
+body.kid .cchipbtn, body.private .cchipbtn { display: none; }
+
+.cpanel { position: fixed; left: 16px; bottom: 70px; z-index: 31; width: 356px; max-height: calc(100vh - 90px); overflow-y: auto; box-sizing: border-box; padding: 14px 14px 10px; border-radius: 12px;
+  background: var(--panel); border: 1px solid var(--line); box-shadow: 0 14px 40px #0009; color: var(--text); font-size: 12.5px; opacity: 0; transform: translateY(8px) scale(.98); transform-origin: bottom left; transition: opacity .16s, transform .16s; scrollbar-width: thin; }
+.cpanel.on { opacity: 1; transform: none; }
+.cpanel .cx { position: absolute; top: 6px; right: 8px; width: 26px; height: 26px; border: 0; border-radius: 6px; background: transparent; color: var(--sub); font-size: 18px; line-height: 1; cursor: pointer; }
+.cpanel .cx:hover { background: var(--hover); color: var(--text); }
+.cstage { position: relative; height: 190px; display: flex; justify-content: center; align-items: flex-end; margin-bottom: 4px; }
+.cslot { width: 150px; height: 140px; cursor: pointer; transform-origin: 50% 90%; }
+.cpet { fill: none; stroke: none; stroke-width: 0; overflow: visible; }
+.cslot .cpet { width: 100%; height: 100%; }
+.cslot { animation: cbob 3.2s ease-in-out infinite; }
+.cbubble { position: absolute; top: 0; left: 50%; width: max-content; max-width: 290px; transform: translate(-50%, 4px); padding: 6px 11px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line-soft); color: var(--text); font-size: 12px; line-height: 1.35; text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 2; }
+.cbubble.on { opacity: 1; transform: translate(-50%, 0); }
+.cbubble::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 8px; height: 8px; margin-left: -4px; transform: rotate(45deg); background: var(--raised); border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+.cfx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.cfx span { position: absolute; bottom: 70px; font-size: 20px; opacity: 0; animation: crise 1.5s ease-out forwards; }
+
+.cname { display: flex; align-items: baseline; gap: 8px; padding-right: 22px; }
+.cname b, .cname input { font-size: 16px; font-weight: 700; color: var(--text); }
+.cname input { width: 9em; padding: 1px 5px; border: 1px solid var(--accent); border-radius: 6px; background: var(--field, var(--bg)); outline: none; font-family: inherit; }
+.cname span { color: var(--sub); font-size: 12px; }
+.cage { margin: 2px 0 9px; color: var(--sub); font-size: 11.5px; }
+.cxp, .cbar, .ctreat { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 8px; margin: 5px 0; color: var(--sub); font-size: 11.5px; }
+.cxp { grid-template-columns: 1fr; gap: 3px; }
+.cxp span { color: var(--text); }
+.cxp em { font-style: normal; text-align: right; }
+.cxp { position: relative; }
+.cxp em { position: absolute; right: 0; top: 0; }
+.cxp span { max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbar em { font-style: normal; text-align: right; }
+.cpanel i { display: block; height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.cpanel i b { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .4s; }
+.cbar b.f { background: #f0a23c; }
+.cbar b.m { background: #4cc38a; }
+.ctreat { grid-template-columns: 1fr 120px; margin-top: 8px; }
+.ctreat i b { background: var(--muted); }
+.cline { display: flex; gap: 6px; margin: 9px 0 4px; }
+.cline span { flex: 1; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: color-mix(in srgb, var(--raised) 70%, transparent); text-align: center; font-size: 12px; color: var(--sub); }
+.cline b { color: var(--text); font-size: 13px; }
+
+.ctabs { display: flex; gap: 2px; margin: 10px 0 8px; border-bottom: 1px solid var(--line-soft); }
+.ctabs button { flex: 1; padding: 7px 0 8px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--sub); font-weight: 600; font-size: 12px; cursor: pointer; margin-bottom: -1px; }
+.ctabs button:hover { color: var(--text); }
+.ctabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.cbody { min-height: 150px; max-height: 214px; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; padding: 3px 3px 3px 2px; }
+.cgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.cfood { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px 5px; border: 1px solid var(--line-soft); border-radius: 9px; background: color-mix(in srgb, var(--raised) 60%, transparent); color: var(--sub); font-size: 22px; line-height: 1.1; cursor: pointer; transition: border-color .12s, transform .1s; }
+.cfood small { font-size: 9.5px; line-height: 1.2; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
+.cfood:hover:not(:disabled) { border-color: var(--muted); }
+.cfood:active:not(:disabled) { transform: scale(.96); }
+.cfood:disabled { opacity: .38; cursor: default; }
+.cfood.rar1 { border-color: #4cc38a66; } .cfood.rar2 { border-color: #4c9bff77; } .cfood.rar3 { border-color: #c06bffaa; box-shadow: inset 0 0 12px #c06bff22; }
+.cfood u { position: absolute; top: 2px; right: 3px; font-weight: 700; font-size: 10px; line-height: 1; color: var(--text); text-decoration: none; }
+.cchips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.cchip { padding: 3px 8px; border: 1px solid var(--line-soft); border-radius: 999px; background: transparent; color: var(--muted); font-size: 11px; cursor: default; }
+button.cchip { cursor: pointer; color: var(--sub); }
+.cchip.on { color: var(--text); border-color: var(--muted); }
+button.cchip.on { background: var(--hover); }
+.cempty { margin: 22px 8px; text-align: center; color: var(--sub); line-height: 1.5; }
+.cnew { margin: 0 0 8px; color: var(--sub); font-size: 11.5px; }
+.forms { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cform { display: flex; flex-direction: column; align-items: center; padding: 4px 2px 5px; border: 1px solid var(--line-soft); border-radius: 9px; }
+.cform svg { width: 100%; height: 56px; }
+.cform small { font-size: 9px; color: var(--sub); text-align: center; line-height: 1.2; min-height: 22px; }
+.cform.now { border-color: var(--accent); }
+.cform.lock svg { filter: brightness(0) opacity(.28); }
+.cdiary p { margin: 0 0 9px; line-height: 1.55; color: var(--sub); }
+.cdiary b { color: var(--text); }
+.cdiary h4 { margin: 10px 0 5px; font-size: 11.5px; color: var(--text); }
+.cnote { min-height: 16px; margin-top: 5px; color: var(--sub); font-size: 11px; text-align: center; }
+.cfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 2px; }
+.cfoot button { padding: 4px 2px; border: 0; background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+.cfoot button:hover { color: var(--text); text-decoration: underline; }
+.cadopt { text-align: center; padding: 6px 6px 2px; }
+.cadopt h3 { margin: 4px 0 6px; font-size: 16px; }
+.cadopt p { margin: 0 0 12px; color: var(--sub); line-height: 1.5; }
+.cadopt input { width: 58%; padding: 7px 10px; margin-right: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--field, var(--bg)); color: var(--text); font: inherit; text-align: center; }
+.cadopt input:focus { outline: none; border-color: var(--accent); }
+.cmain { padding: 7px 14px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.cmain:hover { filter: brightness(1.1); }
+.wob .eggbody { transform-origin: 80px 135px; animation: cwobble 2.4s ease-in-out infinite; }
+
+/* what the cub does */
+.tails { transform-origin: 108px 112px; animation: cwag 1.4s ease-in-out infinite; }
+.eyes { transform-origin: 80px 64px; animation: cblink 4.6s infinite; }
+.twk { animation: ctwinkle 2.2s ease-in-out infinite; }
+.wings { transform-origin: 80px 90px; animation: cflap 3s ease-in-out infinite; }
+.cslot.hop { animation: chop .55s ease-out 2; }
+.cslot.chew { animation: cchew .28s ease-in-out 6; }
+.cslot.shake { animation: cshake .12s linear 8; }
+.cslot.shiver { animation: cshake .08s linear 12; }
+.cslot.dance { animation: cdance .5s ease-in-out 4; }
+.cslot.spin { animation: cspin .8s ease-in-out 2; }
+.cslot.hic { animation: chic .3s ease-out 3; }
+.cslot.doze { animation: cdoze 2.2s ease-in-out infinite; }
+.cslot.grow { animation: cgrow 1.2s ease-out 2; }
+.cslot svg.lookl .head { transform: translateX(-3px); } .cslot svg.lookr .head { transform: translateX(3px); }
+.cslot svg.bounce { animation: chop .5s ease-out 1; }
+.head { transition: transform .35s; }
+@keyframes cbob { 50% { transform: translateY(-3px); } }
+@keyframes cwag { 50% { transform: rotate(9deg); } }
+@keyframes cblink { 0%, 94%, 100% { transform: scaleY(1); } 96.500% { transform: scaleY(.1); } }
+@keyframes ctwinkle { 50% { opacity: .25; } }
+@keyframes cflap { 50% { transform: scaleX(.93); } }
+@keyframes chop { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(-14px) scale(1.04); } }
+@keyframes cchew { 50% { transform: scale(1.04, .94); } }
+@keyframes cshake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes cdance { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-7deg) translateY(-6px); } 75% { transform: rotate(7deg) translateY(-6px); } }
+@keyframes cspin { to { transform: rotate(360deg); } }
+@keyframes chic { 50% { transform: translateY(-9px); } }
+@keyframes cdoze { 50% { transform: translateY(2px) rotate(-3deg); } }
+@keyframes cgrow { 40% { transform: scale(1.18); filter: brightness(1.6); } }
+@keyframes crise { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), -110px) scale(1.15); } }
+@keyframes cwobble { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .cslot, .tails, .eyes, .twk, .wings, .wob .eggbody, .cfx span { animation: none !important; } .cfx span { opacity: 1; } }
+@media (max-width: 560px) { .cpanel { left: 8px; right: 8px; width: auto; } }

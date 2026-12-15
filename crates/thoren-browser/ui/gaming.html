@@ -3,6 +3,10 @@
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 :root { --gx: #ff2d6f; --gx2: #8b5cff; --rail: 48px; --pw: 292px; }
+/* The sidebar without gaming mode: the browser's own accent, and nothing about games. */
+body.plain { --gx: var(--accent); --gx2: var(--accent); }
+body.plain #rail [data-panel="control"], body.plain #rail [data-panel="themes"], body.plain #rail [data-panel="keys"], body.plain #rail [data-panel="ambient"], body.plain #rail [data-cmd="arcade"], body.plain #rail [data-cmd="quit"] { display: none; }
+body:not(.plain) #rail [data-plain] { display: none; }
 html, body { height: 100%; overflow: hidden; background: var(--side); user-select: none; }
 body { position: relative; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
 body::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 1px; background: var(--line); pointer-events: none; }
@@ -427,12 +431,14 @@ const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 
 const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
 /* Panels that belong together share one icon and a small bar of tabs at the top, so the strip stays short. */
 const GROUPS = { perf: ['control', 'tabs', 'cleaner'] };
+const PLAIN_GROUPS = { perf: ['tabs', 'cleaner'] };
 const SUBNAME = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner' };
 const HEAD = { control: 'perf' };
+const PLAIN_HEAD = { tabs: 'perf' };
 const groupOf = (id) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(id));
-$('g-gx').innerHTML = button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes);
+$('g-gx').innerHTML = button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes) + button('data-panel="tabs" data-plain', 'Tabs and cleaner', I.tabs);
 $('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-cmd="snapshot" id="shot" hidden', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-panel="keys" id="keys"', 'Keyboard and mouse sounds', I.keys) + button('data-panel="ambient" id="muteall"', 'Sound: mute everything, volume boost, calm sounds', I.sound);
-$('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit);
+$('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit) + button('data-cmd="off" data-plain', 'Hide sidebar', I.multitask);
 for (const id of ['back', 'reload', 'totab']) $(id).innerHTML = icon(I[id]);
 $('unload').innerHTML = icon(I.power);
 $('shut').innerHTML = icon(I.close);
@@ -934,10 +940,15 @@ $('grip').addEventListener('pointerdown', (e) => {
 
 let tabsKey = '', last = '';
 window.__gx = (d) => {
+  document.body.classList.toggle('plain', !d.gaming);
+  // Without gaming mode the strip has no limiters, and Tabs and Cleaner share one button.
+  GROUPS.perf = (d.gaming ? ['control', 'tabs', 'cleaner'] : PLAIN_GROUPS.perf);
+  for (const k of Object.keys(HEAD)) delete HEAD[k];
+  Object.assign(HEAD, d.gaming ? { control: 'perf' } : PLAIN_HEAD);
   amDuck(!!d.duck);
   const s = d.settings;
   const app = d.app ? d.panel : '';
-  const page = app ? 'app' : d.panel || 'control';
+  const page = app ? 'app' : d.panel || (d.gaming ? 'control' : 'tabs');
   document.body.classList.toggle('open', d.open);
   document.body.classList.toggle('tucked', !!d.tucked);
   document.body.classList.toggle('app', !!app);
@@ -971,7 +982,7 @@ window.__gx = (d) => {
   $('mode').innerHTML = icon(floating ? I.overlay : I.multitask);
   $('mode').title = floating ? 'Overlay mode: the panel floats over the page. Click for multitask mode' : 'Multitask mode: the page makes room for the panel. Click for overlay mode';
   $('mode').setAttribute('aria-label', $('mode').title);
-  $('title').textContent = d.app ? d.app.name : TITLES[page] || 'Gaming mode';
+  $('title').textContent = d.app ? d.app.name : TITLES[page] || (d.gaming ? 'Gaming mode' : 'Sidebar');
   { const g = d.app ? '' : groupOf(page); const sub = $('subtabs'); sub.hidden = !g; if (g) { const html = GROUPS[g].map((id) => '<button data-panel="' + id + '"' + (id === page ? ' class="on"' : '') + '>' + SUBNAME[id] + '</button>').join(''); if (sub.dataset.k !== html) { sub.dataset.k = html; sub.innerHTML = html; } } }
   if (d.app) { $('back').disabled = !d.app.canBack; $('loading').textContent = 'Opening ' + d.app.name + '…'; }
   if (page !== last) {

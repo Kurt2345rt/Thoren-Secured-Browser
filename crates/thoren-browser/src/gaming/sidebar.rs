@@ -35,6 +35,8 @@ const APPS: &[(&str, &str, &str)] = &[
 ];
 /// Panels the sidebar page draws itself.
 const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "ambient", "keys", "setup"];
+/// The panels of the sidebar when it is on without gaming mode: the rest are about games.
+const PLAIN_PANELS: &[&str] = &["tabs", "cleaner", "notes", "setup"];
 /// The settings the sidebar may change.
 const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_clicks", "gx_boost"];
 /// The typing sounds offered in the sidebar (the same as on the Settings page).
@@ -166,6 +168,11 @@ fn load_notes() -> Value {
 impl App {
     // ------------------------------------------------------------------ size and movement
 
+    /// Whether a panel may be opened now: apps always, the panels about games only in gaming mode.
+    fn panel_ok(&self, name: &str) -> bool {
+        self.find_app(name).is_some() || (PANELS.contains(&name) && (self.gaming_on() || PLAIN_PANELS.contains(&name)))
+    }
+
     fn floating(&self) -> bool {
         self.settings.s("gx_mode") == "overlay"
     }
@@ -240,7 +247,11 @@ impl App {
 
     /// Slides the sidebar to where the switch and the open panel say it should be.
     pub(super) fn sync_side(&mut self) {
-        let to = if !self.gaming_on() { 0.0 } else if self.gx.side.open { 2.0 } else { 1.0 };
+        // Gaming mode went off but the sidebar stays: a panel about games closes.
+        if self.gx.side.open && !self.panel_ok(&self.gx.side.panel) {
+            self.gx.side.open = false;
+        }
+        let to = if !self.side_active() { 0.0 } else if self.gx.side.open { 2.0 } else { 1.0 };
         if self.gx.side.to == to {
             return;
         }
@@ -363,7 +374,7 @@ impl App {
             self.grab_missing_icons();
             // A docked panel comes back where it was left.
             let last = self.settings.s("gx_panel").to_string();
-            if !self.floating() && !last.is_empty() {
+            if !self.floating() && !last.is_empty() && (self.panel_ok(&last) || is_app(&last)) {
                 self.gx.side.panel = last;
                 self.gx.side.open = true;
             }
@@ -400,13 +411,13 @@ impl App {
     }
 
     pub(crate) fn side_panel_open(&self) -> bool {
-        self.gaming_on() && self.gx.side.open
+        self.side_active() && self.gx.side.open
     }
 
     /// Opens a panel, or closes it when it is the one already open.
     pub(super) fn open_panel(&mut self, name: &str) {
         let app = self.find_app(name);
-        if !self.gaming_on() || (app.is_none() && !PANELS.contains(&name)) {
+        if !self.side_active() || !self.panel_ok(name) {
             return;
         }
         if self.gx.side.open && self.gx.side.panel == name {
@@ -460,7 +471,8 @@ impl App {
         } else {
             let last = self.gx.side.panel.clone();
             let gone = is_app(&last) && self.find_app(&last).is_none();
-            let last = if last.is_empty() || gone { "control".to_string() } else { last };
+            let first = if self.gaming_on() { "control" } else { "tabs" };
+            let last = if last.is_empty() || gone || !(is_app(&last) || self.panel_ok(&last)) { first.to_string() } else { last };
             self.open_panel(&last);
         }
     }
@@ -561,7 +573,7 @@ impl App {
 
     /// Adds one and tells the sidebar's add box how it went. Only while gaming mode is on.
     fn add_own_site(&mut self, title: &str, address: &str) {
-        if !self.gaming_on() {
+        if !self.side_active() {
             return;
         }
         let problem = match self.settings.add_side_site(title, address) {
@@ -590,7 +602,7 @@ impl App {
     }
 
     fn remove_own_site(&mut self, url: &str) {
-        if self.gaming_on() {
+        if self.side_active() {
             self.settings.remove_side_site(url);
             self.settings.save();
             self.forget_icon(url);
@@ -603,7 +615,7 @@ impl App {
 
     /// Puts an app on the strip or takes it off. Only while gaming mode is on.
     pub(crate) fn toggle_side_app(&mut self, id: &str) {
-        if !self.gaming_on() || app_of(id).is_none() {
+        if !self.side_active() || app_of(id).is_none() {
             return;
         }
         let chosen = self.settings.s("gx_apps");
@@ -613,8 +625,17 @@ impl App {
             list.push(id);
         }
         let list = list.join(",");
-        self.change_setting("gx_apps", &json!(list));
-        self.push_side();
+        self.side_choice("gx_apps", &json!(list));
+    }
+
+    /// A choice made in the strip's menu: saved and shown at once, without redoing every setting
+    /// (which made the open menu and the pages flicker with each tick).
+    fn side_choice(&mut self, key: &str, value: &Value) {
+        if self.settings.set_any(key, value) {
+            self.drop_hidden_apps();
+            self.refresh_pages(); // saves, lays out, and lets an open new tab or Settings page follow
+            self.push_side();
+        }
     }
 
     /// An app taken off the strip stops too: nothing would be left to close it with.
@@ -627,7 +648,7 @@ impl App {
 
     /// Right-click on the strip: on an app, what to do with it; anywhere else, which apps to show.
     fn side_menu(&mut self, app: &str, x: f64, y: f64) {
-        if !self.gaming_on() {
+        if !self.side_active() {
             return;
         }
         let chosen = self.settings.s("gx_apps");
@@ -659,7 +680,11 @@ impl App {
         items.push(json!({"label": "Icon position", "sub": radio("gx-place", "gx_apps_place", &[("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")])}));
         items.push(json!({"label": "Icon size", "sub": radio("gx-size", "gx_icon_size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])}));
         items.push(json!({"label": "Panel mode", "sub":radio("gx-mode", "gx_mode", &[("multitask", "Multitask (side by side)"), ("overlay", "Overlay (over the page)")])}));
-        items.push(item("settings", "gaming", "Gaming settings", ""));
+        if self.gaming_on() {
+            items.push(item("settings", "gaming", "Gaming settings", ""));
+        } else {
+            items.push(item("gx-hide", "", "Hide sidebar", ""));
+        }
         let (e, top) = (self.edge(), self.top_h());
         // Beside the strip of icons, never over it.
         self.show_menu(items, e + x.max(RAIL + 4.0), e + top + y);
@@ -668,9 +693,8 @@ impl App {
 
     /// Panel mode, icon position and icon size. Only while gaming mode is on.
     fn set_side_option(&mut self, key: &str, value: &str) {
-        if self.gaming_on() {
-            self.change_setting(key, &json!(value));
-            self.push_side();
+        if self.side_active() {
+            self.side_choice(key, &json!(value));
         }
     }
 
@@ -691,6 +715,11 @@ impl App {
             "gx-size" => self.set_side_option("gx_icon_size", arg),
             "gx-mode" => self.set_side_option("gx_mode", arg),
             "gx-addpage" => self.add_current_page(),
+            "gx-hide" => self.change_setting("side_on", &json!(false)),
+            "gx-sidebar" => {
+                let on = !self.settings.b("side_on");
+                self.change_setting("side_on", &json!(on));
+            }
             "gx-limits" => {
                 if !(self.gx.side.open && self.gx.side.panel == "control") {
                     self.open_panel("control");
@@ -771,6 +800,8 @@ impl App {
                 let f = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
                 self.side_menu(&s("app"), f("x"), f("y"));
             }
+            // The button at the foot of the strip: gaming mode off, or in plain browsing the sidebar itself.
+            "off" if !self.gaming_on() => self.change_setting("side_on", &json!(false)),
             "off" | "toggle" => self.toggle_gaming(),
             "panel" => self.open_panel(&s("name")),
             "toggle-panel" => self.toggle_side_panel(),
@@ -1013,7 +1044,7 @@ impl App {
             "sounds": SOUNDS, "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(),
             "open": side.open, "tucked": self.tucked() && !side.peek, "panel": side.panel, "app": app, "width": self.panel_w(),
             "loaded": loaded, "muteAll": side.mute_all, "wallpaper": wallpaper::version(),
-            "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),
+            "gaming": self.gaming_on(), "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),
             "cpu": self.gx.cpu, "memory": self.gx.memory, "totalMemory": crate::limits::total_memory(), "speed": self.gx.speed,
             "outsiders": self.gx.outsiders, "canShot": self.active_tab().is_some_and(|t| !pages::is_internal(&t.url)), "tabs": tabs, "duck": !self.audio_ids.is_empty(), "settings": settings,
             // What auto tune is doing right now, and the processor limit really in force.

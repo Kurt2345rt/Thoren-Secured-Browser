@@ -42,7 +42,7 @@ Each service below sees your internet address, as any website does.
 
 The AI is off unless you turn it on.
 
-- The basic helper and the free models run on your PC. What you type is not sent anywhere. A site is visited only when you ask the AI to open or search something.
+- The basic helper and the free models run on your PC. What you type is not sent anywhere, with one exception: when you ask the basic helper a question and it looks the answer up on the web, only that question is sent to DuckDuckGo and Wikipedia, and Thoren then reads a few of the pages they point to, as a browser would. This is on by default and can be turned off in Settings ("Let Thoren AI look things up on the web"). It is never done on a kids profile. A site is otherwise visited only when you ask the AI to open or search something.
 - If you add your own Claude key, your question, your profile name and the text of pages you ask about go to Anthropic.
 - Downloads: Thoren Engine comes from GitHub and models come from ollama.com.
 

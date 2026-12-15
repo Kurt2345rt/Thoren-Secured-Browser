@@ -103,7 +103,9 @@ button.face:hover em, button.face:focus-visible em { opacity: 1; }
 .pair > span { color: var(--muted); font-size: 12px; min-width: 74px; text-align: right; }
 .pair .soft.on { border-color: var(--accent); background: var(--accent-soft); }
 .choice b { display: block; font-size: 15px; margin-bottom: 6px; } .choice span { color: var(--sub); font-size: 12.5px; line-height: 1.55; display: block; }
-.person { width: 168px; padding: 22px 12px 16px; }
+.person { width: 168px; padding: 21px 11px 15px; border: 2px solid var(--line); border-radius: 12px; }
+.person:hover { border-color: var(--muted); }
+.person:focus-within { border-color: var(--accent); }
 .person .pick { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; font-size: 14px; font-weight: 700; }
 .person .pick span.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .person .edit { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; opacity: 0; }

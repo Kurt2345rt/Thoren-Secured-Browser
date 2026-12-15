@@ -291,6 +291,7 @@ const PAGES = {
         row('Address bar shows', 'The full address, or only the site name', seg('url_display', [['full', 'Full address'], ['domain', 'Site only']])),
         tog('show_home', 'Show home button', 'A button that opens your home page'),
         tog('show_bookmarks_bar', 'Show bookmarks bar', 'Your bookmarks under the address bar. Drag to reorder, right-click for more'),
+        tog('side_on', 'Show sidebar', 'A slim strip on the left with your chat and social sites, open tabs, notes and a cleaner. Off unless you turn it on. Right-click the strip to choose its apps'),
         slider('drawer_width', 'Side panel width', 'You can also drag the left edge of the panel', 300, 640, 10, ' px')) +
       '<h2>Toolbar buttons</h2>' + card(
         tog('show_shields_btn', 'Shields button', 'The shield with the number of blocked items'),
@@ -302,6 +303,7 @@ const PAGES = {
         row('Sites under the search box', 'Your own list, your bookmarks, or recently visited. Add and arrange your own sites on the new tab page', seg('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hide']])),
         row('Recently visited list', 'Only kept while "Recent" is chosen. Private tabs are never listed', '<button class="btn" data-act="clear-recent">Clear list</button>'),
         tog('newtab_stats', 'Show protection stats', 'What Thoren blocked for you'),
+        tog('newtab_companion', 'Show Cub, the companion', 'A small wolf cub in the corner of the new tab page. It finds food as Thoren blocks ads and trackers. Kept on this PC only'),
         S.gaming
           ? '<div class="row u bgrow"><div class="t"><b>Gaming background</b><span>Gaming mode is on, so these show behind the search box. Your normal background comes back when it is off</span></div>' + gamingPicker('data-seg="gx_background"', S.settings.gx_background) + '</div>'
           : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
@@ -342,6 +344,7 @@ const PAGES = {
       '<h2>Site permissions check-up</h2>' + permissions() +
       '<h2>Thoren AI</h2>' + card(
         tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key')) : '') +
+        (S.settings.thoren_ai ? tog('ai_web', 'Let Thoren AI look things up on the web', 'When you ask a question it cannot answer itself, it sends only that question to DuckDuckGo and Wikipedia, reads a few pages and answers from them. Never on a kids profile. Off: it searches in a tab instead') : '') +
       '<h2>Protection</h2>' + card(
         tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
         tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),

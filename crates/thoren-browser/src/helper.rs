@@ -140,6 +140,34 @@ pub fn choices(text: &str) -> Option<Vec<String>> {
     (rest.contains(" or ") || rest.contains(',') || text.contains("between")).then_some(all).filter(|all| (2..=12).contains(&all.len()))
 }
 
+/// Words that mean the question is about the browser or the person, not the world.
+const OURS: &[&str] = &["this", "page", "site", "tab", "tabs", "article", "you", "your", "yourself", "my", "thoren", "time", "date", "today", "browser", "password", "passwords", "history", "download", "downloads", "bookmark", "bookmarks", "settings", "gaming", "game", "theme", "mode", "screen", "window", "scroll", "zoom", "safe", "summarize"];
+
+/// Asked outright to look something up: "look up red pandas", "search the web for the tallest tree".
+pub fn web_request(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches(['.', '!']).trim();
+    const LEADS: &[&str] = &["search the web and tell me about ", "search the web and summarize ", "search the web and summarise ", "search the web for ", "search the internet for ", "search online for ", "look online for ", "what does the web say about ", "find information about ", "find information on ", "find out about ", "find out ", "look up ", "lookup ", "research ", "tell me about "];
+    let rest = LEADS.iter().find_map(|lead| text.strip_prefix(lead))?.trim().trim_end_matches('?').trim();
+    let rest = rest.strip_prefix("the ").unwrap_or(rest);
+    (!rest.is_empty() && rest.chars().count() <= 200 && !rest.split(|c: char| !c.is_alphanumeric()).any(|w| OURS.contains(&w))).then(|| rest.to_string())
+}
+
+/// A question about the world: "who was Ada Lovelace?", "how tall is Everest". The whole question.
+pub fn web_question(text: &str) -> Option<String> {
+    let text = text.trim().trim_end_matches(['.', '!']).trim();
+    const LEADS: &[&str] = &["what is ", "what are ", "what was ", "what were ", "what's ", "who is ", "who was ", "who are ", "who were ", "who's ", "when did ", "when was ", "when is ", "where is ", "where are ", "where was ", "why is ", "why are ", "why do ", "why does ", "why did ", "how many ", "how much ", "how old ", "how tall ", "how far ", "how long ", "how does ", "how did ", "define ", "meaning of "];
+    if !LEADS.iter().any(|l| text.starts_with(l)) || text.chars().count() > 200 || text.split_whitespace().count() < 2 {
+        return None;
+    }
+    (!text.split(|c: char| !c.is_alphanumeric()).any(|w| OURS.contains(&w.to_lowercase().as_str()))).then(|| text.to_string())
+}
+
+/// Talk the helper cannot place that is still a question or a sentence: worth a look on the web.
+pub fn askable(text: &str) -> bool {
+    let text = text.trim();
+    text.chars().count() <= 200 && (text.ends_with('?') || text.split_whitespace().count() >= 3) && !text.split(|c: char| !c.is_alphanumeric()).any(|w| OURS.contains(&w.to_lowercase().as_str()))
+}
+
 /// "what does this page say about shipping": the thing asked about.
 pub fn page_topic(text: &str) -> Option<String> {
     let text = text.trim().trim_end_matches(['?', '.', '!']);

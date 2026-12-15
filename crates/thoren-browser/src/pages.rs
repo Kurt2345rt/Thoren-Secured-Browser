@@ -23,6 +23,8 @@ const PLAYER: &str = include_str!("../ui/player.html");
 const TASKS_PAGE: &str = include_str!("../ui/tasks.html");
 const WIDGETS_JS: &str = include_str!("../ui/widgets.js");
 const WIDGETS_CSS: &str = include_str!("../ui/widgets.css");
+const COMPANION_JS: &str = include_str!("../ui/companion.js");
+const COMPANION_CSS: &str = include_str!("../ui/companion.css");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const LOGO: &[u8] = include_bytes!("../../../assets/logo.png");
 const LEGAL_JS: &str = include_str!("../ui/legal.js");
@@ -87,6 +89,10 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
         ("history", "api/history") => respond(200, "application/json", Cow::Owned(crate::history::json_newest_first().into_bytes())),
         ("newtab", "api/widgets") => respond(200, "application/json", Cow::Owned(assets.widgets.read().unwrap().clone().into_bytes())),
         ("newtab", "widgets.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(WIDGETS_JS.as_bytes())),
+        ("newtab", "companion.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(COMPANION_JS.as_bytes())),
+        ("newtab", "companion.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(COMPANION_CSS.as_bytes())),
+        // Only the new tab page may read the companion; it is kept in this profile only.
+        ("newtab", "api/companion") => respond(200, "application/json", Cow::Owned(crate::store::load_companion().into_bytes())),
         ("newtab", "widgets.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(WIDGETS_CSS.as_bytes())),
         ("newtab", "wallpaper") => match crate::wallpaper::read() {
             Some((mime, bytes)) => respond(200, mime, Cow::Owned(bytes)),

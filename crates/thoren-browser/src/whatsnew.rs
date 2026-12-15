@@ -2,27 +2,18 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Profiles: each person gets their own history, bookmarks, passwords and settings, with a name and a picture.",
-    "A new welcome, with a choice of Simple or Gaming mode.",
-    "Thoren AI in the side panel, off until you turn it on. Free models run on your own PC.",
-    "A check that tells you whether your PC can run the AI, and a way to remove it again.",
-    "Safety: password leak check and health, a stop for sign-ins on the wrong site, new website warning and secure DNS.",
-    "Reader view and read aloud (F9).",
-    "Real site logos on the new tab page, and a clearer page when a site cannot be reached.",
-    "The menu now stays with its button when the window changes size.",
-    "New: a Privacy Policy and Terms of use.",
-    "Kids profiles: a family password, safe websites with their real logos, screen time that a parent can add to or stop for the day, and a readable list of what they visited.",
-    "Choosing a profile from the Profiles tab opens it at once, and says so if it cannot.",
-    "The browser looks right at small window sizes.",
-    "Gaming mode: the Thoren wolf blinks with RGB eyes on the home page and in the switch animation.",
-    "A cleaner home page: weather, calendar and news wait behind Show widgets.",
-    "Logos that are all white now show on a dark square, and tabs no longer look asleep.",
-    "Fixed: password boxes on the Profiles tab could not be typed in.",
+    "New: Cub, a wolf cub companion in the corner of the new tab page. Every 25 ads and trackers Thoren blocks, it finds food. Feed it, buy more with bones, and watch it grow through 32 forms.",
+    "Cub has about 70 foods and drinks, many reactions and sounds, daily streaks, and remembers its birthday from the day you adopt it. It is kept on this PC only, and you can hide it.",
+    "A sidebar for the normal browser, off until you turn it on (Settings or the menu).",
+    "Thoren AI can now answer questions from the web, with sources. It stays off until you turn it on.",
+    "Closing the last tab asks if you want to leave Thoren.",
+    "The wolf blinks on the normal home page, and Show widgets looks and moves better.",
+    "Fixed: ticking apps in the sidebar menu no longer flickers.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.2";
+pub const FOR: &str = "2.0.0.3";
 
 #[cfg(test)]
 mod tests {

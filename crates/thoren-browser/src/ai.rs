@@ -55,10 +55,12 @@ pub enum Ask {
     About(String),
     /// Find and mark these words on the page.
     Find(String),
+    /// Looked up on the web, and answered from what was read there.
+    Web(String),
     Unknown,
 }
 
-const HELP: &str = "Here is what I can do:\n• Summarize a page, count its words or read it aloud\n• \"What does this page say about shipping?\"\n• Tell you if a site is safe\n• \"Search YouTube for lofi\", \"play jazz on Spotify\"\n• \"What tabs are open?\", \"switch to YouTube\", \"close the reddit tab\"\n• Back, reload, scroll, zoom, full screen, print, bookmark\n• Sums (\"15% off 80\"), units (\"10 km to miles\") and \"days until Christmas\"\n• Make a strong password, or pick between things\n• Open history, downloads or settings, and turn gaming mode on or off";
+const HELP: &str = "Here is what I can do:\n• Summarize a page, count its words or read it aloud\n• \"What does this page say about shipping?\"\n• Tell you if a site is safe\n• \"Search YouTube for lofi\", \"play jazz on Spotify\"\n• \"What tabs are open?\", \"switch to YouTube\", \"close the reddit tab\"\n• Back, reload, scroll, zoom, full screen, print, bookmark\n• Look things up on the web: \"look up red pandas\" or \"who was Ada Lovelace?\", answered from what it reads, with its sources\n• Sums (\"15% off 80\"), units (\"10 km to miles\") and \"days until Christmas\"\n• Make a strong password, or pick between things\n• Open history, downloads or settings, and turn gaming mode on or off";
 
 /// Sites that can be opened by name.
 const SITES: &[(&str, &str)] = &[
@@ -246,7 +248,10 @@ fn read(typed: &str) -> Ask {
     if let Some(ask) = clever(text) {
         return ask;
     }
-    for lead in ["search the web for ", "search the internet for ", "search online for ", "search for ", "search ", "google ", "look up "] {
+    if let Some(q) = helper::web_request(text) {
+        return Ask::Web(q);
+    }
+    for lead in ["search for ", "search ", "google "] {
         if let Some(rest) = text.strip_prefix(lead) {
             return Ask::Search(rest.trim().to_string());
         }
@@ -263,6 +268,9 @@ fn read(typed: &str) -> Ask {
     if let Some(answer) = suggest::calculate(sum) {
         return Ask::Sum(format!("= {answer}"));
     }
+    if let Some(q) = helper::web_question(text) {
+        return Ask::Web(q);
+    }
     let words: Vec<&str> = text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let has = |any: &[&str]| any.iter().any(|w| words.contains(w));
     let phrase = |any: &[&str]| any.iter().any(|p| text.contains(p));
@@ -277,7 +285,7 @@ fn read(typed: &str) -> Ask {
         return Ask::Offer("Yes, I am an AI, not a person. Right now I am the basic helper: I run the browser, do sums and read the page in front of you.");
     }
     if phrase(&["who are you", "what are you", "your name"]) {
-        return Ask::Offer("I am Thoren AI, the helper built into Thoren Browser. I run only on this PC, so nothing you type leaves it. Right now I am the basic helper: I know the browser, sums, units and the page in front of you.");
+        return Ask::Offer("I am Thoren AI, the helper built into Thoren Browser. I run on this PC, and what you type stays here, except when you ask me to look something up: then only that question goes to DuckDuckGo and Wikipedia. Right now I am the basic helper: I know the browser, sums, units, the page in front of you, and I can look things up on the web.");
     }
     if phrase(&["are you smart", "are you stupid", "are you dumb"]) || has(&["stupid", "dumb", "useless", "idiot"]) {
         return Ask::Offer("Fair enough: the basic helper only knows the browser. A free model on your PC understands far more.");
@@ -397,7 +405,7 @@ pub fn command(typed: &str) -> Option<Ask> {
         Ask::Date => count <= 6 && has(&["date", "day is"]),
         Ask::Coin => count <= 6,
         Ask::Pick(..) => count <= 8,
-        Ask::Summarize | Ask::Say(_) | Ask::Offer(_) | Ask::Models | Ask::Joke | Ask::Help | Ask::Unknown => false,
+        Ask::Summarize | Ask::Say(_) | Ask::Offer(_) | Ask::Models | Ask::Joke | Ask::Help | Ask::Web(_) | Ask::Unknown => false,
     };
     plain.then_some(ask)
 }
@@ -513,6 +521,8 @@ pub struct Chat {
     /// The model has been given a page's words for this question.
     read: bool,
     read_private: bool,
+    /// The pages the last web answer came from, for its "Open" buttons.
+    sources: Vec<String>,
 }
 
 /// The sentences that carry the most of what the page is about, in their own order.
@@ -588,6 +598,41 @@ impl App {
 
     fn ai_say(&self, text: &str) {
         self.ai_answer(text, &[]);
+    }
+
+    /// Looks a question up on the web, and answers from what was read there (webanswer.rs).
+    fn ai_web(&mut self, question: &str) {
+        let search = format!("search {question}");
+        if crate::family::window_is_kid() {
+            return self.ai_say("Looking things up on the web is not available on a kids profile.");
+        }
+        if !self.settings.b("ai_web") {
+            return self.ai_answer("Web lookups are off. You can turn them on in Settings, or I can search in a tab.", &[("Search in a tab", &search)]);
+        }
+        let shown: String = question.chars().take(80).collect();
+        self.ai_say(&format!("Looking up \"{shown}\" on the web..."));
+        let (proxy, nav, asked) = (self.proxy.clone(), self.nav.clone(), question.to_string());
+        std::thread::spawn(move || {
+            let found = crate::webanswer::lookup(&asked, &|u: &str| !crate::flagged(u, &nav));
+            let _ = proxy.send_event(crate::Ev::AiWeb(asked, found));
+        });
+    }
+
+    /// What the web lookup found.
+    pub(crate) fn ai_web_done(&mut self, question: &str, found: Result<crate::webanswer::Found, String>) {
+        let search = format!("search {question}");
+        match found {
+            Ok(found) => {
+                self.ai.sources = found.sources.iter().map(|(_, url)| url.clone()).collect();
+                let hosts: Vec<&str> = found.sources.iter().map(|(host, _)| host.as_str()).collect();
+                let text = format!("From the web:\n\u{2022} {}\n\nSources: {}", found.points.join("\n\u{2022} "), hosts.join(", "));
+                let opens: Vec<(String, String)> = found.sources.iter().take(2).enumerate().map(|(i, (host, _))| (format!("Open {host}"), format!("open source {}", i + 1))).collect();
+                let mut offer: Vec<(&str, &str)> = opens.iter().map(|(label, ask)| (label.as_str(), ask.as_str())).collect();
+                offer.push(("Search in a tab", &search));
+                self.ai_answer(&text, &offer);
+            }
+            Err(why) => self.ai_answer(&why, &[("Search in a tab", &search)]),
+        }
     }
 
     /// The web page in front, if it is one.
@@ -863,6 +908,14 @@ impl App {
         if !self.settings.b("thoren_ai") {
             return;
         }
+        // The "Open" buttons under a web answer.
+        if let Some(n) = typed.trim().to_lowercase().strip_prefix("open source ").and_then(|n| n.trim().parse::<usize>().ok()) {
+            if let Some(url) = n.checked_sub(1).and_then(|i| self.ai.sources.get(i)).cloned() {
+                self.ai_say(&format!("Opening {}.", crate::shields::host_of(&url)));
+                self.open_tab(&url, false);
+                return;
+            }
+        }
         self.ai_stop();
         let engine = self.settings.s("ai_engine").to_string();
         let model = engine == "claude" || engine == "local";
@@ -879,7 +932,7 @@ impl App {
         };
         // Nothing chosen yet, a model on this PC, and talk the helper cannot manage: the model
         // answers, from now on. Choosing the basic helper in the panel stops this.
-        if engine == "auto" && matches!(ask, Ask::Unknown | Ask::Offer(_)) {
+        if engine == "auto" && matches!(ask, Ask::Unknown | Ask::Offer(_) | Ask::Web(_)) {
             if let Some(found) = model_here() {
                 self.ai_use("local", &found);
                 return self.ai_model_ask(&typed, history, req, page);
@@ -894,6 +947,8 @@ impl App {
             }
             Ask::Help => self.ai_say(HELP),
             Ask::Say(text) => self.ai_say(&text),
+            Ask::Web(question) => self.ai_web(&question),
+            Ask::Unknown if helper::askable(&typed) => self.ai_web(typed.trim()),
             Ask::Unknown => {
                 let search = format!("search {}", typed.trim());
                 self.ai_answer("That is more than the basic helper can answer. A free AI model on your PC can chat about anything, or I can look it up on the web.", &[SMARTER, ("Search the web", &search)]);
@@ -1360,7 +1415,14 @@ mod tests {
         }
         assert_eq!(command("how do i go back to windows 10"), None);
         assert!(!several("search tom and jerry") && several("search who wrote it, and name your source"));
-        assert_eq!(understand("search the web for red pandas"), Ask::Search("red pandas".into()));
+        assert_eq!(understand("search red pandas"), Ask::Search("red pandas".into()));
+        assert_eq!(understand("search the web for red pandas"), Ask::Web("red pandas".into()));
+        assert_eq!(understand("look up the tallest tree"), Ask::Web("tallest tree".into()));
+        assert_eq!(understand("who was Ada Lovelace?"), Ask::Web("who was ada lovelace?".into()));
+        assert_eq!(understand("what do red pandas eat"), Ask::Unknown);
+        assert!(helper::askable("what do red pandas eat") && !helper::askable("what does this page say"));
+        assert!(!matches!(understand("what is 15% of 80"), Ask::Web(_)) && !matches!(understand("what is the time"), Ask::Web(_)) && !matches!(understand("what is thoren"), Ask::Web(_)));
+        assert!(!matches!(understand("who are you"), Ask::Web(_)) && !matches!(understand("tell me about yourself"), Ask::Web(_)));
         assert!(is_order("Now go back to it") && is_order("can you open the first one") && !is_order("why do cats purr"));
     }
 

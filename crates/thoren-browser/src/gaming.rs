@@ -109,6 +109,11 @@ impl App {
         self.settings.b("gaming_mode") || self.gx.game.is_some()
     }
 
+    /// The sidebar is on: with gaming mode, or by its own switch in Settings (off unless chosen).
+    pub(crate) fn side_active(&self) -> bool {
+        self.gaming_on() || self.settings.b("side_on")
+    }
+
     /// Gaming mode is on and the limiters apply right now.
     fn limiting(&self) -> bool {
         self.gaming_on() && (!self.settings.b("gx_only_away") || self.gx.away)
@@ -242,7 +247,7 @@ impl App {
     /// Brings the processor cap, network speeds, muting and the sidebar in line with the settings.
     /// Safe to call at any time; only changes are sent.
     pub(crate) fn apply_gaming(&mut self) {
-        let on = self.gaming_on();
+        let on = self.side_active();
         self.side_switched(on);
         self.sync_side();
         if !on {

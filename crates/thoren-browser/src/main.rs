@@ -22,6 +22,7 @@ mod security;
 mod ai;
 mod brain;
 mod helper;
+mod webanswer;
 mod engine;
 mod pc;
 mod whatsnew;
@@ -192,6 +193,8 @@ pub enum Ev {
     DomainAge(String, Option<i64>),
     /// The words of a page, for Thoren AI.
     AiPage(String, bool),
+    /// What a web lookup found, for the question that was asked.
+    AiWeb(String, Result<webanswer::Found, String>),
     /// The words of the page asked about, for the question with this number.
     AiWords(u64, String),
     /// A model is answering the question with this number.
@@ -1415,6 +1418,11 @@ impl App {
 
     fn close_tab(&mut self, id: u32) {
         let Some(i) = self.tab_index(id) else { return };
+        // The last tab closing the browser is asked about first, like pressing X. A tab handed to
+        // another window leaves without asking.
+        if self.tabs.len() == 1 && !self.handing_off {
+            return self.ask_close();
+        }
         // Closing one half of split view leaves the other in front.
         let partner = self.partner_of(id);
         if partner.is_some() {
@@ -3153,7 +3161,7 @@ impl App {
                 let key = s("key");
                 let gaming = key == "gx_background" && self.gaming_on();
                 let widget = matches!(key.as_str(), "newtab_widgets" | "widgets" | "weather_place" | "weather_unit" | "news_sources" | "weather_country" | "holiday_country" | "weather_region" | "my_days");
-                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
+                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_companion" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
                     if let Some(val) = v.get("value") {
                         self.change_setting(&key, val);
                         self.lists_changed();
@@ -3162,6 +3170,9 @@ impl App {
                         }
                     }
                 }
+            }
+            "companion-save" if internal("newtab") && self.kid_shown().is_null() => {
+                store::save_companion(&s("data"));
             }
             "bg-choose" if internal("newtab") => self.choose_wallpaper(),
             "widgets" if internal("newtab") => self.refresh_widgets(),
@@ -3324,6 +3335,7 @@ impl App {
             Ev::Permissions(tab, list) => self.tab_script(tab, &format!("if(location.hostname==='thoren.settings'){{window.permList && permList({list})}}")),
             Ev::DomainAge(domain, age) => self.domain_age_arrived(domain, age),
             Ev::AiPage(words, count) => self.ai_page_read(&words, count),
+            Ev::AiWeb(question, found) => self.ai_web_done(&question, found),
             Ev::AiWords(req, words) => self.ai_words(req, &words),
             Ev::AiStream(req, piece) => self.ai_piece(req, piece),
             Ev::AiModels(models) => self.ai_models(models),
@@ -3567,7 +3579,7 @@ impl App {
             "win": true,
             "kid": self.kid_shown(),
             "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name, "casting": self.casting(),
-            "gaming": self.gaming_on(), "gxPanel": self.side_panel_open(),
+            "gaming": self.gaming_on(), "sideOn": self.side_active(), "gxPanel": self.side_panel_open(),
             "tabCap": self.tab_cap().map(|(cap, _)| cap), "tabFull": !self.room_for_tab(),
         })
     }

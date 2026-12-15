@@ -79,6 +79,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("vertical_small", Kind::Bool, "false"),
     ("newtab_sites", Kind::Choice(&["shortcuts", "bookmarks", "recent", "off"]), "shortcuts"),
     ("newtab_stats", Kind::Bool, "true"),
+    ("newtab_companion", Kind::Bool, "true"),
     ("drawer_width", Kind::Num(300, 640), "372"),
     ("tab_style", Kind::Choice(&["rounded", "square"]), "rounded"),
     ("close_button", Kind::Choice(&["hover", "always"]), "hover"),
@@ -142,6 +143,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("link_check", Kind::Bool, "true"),
     ("devtools_warning", Kind::Bool, "true"),
     ("ask_before_close", Kind::Bool, "true"),
+    ("ai_web", Kind::Bool, "true"),
     // translating (pagemenu.rs); "always" is a list of languages such as "fr,ja"
     ("translate_offer", Kind::Bool, "true"),
     ("translate_to", Kind::Choice(crate::pagemenu::LANGUAGE_CODES), "en"),
@@ -186,6 +188,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("default_zoom", Kind::Num(50, 250), "100"),
     // gaming mode: CPU in percent of the processor, memory in MB, network in KB per second
     ("gaming_mode", Kind::Bool, "false"),
+    // The sidebar of gaming mode, without the games: chat and social sites, tabs, notes, the cleaner.
+    ("side_on", Kind::Bool, "false"),
     // Extra protections (security.rs, vault.rs). The ones that go online are off until asked for.
     ("password_health", Kind::Bool, "true"),
     ("wrong_site_stop", Kind::Bool, "true"),
@@ -346,7 +350,7 @@ impl Settings {
     /// settings file says.
     pub fn hold_for_kid(&mut self) {
         let Some(kid) = crate::family::window_kid() else { return };
-        for key in ["thoren_ai", "ai_setup_due", "gaming_mode", "extensions_on", "search_suggestions", "clear_on_exit"] {
+        for key in ["thoren_ai", "ai_setup_due", "gaming_mode", "side_on", "extensions_on", "search_suggestions", "clear_on_exit"] {
             self.set_any(key, &json!(false));
         }
         for key in ["block_ads", "block_popups", "site_watch", "tunnel_warn", "overlay_guard", "download_ask", "save_history"] {
@@ -817,6 +821,24 @@ pub fn load_blocked_total() -> u64 {
     std::fs::read_to_string(stats_file()).ok().and_then(|t| serde_json::from_str::<Value>(&t).ok()).and_then(|v| v.get("blocked").and_then(Value::as_u64)).unwrap_or(0)
 }
 
+/// The companion (Cub) on the new tab page: one small file per profile, written by the page itself.
+fn companion_file() -> PathBuf {
+    browser_dir().join("companion.json")
+}
+
+pub fn load_companion() -> String {
+    std::fs::read_to_string(companion_file()).ok().filter(|t| serde_json::from_str::<Value>(t).map_or(false, |v| v.is_object())).unwrap_or_else(|| "{}".into())
+}
+
+/// Keeps only a JSON object of a sensible size, so a page cannot fill the disk.
+pub fn save_companion(text: &str) -> bool {
+    if text.len() > 24_000 || !serde_json::from_str::<Value>(text).map_or(false, |v| v.is_object()) {
+        return false;
+    }
+    let _ = std::fs::create_dir_all(browser_dir());
+    thoren_core::fileio::write_atomic(&companion_file(), text.as_bytes()).is_ok()
+}
+
 pub fn save_blocked_total(total: u64) {
     let _ = std::fs::create_dir_all(browser_dir());
     let _ = std::fs::write(stats_file(), json!({"blocked": total}).to_string());
@@ -939,6 +961,13 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn companion_save_refuses_junk() {
+        assert!(!save_companion("not json"));
+        assert!(!save_companion("[1,2]"));
+        assert!(!save_companion(&format!("{{\"x\":\"{}\"}}", "a".repeat(30_000))));
+    }
+
     #[test]
     fn address_bar() {
         let s = Settings::default();

@@ -108,6 +108,8 @@ impl App {
             sep(),
             row("shield", item("shields", "", "Thoren Shields", "")),
             row("game", item("gaming", "", if self.gaming_on() { "Turn off gaming mode" } else { "Turn on gaming mode" }, "Ctrl+Shift+G")),
+            // Gaming mode brings the sidebar itself; the switch here is for browsing without it.
+            row("sidebar", item_x("gx-sidebar", "", if self.settings.b("side_on") { "Hide sidebar" } else { "Show sidebar" }, "", false, self.gaming_on())),
         ];
         if !self.new_version.is_empty() {
             items.insert(0, row("download", item("update-get", "", &format!("Get version {}", self.new_version), "")));
