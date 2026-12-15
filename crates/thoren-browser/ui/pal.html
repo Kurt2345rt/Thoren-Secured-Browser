@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Companion</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/companion.css">
+<style>
+  /* The companion on websites. Windows cuts this view to the companion's own outline (worked out
+     below from the drawing), plus the talk card while it is open, so the page shows around it. */
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1e2230; font: 12.5px 'Segoe UI', system-ui, sans-serif; color: var(--text, #e8ecf3); user-select: none; }
+  #me { position: absolute; right: 0; bottom: 0; width: 110px; height: 110px; cursor: pointer; }
+  body.left #me { right: auto; left: 0; }
+  #me svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* Only the eyes and mouth move, so the outline always fits. */
+  #me .tails, #me .wings, #me .earl, #me .earr, #me .eggbody { animation: none !important; }
+  #card { position: absolute; top: 0; right: 0; width: 296px; box-sizing: border-box; visibility: hidden; border-radius: 14px; overflow: hidden;
+    background: var(--panel, #161d33); border: 1px solid var(--line, #2a3352); }
+  body.left #card { right: auto; left: 0; }
+  body.open #card { visibility: visible; }
+  #cin { padding: 12px 14px 12px; transform-origin: bottom right; will-change: transform, opacity; }
+  body.left #cin { transform-origin: bottom left; }
+  .chd { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .chd b { font-size: 13px; font-weight: 600; color: var(--text, #fff); }
+  .chd span { flex: 1; min-width: 0; color: var(--sub, #9aa4b8); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chd button { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--sub, #9aa4b8); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+  .chd button:hover { background: var(--hover, #232b45); color: var(--text, #fff); }
+  .chd button svg { width: 12px; height: 12px; }
+  #say { line-height: 1.5; font-size: 12.5px; color: var(--text, #e8ecf3); }
+  #say small { display: block; margin-top: 3px; color: var(--sub, #9aa4b8); font-size: 11.5px; line-height: 1.45; }
+  .parr { width: 16px; height: 16px; margin-right: 6px; vertical-align: -3px; animation: cpoint 1s ease-in-out infinite; }
+  #acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  #acts:empty { display: none; }
+  #acts button { padding: 6px 12px; border: 1px solid var(--line, #2a3352); border-radius: 8px; background: transparent; color: var(--text, #e8ecf3); font: inherit; font-size: 12px; cursor: pointer; transition: background .12s; }
+  #acts button:hover { background: var(--hover, #232b45); }
+  #acts button.cmain { border-color: transparent; background: var(--accent, #5b9cff); color: var(--on-accent, #fff); font-weight: 600; }
+  #acts button.cmain:hover { filter: brightness(1.08); }
+  #acts.menu { flex-direction: column; gap: 1px; margin: 4px -6px 0; }
+  #acts.menu button { display: flex; align-items: center; gap: 10px; border: 0; border-radius: 8px; padding: 8px 8px; text-align: left; }
+  #acts.menu button svg { width: 16px; height: 16px; flex: none; color: var(--sub, #9aa4b8); }
+  #acts.menu button span { flex: 1; }
+  #acts.menu button em { font-style: normal; color: var(--sub, #9aa4b8); font-size: 11px; }
+  #acts.menu button.warn { color: #ff8a80; } #acts.menu button.warn svg { color: #ff8a80; }
+  #acts.menu hr { width: calc(100% - 12px); height: 1px; margin: 4px 6px; border: 0; background: var(--line, #2a3352); }
+  .sw { position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--line, #2a3352); transition: background .15s; flex: none; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  #acts.menu button span.sw { flex: none; width: 28px; }
+  .sw.on { background: var(--accent, #5b9cff); } .sw.on::after { transform: translateX(12px); }
+  @keyframes cpoint { 50% { transform: translateY(-3px); } }
+</style>
+</head>
+<body>
+<div id="card"><div id="cin"><div class="chd"><b id="cname"></b><span id="csub"></span><button id="cclose" aria-label="Close" title="Close"><svg viewBox="0 0 12 12"><path d="M2 2L10 10M10 2L2 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button></div><div id="say"></div><div id="acts"></div></div></div>
+<div id="me" title="Your companion. Right-click for options." aria-label="Your companion"></div>
+<script src="/companion.js"></script>
+<script>
+(() => {
+  'use strict';
+  const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+  const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const pick = (l) => l[Math.floor(Math.random() * l.length)];
+  const $ = (id) => document.getElementById(id);
+  const me = $('me'), card = $('card'), cin = $('cin'), sayEl = $('say'), actsEl = $('acts');
+  const PW = 110, PH = 110, CW = 296, GAPY = 2, R = 14;
+  const I = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`, ST = 'stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  const ICON = {
+    hi: I(`<path d="M8 13.5C3.5 10.5 2 8.3 2 6.2 2 4.4 3.4 3 5.1 3c1.2 0 2.2.7 2.9 1.7C8.7 3.7 9.7 3 10.9 3 12.6 3 14 4.4 14 6.2c0 2.1-1.5 4.3-6 7.3z" ${ST}/>`),
+    open: I(`<rect x="2" y="3" width="12" height="10" rx="2" ${ST}/><path d="M2 6h12" ${ST}/>`),
+    side: I(`<path d="M2 8h12M5 5L2 8l3 3M11 5l3 3-3 3" ${ST}/>`),
+    site: I(`<path d="M2 8s2.2-4 6-4 6 4 6 4-2.2 4-6 4-6-4-6-4z" ${ST}/><path d="M3 13L13 3" ${ST}/>`),
+    hour: I(`<circle cx="8" cy="8" r="6" ${ST}/><path d="M8 4.5V8l2.5 1.5" ${ST}/>`),
+    fs: I(`<path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4" ${ST}/>`),
+    off: I(`<path d="M8 2v6" ${ST}/><path d="M4.5 4.5a5 5 0 1 0 7 0" ${ST}/>`),
+  };
+  const ARROW = '<svg class="parr" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l5 5.5H9.8v7.5H6.2V7H3z" fill="#ffb03a"/></svg>';
+  let info = null, S = { host: '', blocked: 0, fs: true, left: false }, hideT = 0, greetT = 0, talkT = 0, lastGreet = 0, open = false, anim = 0, mask = null, maskKey = '', cardH = 0;
+  const greeted = {};
+
+  /* ---- the outline: draw the companion on a canvas, keep the solid pixels, join them into rectangles */
+  async function outline(svg) {
+    const dpr = window.devicePixelRatio || 1, W = Math.round(PW * dpr), H = Math.round(PH * dpr);
+    const src = svg.replace('<svg ', `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" `);
+    const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(src);
+    await img.decode();
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, W, H);
+    const d = g.getImageData(0, 0, W, H).data, out = [];
+    let prev = '', open = [];
+    for (let y = 0; y <= H; y++) {
+      const runs = [];
+      if (y < H) { let x = 0; while (x < W) { while (x < W && d[(y * W + x) * 4 + 3] < 120) x++; if (x >= W) break; const s = x; while (x < W && d[(y * W + x) * 4 + 3] >= 120) x++; runs.push(s, x - s); } }
+      const key = runs.join(',');
+      if (key !== prev) { for (const r of open) out.push(r[0], r[1], r[2], y - r[1]); open = []; for (let i = 0; i < runs.length; i += 2) open.push([runs[i], y, runs[i + 1]]); prev = key; }
+    }
+    return { pieces: out, dpr };
+  }
+  async function ensureOutline() {
+    const key = info ? [info.sp, info.stage, JSON.stringify(info.look), window.devicePixelRatio].join('|') : 'egg|' + window.devicePixelRatio;
+    if (key === maskKey && mask) return;
+    const svg = info ? companion.pal.pet({ sp: info.sp, stage: info.stage, eyes: 'open', mouth: 'smile', look: info.look, view: info.view, flat: true }) : companion.pal.pet({ stage: 0, view: '28 40 104 110', flat: true });
+    try { mask = await outline(svg); maskKey = key; } catch (e) { mask = { pieces: [0, 0, Math.round(PW * (window.devicePixelRatio || 1)), Math.round(PH * (window.devicePixelRatio || 1))], dpr: window.devicePixelRatio || 1 }; }
+  }
+  /* Tells the browser its size and outline; e is how far the card is open (0 to 1). */
+  function shape(e) {
+    if (!mask) return;
+    const dpr = mask.dpr, W = e > 0 || open ? Math.max(CW, PW) : PW, H = e > 0 || open ? cardH + GAPY + PH : PH;
+    const ox = Math.round((S.left ? 0 : W - PW) * dpr), oy = Math.round((H - PH) * dpr), pieces = [];
+    for (let i = 0; i < mask.pieces.length; i += 4) pieces.push(mask.pieces[i] + ox, mask.pieces[i + 1] + oy, mask.pieces[i + 2], mask.pieces[i + 3]);
+    let c = null;
+    if (e > 0) { const vis = cardH * e, cx = S.left ? 0 : W - CW; c = [Math.round(cx * dpr), Math.round((cardH - vis) * dpr), Math.round(CW * dpr), Math.round(vis * dpr), Math.round(Math.min(R, vis / 2) * dpr)]; }
+    post({ cmd: 'pal-shape', w: W, h: H, pieces, card: c });
+  }
+
+  /* ---- drawing and talking */
+  async function refresh() {
+    try { info = await companion.pal.info(); } catch (e) { info = null; }
+    await ensureOutline(); draw();
+  }
+  function draw(eyes, mouth) {
+    if (!info) { me.innerHTML = companion.pal.pet({ stage: 0, view: '28 40 104 110', flat: true }); return; }
+    me.innerHTML = companion.pal.pet({ sp: info.sp, stage: info.stage, eyes: info.sleeping ? 'closed' : info.ill && !eyes ? 'squint' : (eyes || 'open'), mouth: mouth || 'smile', look: info.look, view: info.view, sleeping: info.sleeping, sick: info.ill, flat: true });
+  }
+  function talk(ms) {
+    clearInterval(talkT); let n = 0;
+    talkT = setInterval(() => { n++; draw('happy', n % 2 ? 'open' : 'smile'); if (n * 180 >= ms) { clearInterval(talkT); draw('happy', 'smile'); } }, 180);
+  }
+  const ease = (p) => 1 - Math.pow(1 - p, 3);
+  function slide(show, done) {
+    cancelAnimationFrame(anim);
+    const t0 = performance.now(), dur = show ? 260 : 170;
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / dur), e = show ? ease(p) : 1 - p * p;
+      cin.style.transform = `translateY(${(1 - e) * 18}px) scale(${0.96 + 0.04 * e})`; cin.style.opacity = e;
+      shape(e);
+      if (p < 1) anim = requestAnimationFrame(step); else if (done) done();
+    };
+    anim = requestAnimationFrame(step);
+  }
+  /* Opens the card: a header, words and buttons. It closes by itself unless it is a menu or a question. */
+  function say(head, sub, html, acts, ms, menu) {
+    clearTimeout(hideT);
+    $('cname').textContent = head; $('csub').textContent = sub || '';
+    sayEl.innerHTML = html || ''; sayEl.style.display = html ? '' : 'none';
+    actsEl.className = menu ? 'menu' : '';
+    actsEl.innerHTML = (acts || []).map((a) => (a === '-' ? '<hr>' : `<button data-a="${a[0]}" class="${a[2] || ''}">${a[3] ? a[3] : ''}${menu ? '<span>' + esc(a[1]) + '</span>' : esc(a[1])}${a[4] || ''}</button>`)).join('');
+    const was = open; open = true; document.body.classList.add('open');
+    cardH = Math.ceil(card.offsetHeight);
+    if (!was) slide(true); else shape(1);
+    talk(Math.min(1400, 300 + (html || '').length * 12));
+    if (ms) hideT = setTimeout(close, ms);
+  }
+  function close() {
+    clearTimeout(hideT); if (!open) return;
+    open = false;
+    slide(false, () => { document.body.classList.remove('open'); cin.style.transform = ''; cin.style.opacity = ''; shape(0); draw(); });
+  }
+  const nm = () => (info ? info.name : 'Your egg');
+  const sub = () => (info ? info.stageName : 'Waiting on the new tab page');
+
+  function greet() {
+    const now = Date.now(); if (open || now - lastGreet < 90000 || !S.host) return;
+    lastGreet = now; greeted[S.host] = now;
+    if (info && info.needs.length && Math.random() < 0.5) return needs();
+    if (S.blocked > 0 && Math.random() < 0.6) return say('Hi!', 'On ' + S.host, `I chased away <b>${S.blocked}</b> ad${S.blocked === 1 ? '' : 's'} and tracker${S.blocked === 1 ? '' : 's'} on this page.`, [], 6500);
+    const tips = [[true, 'The shield up there shows what Thoren blocked on this site.'], [true, 'The menu up there has Find on page, Zoom and Print.'], [false, 'Right-click me to hide me on a site or during full-screen videos.'], [false, 'Press Ctrl+T for a new tab. I live there too.']];
+    if (Math.random() < 0.35) { const t = pick(tips); return say('Tip', 'From ' + nm(), (t[0] ? ARROW : '') + esc(t[1]), [], 8000); }
+    say('Hi!', 'On ' + S.host, esc(pick([`Welcome to ${S.host}.`, `${nm()} is keeping you company here.`, 'Thoren is guarding you while you browse.'])), [], 5500);
+  }
+  function needs() {
+    if (!info || !info.needs.length) return say(nm(), sub(), esc(info ? 'Feeling ' + info.mood.toLowerCase() + '.' : 'All good.'), [['close', 'OK']], 6000);
+    say('Psst...', nm(), `I could use <b>${esc(info.needs[0])}</b>.<small>Open a new tab to look after me.</small>`, [['feed', 'Look after me', 'cmain'], ['close', 'Later']], 12000);
+  }
+  function status() {
+    if (!info) return say('A wolf egg', 'On the new tab page', 'Adopt it on the new tab page and it will come along with you.', [['feed', 'Open new tab', 'cmain'], ['close', 'Close']], 9000);
+    const n = info.needs.length ? 'Needs ' + info.needs.join(', ') + '.' : 'Happy right now.';
+    say(nm(), info.stageName, `Feeling <b>${esc(info.mood.toLowerCase())}</b>.<small>${esc(n)}</small>`, [['feed', 'Look after me', 'cmain'], ['hi', 'Say hi'], ['menu', 'Options']], 9000);
+  }
+  function menu() {
+    const sw = (on) => `<span class="sw${on ? ' on' : ''}"></span>`;
+    say(nm(), 'On ' + (S.host || 'this site'), '', [
+      ['hi', 'Say hi', '', ICON.hi], ['feed', 'Open the companion', '', ICON.open], ['side', S.left ? 'Move to the right' : 'Move to the left', '', ICON.side], '-',
+      ['site', 'Hide on this site', '', ICON.site], ['hour', 'Hide for 1 hour', '', ICON.hour], ['fs', 'Hide on full-screen videos', '', ICON.fs, sw(S.fs)], '-',
+      ['off', 'Turn off on all websites', 'warn', ICON.off]], 0, true);
+  }
+  function act(a) {
+    if (a === 'close') return close();
+    if (a === 'hi') { refresh(); return say(pick(['Hi there!', 'Hello!', 'Hey!']), nm(), esc(pick(['Having a good day?', 'I like this site.', 'Remember to take a break now and then.', 'Thoren is guarding you while you browse.'])), [], 5000); }
+    if (a === 'feed') { close(); return post({ cmd: 'pal-open' }); }
+    if (a === 'menu') return menu();
+    if (a === 'side') { close(); setTimeout(() => post({ cmd: 'pal-side' }), 200); return; }
+    if (a === 'site') return say('Hide on this site?', S.host, 'I will still be with you on other websites.', [['site-yes', 'Hide here', 'cmain'], ['menu', 'Cancel']], 0);
+    if (a === 'site-yes') { close(); setTimeout(() => post({ cmd: 'pal-hide-site' }), 200); return; }
+    if (a === 'hour') return say('Hide for 1 hour?', nm(), 'I will come back by myself after that.', [['hour-yes', 'Hide for 1 hour', 'cmain'], ['menu', 'Cancel']], 0);
+    if (a === 'hour-yes') { close(); setTimeout(() => post({ cmd: 'pal-snooze' }), 200); return; }
+    if (a === 'fs') { S.fs = !S.fs; post({ cmd: 'pal-fs', on: S.fs }); const s = actsEl.querySelector('[data-a=fs] .sw'); if (s) s.classList.toggle('on', S.fs); return; }
+    if (a === 'off') return say('Turn off on all websites?', nm(), 'You can turn me on again in the companion panel on the new tab page, or in Settings.', [['off-yes', 'Turn off', 'cmain'], ['menu', 'Keep me']], 0);
+    if (a === 'off-yes') { close(); setTimeout(() => post({ cmd: 'pal-off' }), 200); return; }
+  }
+  actsEl.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) act(b.dataset.a); });
+  $('cclose').addEventListener('click', close);
+  me.addEventListener('click', () => { if (open) return close(); refresh().then(status); });
+  me.addEventListener('contextmenu', (e) => { e.preventDefault(); refresh().then(menu); });
+  me.addEventListener('mouseenter', () => { if (!open && info && !info.sleeping) draw('happy', 'open'); });
+  me.addEventListener('mouseleave', () => { if (!open) draw(); });
+  document.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) close(); });
+
+  /* The browser tells it which site is in front. A new site gets a hello a moment later. */
+  window.palSite = (s) => {
+    const changed = s.host !== S.host, side = !!s.left !== S.left;
+    S = Object.assign(S, s);
+    document.body.classList.toggle('left', !!S.left);
+    if (side) shape(open ? 1 : 0);
+    if (changed) {
+      clearTimeout(greetT); if (open) close();
+      if (!greeted[S.host] || Date.now() - greeted[S.host] > 30 * 60000) greetT = setTimeout(() => refresh().then(greet), 2500);
+    }
+  };
+  setInterval(() => { refresh().then(() => { if (!open) shape(0); if (!open && info && info.needs.length && Date.now() - lastGreet > 20 * 60000) { lastGreet = Date.now(); needs(); } }); }, 5 * 60000);
+  matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`).addEventListener('change', () => { maskKey = ''; refresh().then(() => shape(open ? 1 : 0)); });
+  refresh().then(() => { shape(0); post({ cmd: 'pal-ready' }); });
+})();
+</script>
+</body>
+</html>

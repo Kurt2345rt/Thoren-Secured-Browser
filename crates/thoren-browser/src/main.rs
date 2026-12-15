@@ -77,6 +77,7 @@ mod perf;
 mod devwarn;
 mod updates;
 mod sites;
+mod pal;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -146,6 +147,8 @@ pub enum Ev {
     Chrome(String),
     Drawer(String),
     Overlay(String),
+    /// A message from the companion shown on websites (pal.rs).
+    Pal(String),
     /// A message from the column of tabs.
     Column(String),
     /// A message from the gaming sidebar.
@@ -407,6 +410,8 @@ struct App {
     overlay_pending: Option<String>,
     /// Where the overlay was put, and the size the window had then: x, y, w, h, window w and h.
     overlay_at: [f64; 6],
+    /// The companion on websites (pal.rs).
+    pal: pal::Pal,
     mode: Mode,
     tabs: Vec<Tab>,
     active: u32,
@@ -844,6 +849,7 @@ impl App {
         self.raise_peek();
         self.layout_cast();
         self.snap.raise();
+        self.layout_pal();
         if self.drawer_shown() {
             if let Some(d) = &self.drawer {
                 bring_to_front(d);
@@ -3161,7 +3167,7 @@ impl App {
                 let key = s("key");
                 let gaming = key == "gx_background" && self.gaming_on();
                 let widget = matches!(key.as_str(), "newtab_widgets" | "widgets" | "weather_place" | "weather_unit" | "news_sources" | "weather_country" | "holiday_country" | "weather_region" | "my_days");
-                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_companion" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
+                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_companion" | "companion_overlay" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
                     if let Some(val) = v.get("value") {
                         self.change_setting(&key, val);
                         self.lists_changed();
@@ -3196,6 +3202,7 @@ impl App {
             Ev::Chrome(m) => self.on_chrome(&m, false),
             Ev::Drawer(m) => self.on_chrome(&m, true),
             Ev::Overlay(m) => self.on_overlay(&m),
+            Ev::Pal(m) => self.on_pal(&m),
             Ev::Side(m) => self.on_side(&m),
             Ev::Column(m) => self.on_column(&m),
             Ev::Frames(list) => {
@@ -3207,13 +3214,17 @@ impl App {
             Ev::Cast(msg) => self.on_cast(&msg),
             Ev::CastEngine(msg) => self.on_cast_engine(&msg),
             Ev::CastNews(news) => self.cast_news(news),
-            Ev::ClickedAway => self.dismiss_menu(),
+            Ev::ClickedAway => {
+                self.dismiss_menu();
+                self.raise_pal();
+            }
             Ev::PageFocused(id) => {
                 self.split_focused(id);
                 if id == self.active {
                     self.hide_suggestions();
                 }
                 self.page_focused(id);
+                self.raise_pal();
             }
             Ev::Cleaned(ok) => self.cleaned(ok),
             Ev::CacheSize(bytes) => self.cache_size(bytes),
@@ -3247,6 +3258,9 @@ impl App {
                         self.tighten(i);
                         self.note_visit(i);
                         self.new_site_check(id);
+                        if id == self.active {
+                            self.pal_tell();
+                        }
                     }
                     self.push_state();
                 }
@@ -3593,6 +3607,7 @@ impl App {
     }
 
     fn push_state(&mut self) {
+        self.pal_update();
         self.grab_newtab_icons();
         let state = self.state_json().to_string();
         if state == self.last_state {
@@ -3777,6 +3792,7 @@ fn main() {
         overlay_ready: false,
         overlay_pending: None,
         overlay_at: [0.0; 6],
+        pal: Default::default(),
         mode: Mode::None,
         tabs: Vec::new(),
         active: 0,

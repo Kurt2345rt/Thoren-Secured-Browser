@@ -80,6 +80,11 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("newtab_sites", Kind::Choice(&["shortcuts", "bookmarks", "recent", "off"]), "shortcuts"),
     ("newtab_stats", Kind::Bool, "true"),
     ("newtab_companion", Kind::Bool, "true"),
+    // The companion on websites: on or off, hidden on full-screen videos, on the left, and sites it stays off.
+    ("companion_overlay", Kind::Bool, "false"),
+    ("companion_overlay_fs", Kind::Bool, "true"),
+    ("companion_overlay_left", Kind::Bool, "false"),
+    ("companion_overlay_hidden", Kind::Text(2000), ""),
     ("drawer_width", Kind::Num(300, 640), "372"),
     ("tab_style", Kind::Choice(&["rounded", "square"]), "rounded"),
     ("close_button", Kind::Choice(&["hover", "always"]), "hover"),
@@ -832,7 +837,7 @@ pub fn load_companion() -> String {
 
 /// Keeps only a JSON object of a sensible size, so a page cannot fill the disk.
 pub fn save_companion(text: &str) -> bool {
-    if text.len() > 24_000 || !serde_json::from_str::<Value>(text).map_or(false, |v| v.is_object()) {
+    if text.len() > 96_000 || !serde_json::from_str::<Value>(text).map_or(false, |v| v.is_object()) {
         return false;
     }
     let _ = std::fs::create_dir_all(browser_dir());
@@ -965,7 +970,7 @@ mod tests {
     fn companion_save_refuses_junk() {
         assert!(!save_companion("not json"));
         assert!(!save_companion("[1,2]"));
-        assert!(!save_companion(&format!("{{\"x\":\"{}\"}}", "a".repeat(30_000))));
+        assert!(!save_companion(&format!("{{\"x\":\"{}\"}}", "a".repeat(120_000))));
     }
 
     #[test]

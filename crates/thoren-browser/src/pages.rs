@@ -25,6 +25,7 @@ const WIDGETS_JS: &str = include_str!("../ui/widgets.js");
 const WIDGETS_CSS: &str = include_str!("../ui/widgets.css");
 const COMPANION_JS: &str = include_str!("../ui/companion.js");
 const COMPANION_CSS: &str = include_str!("../ui/companion.css");
+const PAL: &str = include_str!("../ui/pal.html");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const LOGO: &[u8] = include_bytes!("../../../assets/logo.png");
 const LEGAL_JS: &str = include_str!("../ui/legal.js");
@@ -33,7 +34,7 @@ const TERMS: &str = include_str!("../../../TERMS.md");
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'";
 
-const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam", "player", "tasks", "kidstop", "profiles"];
+const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam", "player", "tasks", "kidstop", "profiles", "pal"];
 
 /// True only for Thoren's own pages. A website named like "thoren.example" is not one.
 pub fn is_internal(url: &str) -> bool {
@@ -89,10 +90,10 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
         ("history", "api/history") => respond(200, "application/json", Cow::Owned(crate::history::json_newest_first().into_bytes())),
         ("newtab", "api/widgets") => respond(200, "application/json", Cow::Owned(assets.widgets.read().unwrap().clone().into_bytes())),
         ("newtab", "widgets.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(WIDGETS_JS.as_bytes())),
-        ("newtab", "companion.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(COMPANION_JS.as_bytes())),
-        ("newtab", "companion.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(COMPANION_CSS.as_bytes())),
-        // Only the new tab page may read the companion; it is kept in this profile only.
-        ("newtab", "api/companion") => respond(200, "application/json", Cow::Owned(crate::store::load_companion().into_bytes())),
+        ("newtab" | "pal", "companion.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(COMPANION_JS.as_bytes())),
+        ("newtab" | "pal", "companion.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(COMPANION_CSS.as_bytes())),
+        // Only the new tab page and the companion on websites may read it; it is kept in this profile only.
+        ("newtab" | "pal", "api/companion") => respond(200, "application/json", Cow::Owned(crate::store::load_companion().into_bytes())),
         ("newtab", "widgets.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(WIDGETS_CSS.as_bytes())),
         ("newtab", "wallpaper") => match crate::wallpaper::read() {
             Some((mime, bytes)) => respond(200, mime, Cow::Owned(bytes)),
@@ -134,6 +135,7 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
         ("chrome", "") => html(CHROME),
         ("drawer", "") => html(DRAWER),
         ("overlay", "") => html(OVERLAY),
+        ("pal", "") => html(PAL),
         ("gaming", "") => html(GAMING),
         ("newtab", "") => html(NEWTAB),
         ("settings", "") => html(SETTINGS),
