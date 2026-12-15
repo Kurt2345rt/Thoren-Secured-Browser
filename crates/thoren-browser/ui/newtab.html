@@ -53,16 +53,24 @@ body.live form, body.live .stat { backdrop-filter: none; }
 .fly { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff2a8; box-shadow: 0 0 12px 4px #ffd84d88; animation: wander 12s ease-in-out infinite alternate, glow 2.6s ease-in-out infinite alternate; }
 @keyframes wander { from { transform: translate(0, 0); } 50% { transform: translate(34px, -46px); } to { transform: translate(-28px, -12px); } }
 @keyframes glow { from { opacity: .12; } to { opacity: 1; } }
-/* Gaming backgrounds. */
-body.bg-gx-grid #scene { background: linear-gradient(#0a0420, #1d0840 48%, #5a1260 70%, #b0246b 78%, #0b0418 78.2%, #07030f); }
-/* The sun is setting: it sits low, under the search box and sites, and the horizon cuts it off. */
-.sunbox { position: absolute; left: 0; right: 0; top: 0; bottom: 22vh; overflow: hidden; }
-.sun { position: absolute; left: 50%; bottom: -8vh; width: 26vh; height: 26vh; margin-left: -13vh; border-radius: 50%; background: linear-gradient(#ffd45c, #ff3d7f 60%, #8b2bd8);
-  -webkit-mask: linear-gradient(#000 30%, #0000 30% 33%, #000 33% 42%, #0000 42% 46%, #000 46% 54%, #0000 54% 60%, #000 60%); box-shadow: 0 0 80px #ff3d7f66; }
-.horizon { position: absolute; left: 0; right: 0; bottom: 22vh; height: 2px; background: #ff8ad0; box-shadow: 0 0 24px 4px #ff3d9a; }
-.gfloor { position: absolute; left: -100%; right: -100%; bottom: 0; height: 260vh; overflow: hidden; transform-origin: 50% 100%; transform: perspective(39vh) rotateX(60deg); -webkit-mask: linear-gradient(#0000 40%, #000 75%); }
-.gmove { position: absolute; left: 0; right: 0; top: -64px; bottom: 0; background: linear-gradient(90deg, #b45cffcc 2px, transparent 2px) 0 0 / 64px 64px, linear-gradient(#ff4fb0cc 2px, transparent 2px) 0 0 / 64px 64px; will-change: transform; animation: roll 1.4s linear infinite; }
-@keyframes roll { to { transform: translateY(64px); } }
+/* Night sky, the background Thoren starts with. */
+body.bg-live-night #scene { background: linear-gradient(#030512 0%, #071030 40%, #122254 68%, #2a3d73 86%, #0a1226 100%); }
+.milky { position: absolute; left: -20%; width: 140%; top: 6%; height: 36%; transform: rotate(-17deg); background: radial-gradient(closest-side, #9aa6ff1c, #6f7ce00e 55%, transparent); }
+.soft { animation-name: soft; }
+@keyframes soft { from { opacity: .55; } to { opacity: 1; } }
+/* Gaming backgrounds. Neon grid: a planet coming up behind a floor that rolls towards you. */
+body.bg-gx-grid #scene { background: radial-gradient(55% 26% at 50% 68%, #ff2e8a2b, transparent 70%), linear-gradient(#03040d 0%, #090a22 38%, #170f3a 58%, #31124a 68%, #07060f 68.1%, #04040a 100%); }
+.planetbox { position: absolute; left: 0; right: 0; top: 0; bottom: 32vh; overflow: hidden; }
+.planet { position: absolute; left: 50%; bottom: -33vh; width: 50vh; height: 50vh; margin-left: -25vh; box-sizing: border-box; border-radius: 50%; border-top: 2px solid #8feaff;
+  background: radial-gradient(circle at 50% 0%, #3b1f6e, #120c2c 34%, #07060f 62%); box-shadow: 0 -10px 46px -6px #22d8ff55; }
+.peaks { position: absolute; left: 0; right: 0; bottom: 32vh; height: 22vh; }
+#scene .peaks svg { position: static; display: block; }
+.horizon { position: absolute; left: 0; right: 0; bottom: 32vh; height: 1px; background: linear-gradient(90deg, #22e5ff55, #ff6fb4, #22e5ff55); box-shadow: 0 0 14px 1px #ff3d9a88; }
+.floor { position: absolute; left: 0; right: 0; bottom: 0; height: 32vh; overflow: hidden; -webkit-mask: linear-gradient(#0000 0, #000 45%); }
+#scene .floor svg { display: block; }
+.floor i { position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: #ff4fa8; will-change: transform; animation: nearer 6s linear infinite; }
+/* Evenly spaced on the ground, so on screen each line speeds up as it gets closer. */
+@keyframes nearer { 0% { transform: translateY(1vh); opacity: 0; } 20% { transform: translateY(2.46vh); opacity: .35; } 40% { transform: translateY(3.2vh); opacity: .5; } 60% { transform: translateY(4.6vh); opacity: .65; } 80% { transform: translateY(8vh); opacity: .8; } 90% { transform: translateY(13vh); } 100% { transform: translateY(32vh); opacity: .9; } }
 body.bg-gx-city #scene { background: radial-gradient(70% 45% at 50% 78%, #ff2d9555, transparent 70%), linear-gradient(#050818, #101a44 50%, #3a1d66 78%, #12081f); }
 .car { position: absolute; height: 2px; width: 120px; border-radius: 2px; animation: car 7s linear infinite; }
 @keyframes car { from { transform: translateX(-140px); } to { transform: translateX(calc(100vw + 140px)); } }
@@ -95,7 +103,7 @@ body.bg-gx-vortex #scene { background: radial-gradient(60% 55% at 50% 74%, #2a0f
   -webkit-mask: radial-gradient(closest-side, #0000 28%, #000 36%, #0009 66%, #0000); }
 .core { position: absolute; width: 17vmin; height: 17vmin; left: -8.5vmin; top: -8.5vmin; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #ffd9a0aa, 0 0 38px 10px #ff7a1f88; }
 body.bg-gx-aliens #scene { background: radial-gradient(70% 45% at 50% 100%, #14406b, transparent 70%), #04050f; }
-.march { animation: march 4s steps(10) infinite alternate; }
+.march { animation: march 4s linear infinite alternate; }
 @keyframes march { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
 .laser { position: absolute; left: 50%; bottom: 8%; width: 4px; height: 22px; margin-left: -2px; background: #ffd45c; box-shadow: 0 0 10px #ffd45c; animation: laser 1.6s linear infinite; }
 @keyframes laser { from { transform: translateY(0); opacity: 1; } 70% { opacity: 1; } to { transform: translateY(-32vh); opacity: 0; } }
@@ -129,6 +137,9 @@ body.gaming .brand h1 span { background: linear-gradient(90deg, #5aa2ff, #22e5ff
 /* Gaming mode: the name gains "Gaming" and a line under it. */
 .tagline, .brand h1 .gx { display: none; }
 .gaming .brand { margin-bottom: 8px; }
+.motto { margin: -16px 0 24px; font-size: 13.5px; letter-spacing: .4px; color: var(--muted); }
+.gaming .motto, .gaming .brand .sec { display: none; }
+body.scenic .motto { color: #fff; text-shadow: 0 1px 8px #000c; }
 .gaming .tagline { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 12px; font-weight: 800; letter-spacing: 4px; white-space: nowrap; animation: tagline .5s var(--ease) both; }
 .tagline i { width: 46px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #ff3d9a); box-shadow: 0 0 10px #ff3d9a; }
 .tagline i:last-child { transform: scaleX(-1); }
@@ -198,6 +209,7 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 #custom label.h { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; margin: 14px 0 7px; }
 .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .choices.three { grid-template-columns: 1fr 1fr 1fr; }
+.choices.four { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
 #custom input[type=range] { width: 100%; accent-color: var(--accent); }
 .wide { width: 100%; height: 34px; margin-top: 6px; border-radius: 9px; background: var(--field); border: 1px dashed var(--line); color: var(--sub); }
 .wide:hover { color: var(--text); border-color: var(--accent); }
@@ -258,9 +270,93 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
   body[class] .stat b { font-size: 21px; }
   body[class] #widgets { flex: none; margin: 18px 0 24px; }
 }
-</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+.tile .ic img.pale, #kidsites img.pale { background: #2a3554 !important; }
+/* Gaming mode: the logo comes alive, as in the animation on the way in. */
+.mark { position: relative; display: flex; }
+.gxwolf { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; filter: drop-shadow(0 0 7px #ff2d7888) drop-shadow(0 0 16px #8b5cff88); }
+body.gaming .mark img { visibility: hidden; }
+body.gaming .gxwolf { display: block; animation: gxfloat 3.2s ease-in-out .7s infinite; }
+.gxwolf .piece { transform-box: fill-box; transform-origin: center; animation: gxfly .5s cubic-bezier(.2, 1.2, .35, 1) backwards; }
+.gxwolf .eye { transform-box: fill-box; transform-origin: center; animation: gxblink 3.6s linear .6s infinite; }
+.gxwolf .rgb { animation: gxrgb 3s linear infinite; }
+@keyframes gxfly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4) rotate(var(--r)); } }
+@keyframes gxblink { 0%, 62%, 100% { transform: scaleY(1); } 66% { transform: scaleY(.06); } 70%, 74% { transform: scaleY(1); } 78% { transform: scaleY(.06); } 82% { transform: scaleY(1); } }
+@keyframes gxrgb { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+@keyframes gxfloat { 0%, 100% { transform: none; } 50% { transform: translateY(-4px) scale(1.05); } }
+body.paused .gxwolf, body.paused .gxwolf .eye, body.paused .gxwolf .rgb { animation-play-state: paused; }
+/* The fly-in happens once. */
+body.paused .gxwolf .piece, .gxwolf .piece.landed { animation: none; }
+@media (prefers-reduced-motion: reduce) { .gxwolf, .gxwolf * { animation: none !important; } }
+</style>
+<script>/* Some sites hand out a white logo for dark themes; on the pale square it would look blank. */
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let light = 0, seen = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { light += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; seen++; }
+    img.classList.toggle('pale', seen > 0 && light / seen > 190);
+  } catch (x) {} // a picture straight from another site cannot be looked at
+}, true);</script><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
 <body class="bg-aurora">
+<style>
+body.kid #st, body.kid #sh { display: none; }
+#kid { width: min(640px, 100%); margin: 26px auto 0; }
+#kid[hidden] { display: none; }
+#kidtime { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--sub); text-align: center; }
+#games { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+#games button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text); font-size: 11.5px; line-height: 1.3; cursor: pointer; }
+#games button:hover { border-color: var(--muted); background: var(--raised); }
+#games i { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--c); }
+#games svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kidhead { margin: 18px 0 8px; font-size: 14px; font-weight: 700; color: var(--text); text-shadow: 0 1px 6px #000a; }
+#kidsites { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+#kidsites a { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text); text-decoration: none; font-size: 12.5px; line-height: 1.3; }
+#kidsites a:hover { border-color: var(--muted); background: var(--raised); }
+#kidsites i img { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 3px; border-radius: 8px; background: #e9eef9; }
+#kidsites i { position: relative; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--c); color: #fff; font-style: normal; font-weight: 700; font-size: 13px; }
+/* Smaller windows are laid out afresh, not squeezed: fewer words, smaller heads, room between lines.
+   html body[class] outranks widgets.css, whatever order the two are read in. */
+@media (max-width: 999px), (max-height: 819px) {
+  html body[class] .brand { margin-bottom: 4px; }
+  html body[class] .motto { margin: 0 0 16px; }
+}
+@media (max-width: 1000px), (max-height: 660px) {
+  html body[class] #topbar { position: absolute; top: 10px; right: 10px; margin: 0; }
+  html body[class] #topbar .status, html body[class] #topbar a span { display: none; }
+  html body[class] #topbar a { padding: 0 7px; }
+}
+/* In a small window the moon would sit behind the search button. */
+@media (max-width: 999px), (max-height: 660px) { #scene .moon { display: none; } }
+@media (max-width: 760px) {
+  html body[class] .stats { gap: 8px; }
+  html body[class] .stat { flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 8px; text-align: center; line-height: 1.3; font-size: 11.5px; }
+}
+@media (max-height: 580px) {
+  html body[class] .wrap { margin-top: 10px; }
+  html body[class] .clock { margin-bottom: 8px; }
+  html body[class] .time { font-size: 32px; }
+  html body[class] .time small { font-size: 13px; }
+  html body[class] .greet, html body[class] .motto { display: none; }
+  html body[class] .brand { margin-bottom: 12px; }
+  html body[class] form { height: 46px; }
+  html body[class] #tiles { margin-top: 10px; }
+}
+@media (max-width: 700px) { #games { grid-template-columns: repeat(4, minmax(0, 1fr)); } #kidsites { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* A calmer home page. The corner keeps only what the toolbar does not already have, and the widgets
+   wait behind a button. */
+html body[class] #topbar { background: none; border: 0; box-shadow: none; }
+html body[class] #topbar .status, html body[class] #topbar a span, html body[class] #sh, html body[class] #st { display: none; }
+html body[class] #topbar a { padding: 0 7px; opacity: .75; }
+html body[class] #topbar a:hover { opacity: 1; }
+#wtoggle { margin: 14px 0 0; height: 28px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 70%, transparent); color: var(--sub); font-size: 12px; cursor: pointer; }
+#wtoggle:hover { color: var(--text); border-color: var(--muted); }
+#wtoggle[hidden], body.kid #wtoggle, body.private #wtoggle { display: none; }
+</style>
 <div id="scene"></div>
 <nav id="topbar"><span class="status"><span class="dot"></span><span id="prot">Thoren Shields on</span></span>
   <a id="cz" title="Customize"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Customize</span></a>
@@ -270,16 +366,19 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
 </nav>
 <div class="wrap">
   <div class="clock" id="clock" style="display:none"><div class="time"><span id="time"></span><small id="ampm"></small></div><div class="greet" id="greet"></div></div>
-  <div class="brand"><img src="/logo.png" alt=""><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span>Browser</span></h1></div>
+  <div class="brand"><span class="mark"><img src="/logo.png" alt=""></span><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span><i class="sec" style="font-style:normal">Security </i>Browser</span></h1></div>
+  <p class="motto">The wolf never sleeps.</p>
   <div class="tagline"><i></i><b>PLAY HARD. BROWSE SAFE.</b><i></i></div>
   <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="button" id="voice" title="Speak instead of typing" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
   <div class="private-card"><b>Private tab</b>Nothing from this tab is saved: no cookies, site data or cache stay after you close it, and it never shows up in your history or under recently visited. Shields and Site Watch still protect you. Your internet provider and the sites you visit can still see your traffic.</div>
+  <div id="kid" hidden><p id="kidtime"></p><h2 class="kidhead">Games</h2><div id="games"></div><h2 class="kidhead" id="sitehead">Safe websites</h2><div id="kidsites"></div></div>
   <div id="tiles"></div>
   <div class="stats" style="display:none">
     <div class="stat"><b id="blocked">0</b><span>ads and trackers blocked, all time</span></div>
     <div class="stat"><b id="list">0</b><span>Shields block rules</span></div>
     <div class="stat"><b id="threats">0</b><span>dangerous sites known</span></div>
   </div>
+  <button type="button" id="wtoggle" hidden></button>
 </div>
 <div id="widgets" hidden><section class="wcard" id="w-weather"></section><section class="wcard" id="w-cal"></section><section class="wcard" id="w-news"></section></div>
 
@@ -315,9 +414,11 @@ function sites() {
 function tile(b, i) {
   let o = ''; try { o = new URL(b.url).origin; } catch (e) {}
   const letter = esc((b.title || '?').charAt(0).toUpperCase());
+  // The logo kept on this PC, else the usual place on the site.
+  const logo = (S.siteIcons && S.siteIcons[o]) || (o ? o + '/favicon.ico' : '');
   return '<a class="tile" draggable="false" data-i="' + i + '" href="' + esc(b.url) + '" title="' + esc(b.title + '\n' + b.url) + '">' +
     (mode() !== 'bookmarks' ? '<button class="more" data-more title="Options">' + DOTS + '</button>' : '') +
-    '<div class="ic">' + letter + (o ? '<img src="' + esc(o) + '/favicon.ico" onerror="this.remove()" alt="" draggable="false">' : '') + '</div><span>' + esc(b.title) + '</span></a>';
+    '<div class="ic">' + letter + (logo ? '<img src="' + esc(logo) + '" onerror="this.remove()" alt="" draggable="false">' : '') + '</div><span>' + esc(b.title) + '</span></a>';
 }
 /* ---- background. Everything is drawn here or comes from this PC; nothing is downloaded. */
 let painted = '';
@@ -382,6 +483,49 @@ Object.assign(SCENES, {
     return out;
   },
 });
+/* Night sky: a moon, three ranges of moonlit mountains and a pine wood along the bottom. */
+function range(rnd, base, rise, wide, lit, shade) {
+  const at = [[-60, base]];
+  for (let x = -60, up = true; x < 1660 || !up; up = !up) {
+    x += wide * (0.6 + rnd() * 0.8);
+    at.push([Math.round(x), Math.round(up ? base - rise * (0.45 + rnd() * 0.55) : base - rise * rnd() * 0.2)]);
+  }
+  let faces = '<path fill="' + shade + '" d="M' + at.join('L') + 'V900H-60Z"/>';
+  for (let i = 1; i + 1 < at.length; i += 2) {
+    const top = at[i], left = at[i - 1], foot = Math.round(top[0] + (rnd() - 0.25) * wide * 0.6);
+    faces += '<path fill="' + lit + '" d="M' + left + 'L' + top + 'L' + foot + ',900L' + left[0] + ',900Z"/>';
+  }
+  return faces;
+}
+SCENES['live-night'] = () => {
+  const rnd = random(211);
+  let pines = 'M0 900V884';
+  for (let x = 0; x < 1600;) {
+    const w = 7 + rnd() * 9, h = 16 + rnd() * rnd() * 54, ground = 884 + rnd() * 6;
+    pines += 'L' + x.toFixed(0) + ' ' + ground.toFixed(0) + 'L' + (x + w).toFixed(0) + ' ' + (ground - h).toFixed(0) + 'L' + (x + w * 2).toFixed(0) + ' ' + ground.toFixed(0);
+    x += w * 2;
+  }
+  const moon = '<defs><radialGradient id="halo"><stop offset=".3" stop-color="#cdd8ff" stop-opacity=".2"/><stop offset="1" stop-color="#cdd8ff" stop-opacity="0"/></radialGradient></defs><circle cx="1270" cy="208" r="140" fill="url(#halo)"/><circle cx="1270" cy="208" r="46" fill="#eef2ff"/>' +
+    '<g fill="#d3dbf3"><circle cx="1254" cy="194" r="9"/><circle cx="1287" cy="222" r="12"/><circle cx="1262" cy="231" r="5"/><circle cx="1288" cy="190" r="4"/></g>';
+  return '<div class="milky"></div>' + [[201, 170, 0.55, 6, 0], [203, 60, 0.9, 4.2, -2], [207, 14, 1.6, 3.4, -1]].map(([seed, count, size, seconds, delay]) =>
+    layer(starLayer(seed, count, size), 'animation-name:soft;animation-duration:' + seconds + 's;animation-delay:' + delay + 's')).join('') +
+    '<div class="shoot" style="left:12%;top:14%;animation-duration:11s;animation-delay:-2s"></div><div class="shoot" style="left:52%;top:8%;animation-duration:17s;animation-delay:-9s"></div>' +
+    SVG('<g class="moon">' + moon + '</g>' + range(rnd, 790, 200, 135, '#22346a', '#192757') + range(rnd, 842, 150, 115, '#142249', '#0f1a3a') + range(rnd, 884, 90, 160, '#0a1228', '#080e20') + '<path fill="#040813" d="' + pines + 'V900Z"/>');
+};
+/* Mountains drawn as lines, low in the middle so the planet shows. */
+function wireframe(seed, tall, fill, line) {
+  const rnd = random(seed), at = [[0, 200]];
+  for (let x = 0, up = true; x < 1600; up = !up) {
+    x = Math.min(1600, x + 55 + rnd() * 70);
+    const room = Math.max(0, Math.min(1, (Math.abs(x - 800) - 210) / 420));
+    at.push([Math.round(x), Math.round(200 - room * tall * (up ? 0.55 + rnd() * 0.45 : 0.2 + rnd() * 0.2))]);
+  }
+  let inner = '';
+  for (let i = 1; i < at.length - 1; i++) inner += 'M' + at[i] + 'L' + Math.round(at[i][0] + (rnd() - 0.5) * 90) + ',200M' + at[i] + 'L' + Math.round(at[i + 1][0]) + ',200';
+  const stroke = ' stroke="' + line + '" vector-effect="non-scaling-stroke" fill="none"';
+  return '<svg viewBox="0 0 1600 200" preserveAspectRatio="none" width="100%" height="100%"><path fill="' + fill + '" d="M' + at.join('L') + 'L1600,200Z"/>' +
+    '<path d="' + inner + '"' + stroke + ' stroke-opacity=".3" stroke-width="1"/><path d="M' + at.join('L') + '"' + stroke + ' stroke-opacity=".85" stroke-width="1.3"/></svg>';
+}
 /* ---- gaming backgrounds */
 function city(seed, base, tall, colour, lit) {
   const rnd = random(seed);
@@ -420,7 +564,15 @@ function embers(seed, count, size, seconds, opacity, kind) {
 }
 const rainColumns = () => Math.ceil(innerWidth / 34);
 Object.assign(SCENES, {
-  'gx-grid': () => layer(starLayer(41, 90, 0.8), 'opacity:.8;animation-duration:4s;bottom:28vh') + '<div class="sunbox"><div class="sun"></div></div><div class="gfloor"><div class="gmove"></div></div><div class="horizon"></div>',
+  'gx-grid': () => {
+    let lines = '';
+    for (let i = -16; i <= 16; i++) lines += '<path d="M' + (800 + i * 22) + ' 0L' + (800 + i * 200) + ' 300" stroke="#8b62ff" stroke-width="1" stroke-opacity=".55" fill="none" vector-effect="non-scaling-stroke"/>';
+    let moving = '';
+    for (let i = 0; i < 12; i++) moving += '<i style="animation-delay:-' + (i * 0.5) + 's"></i>';
+    return layer(starLayer(41, 110, 0.6), 'animation-duration:5s;bottom:32vh') + '<div class="planetbox"><div class="planet"></div></div>' +
+      '<div class="peaks">' + wireframe(12, 150, '#171036', '#8a5cff') + '</div><div class="peaks" style="height:15vh">' + wireframe(29, 185, '#0b0920', '#2fd9f5') + '</div>' +
+      '<div class="floor"><svg viewBox="0 0 1600 300" preserveAspectRatio="none">' + lines + '</svg>' + moving + '</div><div class="horizon"></div>';
+  },
   'gx-city': () => {
     const far = city(8, 220, 300, '#1b1750', 0.12), near = city(23, 90, 250, '#0a0a1f', 0.16);
     return layer(starLayer(13, 80, 0.7), 'opacity:.7;animation-duration:5s') + SVG('<circle cx="1280" cy="170" r="54" fill="#ffd9f2"/><circle cx="1280" cy="170" r="104" fill="#ff8ad8" opacity=".14"/>' + far[0] + far[1]) +
@@ -540,12 +692,35 @@ function gamingScene(cfg) {
 
 /* Movement stops while you are in another program, on another tab, or with animations turned off. */
 let awake = true;
+/* The wolf from the gaming animation, with eyes that run through the colours. */
+(() => {
+  const WOLF = [['M58 22L180 110L112 160L80 206Z', 0], ['M92 82L150 122L100 158Z', 1], ['M194 110L256 94V196L238 210L128 164Z', 2], ['M116 176L230 226L218 272L172 240L96 214Z', 0], ['M84 222L130 262L196 300L150 316L46 318L88 284Z', 1],
+    ['M66 336L158 330L218 306L226 396L170 428L126 380Z', 0], ['M256 212L240 226L228 300L238 404L256 414Z', 2], ['M226 422L256 430V462L234 448Z', 1], ['M180 438L222 428L228 456L256 474V494Z', 0]];
+  const half = (colours) => WOLF.map(([d, c], i) => '<path class="piece" fill="' + colours[c] + '" d="' + d + '" style="--dx:' + (-60 - (i * 37) % 90) + 'px;--dy:' + ((i * 53) % 170 - 85) + 'px;--r:' + ((i * 71) % 90 - 45) + 'deg;animation-delay:' + (i * .03) + 's"/>').join('');
+  const eye = '<g class="rgb"><g class="eye"><ellipse cx="171" cy="272" rx="70" ry="40" fill="#ff2d55" opacity=".34"/><path d="M128 242L212 278L166 296Z" fill="#ff5b7a"/><path d="M150 256L196 276L168 282Z" fill="#ffffff"/></g></g>';
+  const mirror = 'translate(512 0) scale(-1 1)';
+  document.querySelector('.mark').insertAdjacentHTML('beforeend', '<svg class="gxwolf" viewBox="12 14 488 488" aria-hidden="true"><g>' + half(['#ffd23f', '#ffbf26', '#ffe681']) + '</g><g transform="' + mirror + '">' + half(['#f0a51a', '#dd8c0b', '#ffc531']) + '</g>' + eye + '<g transform="' + mirror + '">' + eye + '</g></svg>');
+  document.querySelector('.gxwolf').addEventListener('animationend', (e) => { if (e.animationName === 'gxfly') e.target.classList.add('landed'); });
+})();
 function setMotion() { document.body.classList.toggle('paused', !awake || document.hidden || !!(S && S.settings.animations === false)); }
 window.__awake = (on) => { awake = on; setMotion(); };
 document.addEventListener('visibilitychange', setMotion);
+/* A lower frame rate makes each animation move in steps. Left alone at "Smoothest", so that
+   performance mode's own cap is not undone. */
+let paced = '', stepped = false;
+function pace(cfg) {
+  const fps = +cfg.wallpaper_fps || 0, key = painted + '|' + fps;
+  if (key === paced || (!fps && !stepped)) return;
+  paced = key;
+  stepped = !!fps;
+  for (const a of $('scene').getAnimations({ subtree: true })) {
+    const { duration } = a.effect.getTiming();
+    if (typeof duration === 'number' && duration) a.effect.updateTiming({ easing: fps ? 'steps(' + Math.max(1, Math.round(duration * fps / 1000)) + ', end)' : 'linear' });
+  }
+}
 function paintScene(cfg) {
   let name = PRIVATE ? 'private' : (S.gaming && gamingScene(cfg)) || cfg.newtab_background;
-  if (name === 'image' && !S.wallpaper) name = 'aurora';
+  if (name === 'image' && !S.wallpaper) name = 'live-night';
   const scenic = !!SCENES[name] || name === 'image';
   const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : '');
   if (key !== painted) {
@@ -558,6 +733,7 @@ function paintScene(cfg) {
     $('scene').innerHTML = art + '<div id="dim"></div>';
   }
   $('dim').style.opacity = scenic ? cfg.newtab_dim / 100 : 0;
+  pace(cfg);
 }
 /* Code rain is drawn column by column, so a window made wider needs more of them. */
 let redraw = 0;
@@ -573,15 +749,18 @@ function render() {
   paintScene(cfg);
   if (window.renderWidgets) renderWidgets();
   document.body.classList.toggle('gaming', !!S.gaming);
+  renderKid();
   $('clock').style.display = cfg.newtab_clock ? '' : 'none';
   document.querySelector('.stats').style.display = cfg.newtab_stats ? '' : 'none';
+  $('wtoggle').hidden = false;
+  $('wtoggle').textContent = cfg.newtab_widgets ? 'Hide widgets' : 'Show widgets';
   $('q').placeholder = 'Search with ' + (S.engineName || 'Google') + ' or type an address';
   const fmt = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
   $('blocked').textContent = fmt(S.shields.allTime || S.shields.total || 0);
   $('list').textContent = fmt(S.shields.listSize || 0);
   $('threats').textContent = fmt(S.threats || 0);
   if (dragging) return;
-  const list = sites(), key = mode() + JSON.stringify(list);
+  const list = sites(), key = mode() + JSON.stringify(list) + JSON.stringify(S.siteIcons || {});
   if (key === shown) return;
   shown = key;
   let html = list.map(tile).join('');
@@ -623,17 +802,51 @@ window.takeSite = (url, title) => {
 };
 /* The background choices, in two groups. */
 const BACKGROUNDS = [
-  ['Animated', [['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
+  ['Animated', [['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
   ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
 ];
 const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
   list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div>').join('') + '</div>';
 /* Gaming mode has its own backgrounds, so while it is on Customize offers those. */
-const GAMING_BACKGROUNDS = [['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
+const GAMING_BACKGROUNDS = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
 const gamingPicker = (attr, chosen) => {
   const on = (chosen || '').split(',');
   return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div></div>';
 };
+/* A kids profile: its games, and the time left today. */
+const KID_GAMES = [
+  ['wolf', 'Wolf run', '#f59e0b', 'M7 10a1.7 1.7 0 1 0 0-.1M17 10a1.7 1.7 0 1 0 0-.1M10 6.500a1.7 1.7 0 1 0 0-.1M14 6.500a1.7 1.7 0 1 0 0-.1M12 12c-3 0-5 3-4 5s3 1 4 1 3 1 4-1-1-5-4-5z'],
+  ['memory', 'Memory match', '#8b5cf6', 'M4 6h7v12H4zM13 6h7v12h-7zM16.500 10v4'],
+  ['snake', 'Snake', '#10b981', 'M4 18h5v-6h6V6h5'],
+  ['stack', 'Block stack', '#06b6d4', 'M4 14h5v5H4zM9 14h5v5H9zM14 14h5v5h-5zM9 9h5v5H9z'],
+  ['merge', 'Merge tiles', '#3d7bff', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  ['hopper', 'Sky hopper', '#eab308', 'M12 7a5 5 0 1 0 .1 0M14 11h.1M17 13l4 1-4 2'],
+  ['road', 'Road crossing', '#22c55e', 'M5 3v18M19 3v18M12 4v3M12 10v4M12 17v3'],
+  ['three', 'Three in a row', '#ec4899', 'M9 3v18M15 3v18M3 9h18M3 15h18'],
+  ['bricks', 'Brick breaker', '#f43f5e', 'M3 5h8v4H3zM13 5h8v4h-8zM12 13.500a1.5 1.500 0 1 0 .1 0M7 20h10'],
+  ['duel', 'Paddle duel', '#0ea5e9', 'M5 6v7M19 11v7M12 12h.1'],
+  ['virus', 'Virus buster', '#ef4444', 'M12 7a5 5 0 1 0 .1 0M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18'],
+  ['mines', 'Mine finder', '#64748b', 'M7 21V4l11 4-11 4'],
+  ['rocks', 'Space rocks', '#a855f7', 'M12 4l6 15-6-3-6 3z'],
+  ['defender', 'Star defender', '#14b8a6', 'M12 4v4M6 20l6-8 6 8zM4 6h.1M20 6h.1'],
+];
+function renderKid() {
+  const kid = S.kid;
+  $('kid').hidden = !kid;
+  document.body.classList.toggle('kid', !!kid);
+  if (!kid) return;
+  $('kidtime').textContent = kid.stop ? (kid.stop === 'time' ? 'Time is up for today.' : 'It is not browser time.')
+    : kid.left === null || kid.left === undefined ? '' : kid.left + (kid.left === 1 ? ' minute' : ' minutes') + ' left today';
+  const sites = kid.stop ? [] : kid.sites || [], tints = ['#2563eb', '#0f766e', '#7c3aed', '#c2410c', '#be185d'];
+  // Its own logo, as on the other tiles; the initial only shows while there is none.
+  const listed = sites.map(([name, url, logo], i) => '<a href="' + url + '"><i style="--c:' + tints[i % tints.length] + '">' + name.charAt(0) + '<img alt="" draggable="false" src="' + esc(logo || new URL(url).origin + '/favicon.ico') + '" onerror="this.remove()"></i>' + esc(name) + '</a>').join('');
+  $('sitehead').hidden = !sites.length;
+  if ($('kidsites').dataset.k !== listed) { $('kidsites').dataset.k = listed; $('kidsites').innerHTML = listed; }
+  if ($('games').childElementCount) return;
+  // In name order, so that a game is easy to find.
+  $('games').innerHTML = [...KID_GAMES].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name, colour, path]) => '<button type="button" data-game="' + id + '"><i style="--c:' + colour + '"><svg viewBox="0 0 24 24"><path d="' + path + '"/></svg></i>' + name + '</button>').join('');
+  $('games').onclick = (e) => { const b = e.target.closest('[data-game]'); if (b) post({ cmd: 'kid-game', game: b.dataset.game }); };
+}
 /* What the open panel shows, to redraw it when that is changed elsewhere (sidebar, Settings). */
 let customShows = '';
 const backgroundsNow = () => [!!S.gaming, S.settings.gx_background, S.settings.newtab_background].join();
@@ -652,6 +865,7 @@ function renderCustom() {
     (S.gaming
       ? '<label class="h">Gaming background</label>' + gamingPicker('data-k="gx_background"', c.gx_background) + '<div class="note">Tick several in the gaming sidebar (Themes) to let them take turns. Your normal background comes back when gaming mode is off.</div>'
       : '<label class="h">Background</label>' + bgPicker('data-k="newtab_background"', c.newtab_background)) +
+    '<label class="h">Moving background frame rate</label>' + pick('wallpaper_fps', [['15', '15'], ['30', '30'], ['60', '60'], ['max', 'Smoothest']], 'four') +
     '<button class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button>' +
     '<label class="h">Darken scenes and pictures</label><input type="range" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '">';
 }
@@ -866,6 +1080,7 @@ $('f').addEventListener('submit', (e) => {
   if (sgPick >= 0 && sgOpen(sgPick, false)) return;
   if (v) { sgClose(); post({ cmd: 'navigate', text: v }); }
 });
+$('wtoggle').onclick = () => change('newtab_widgets', !S.settings.newtab_widgets);
 $('sh').onclick = () => post({ cmd: 'drawer', name: 'shields' });
 $('st').onclick = () => post({ cmd: 'drawer', name: 'settings' });
 $('gm').onclick = () => post({ cmd: 'drawer', name: 'arcade' });

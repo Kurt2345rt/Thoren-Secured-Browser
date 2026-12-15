@@ -45,7 +45,8 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .bgc[data-v=image] i { background: radial-gradient(circle at 70% 30%, #e9eef9 5px, transparent 6px), linear-gradient(150deg, transparent 55%, #2a3554 56%), #18213a; }
 .bgc[data-v=grid] i { background: linear-gradient(#2b3860 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(90deg, #2b3860 1px, transparent 1px) 0 0 / 12px 12px, #0a0e1a; }
 .bgc[data-v=plain] i { background: var(--bg); }
-.bgc[data-v=gx-grid] i { background: linear-gradient(90deg, #b45cff 1px, transparent 1px) 0 100% / 14px 34% repeat-x, linear-gradient(transparent 66%, #ff4fb0 66% 68%, transparent 68% 82%, #ff4fb099 82% 84%, transparent 84%), radial-gradient(circle at 50% 60%, #ffd45c 7px, #ff3d7f 14px, transparent 15px), linear-gradient(#0a0420, #5a1260 62%, #0b0418 66%); }
+.bgc[data-v=gx-grid] i { background: linear-gradient(#ff6fb4, #ff6fb4) 0 62% / 100% 1px no-repeat, linear-gradient(#ff4fa8 0 1px, transparent 1px) 0 82% / 100% 1px no-repeat, linear-gradient(115deg, transparent 49%, #8b62ff 50%, transparent 52%) 12% 100% / 30px 36% no-repeat, linear-gradient(65deg, transparent 49%, #8b62ff 50%, transparent 52%) 88% 100% / 30px 36% no-repeat, linear-gradient(90deg, #8b62ff 1px, transparent 1px) 50% 100% / 1px 36% no-repeat, linear-gradient(#0000 62%, #05040c 62%), radial-gradient(circle at 50% 76%, #120c2c 15px, #8feaff 16px, transparent 17px), linear-gradient(#04050f, #2c1148 62%); }
+.bgc[data-v=live-night] i { background: radial-gradient(circle at 78% 28%, #eef2ff 5px, transparent 6px), radial-gradient(circle at 20% 24%, #fff 1px, transparent 2px), radial-gradient(circle at 46% 16%, #fff 1px, transparent 2px), radial-gradient(circle at 58% 42%, #fff 1px, transparent 2px), linear-gradient(160deg, transparent 66%, #0a1228 67%), linear-gradient(205deg, transparent 57%, #192757 58%), linear-gradient(#030512, #122254 68%, #2a3d73); }
 .bgc[data-v=gx-city] i { background: linear-gradient(#0a0a1f, #0a0a1f) 8% 100% / 14px 55% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 34% 100% / 18px 38% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 63% 100% / 12px 70% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 92% 100% / 20px 46% no-repeat, radial-gradient(circle at 78% 24%, #ffd9f2 5px, transparent 6px), linear-gradient(#101a44, #8a2a7a); }
 .bgc[data-v=gx-rain] i { background: repeating-linear-gradient(#010a07 0 3px, transparent 3px 6px), linear-gradient(#0000 10%, #19ff9c) 12% 0 / 3px 80% no-repeat, linear-gradient(#0000, #19ff9c) 30% 100% / 3px 60% no-repeat, linear-gradient(#0000, #19ff9c) 52% 20% / 3px 70% no-repeat, linear-gradient(#0000, #19ff9c) 70% 80% / 3px 55% no-repeat, linear-gradient(#0000, #19ff9c) 88% 0 / 3px 65% no-repeat, #010a07; }
 .bgc[data-v=gx-warp] i { background: radial-gradient(circle, #02030a 8px, transparent 22px), repeating-conic-gradient(from 3deg at 50% 50%, #8fd8ffcc 0 1deg, transparent 1deg 13deg), radial-gradient(circle, #2447b5, #02030a 75%); }
@@ -65,3 +66,20 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .bgc[data-v=live-waves] i { background: radial-gradient(60% 40% at 25% 100%, #0a3a63 98%, transparent), radial-gradient(60% 50% at 80% 100%, #11588a 98%, transparent), linear-gradient(#10224a, #4c7fb8); }
 .bgc[data-v=live-snow] i { background: radial-gradient(circle at 20% 25%, #fff 2px, transparent 3px), radial-gradient(circle at 55% 60%, #fff 2px, transparent 3px), radial-gradient(circle at 80% 35%, #fff 1.5px, transparent 2.5px), radial-gradient(circle at 35% 80%, #fff 1.5px, transparent 2.5px), linear-gradient(#18264a, #55719c); }
 .bgc[data-v=live-flies] i { background: radial-gradient(circle at 25% 40%, #ffe27a 2px, transparent 5px), radial-gradient(circle at 70% 60%, #ffe27a 2px, transparent 5px), radial-gradient(circle at 55% 25%, #ffe27a 1.5px, transparent 4px), linear-gradient(#08172a, #0f2f2a); }
+
+/* The pages that stop you (a blocked site, no secure connection): plain and left-aligned, as a
+   browser's own error pages are. */
+.problem main { max-width: 600px; margin: 0 auto; padding: max(48px, 14vh) 24px 48px; }
+.problem .sign { width: 48px; height: 48px; margin-bottom: 22px; color: var(--muted); stroke-width: 1.4; }
+.problem h1 { margin: 0 0 14px; font-size: 24px; font-weight: 600; }
+.problem p { margin: 0 0 12px; color: var(--sub); font-size: 14px; line-height: 1.6; }
+.problem b { color: var(--text); font-weight: 600; overflow-wrap: anywhere; user-select: text; }
+.problem .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 28px; }
+.problem .btn { height: 36px; padding: 0 18px; border-radius: 4px; border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+.problem .btn:hover { background: var(--hover); }
+.problem .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.problem .btn.primary:hover { filter: brightness(1.1); }
+.problem .btn.link { border: 0; padding: 0; background: none; color: var(--muted); }
+.problem .btn.link:hover { color: var(--text); text-decoration: underline; }
+.problem .btn:disabled { opacity: .4; cursor: not-allowed; }
+.problem .by { margin-top: 40px; color: var(--muted); font-size: 12px; }

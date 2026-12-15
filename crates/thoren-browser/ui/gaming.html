@@ -196,7 +196,21 @@ h3:first-child { margin-top: 2px; }
 .amb.on i { animation: ambp 1.6s ease-in-out infinite; }
 @keyframes ambp { 50% { transform: scale(1.12); } }
 #amtimer { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); padding: 0 8px; font: inherit; }
-</style></head>
+img.fav.pale { background: #2a3554 !important; }
+</style>
+<script>/* Some sites hand out a white logo for dark themes; on the pale square it would look blank. */
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let light = 0, seen = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { light += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; seen++; }
+    img.classList.toggle('pale', seen > 0 && light / seen > 190);
+  } catch (x) {} // a picture straight from another site cannot be looked at
+}, true);</script></head>
 <body>
 <nav id="rail">
   <button class="rb" id="toggle" data-cmd="toggle-panel"></button>
@@ -271,16 +285,19 @@ h3:first-child { margin-top: 2px; }
       <div class="opt"><div>Turn on by itself<small>When a game takes the full screen</small></div><label class="sw"><input type="checkbox" data-k="gx_auto" aria-label="Turn on by itself"><i></i></label></div>
       <div class="opt"><div>Mute background tabs<small>Only the open tab makes sound</small></div><label class="sw"><input type="checkbox" data-k="gx_mute" aria-label="Mute background tabs"><i></i></label></div>
     </div>
-    <h3>Sound</h3>
-    <small class="fpsmore">Makes every tab louder than 100%. Each tab has its own volume too: right-click a tab. It works on most sites; on a site where a video goes quiet, put it back to 100%.</small>
-    <h3>Typing sounds</h3>
-    <div class="list">
-      <div class="opt"><div>Sound while I type<small>In text boxes, only in gaming mode</small></div><label class="sw"><input type="checkbox" data-k="gx_keys" aria-label="Sound while I type"><i></i></label></div>
-    </div>
-    <div class="seg3" id="keysounds"><button class="btn" data-sound="soft">Soft</button><button class="btn" data-sound="clicky">Clicky</button><button class="btn" data-sound="arcade">Arcade</button></div>
-    <div class="set"><span>Volume</span><input type="range" data-k="gx_keys_volume" min="5" max="100" step="5" aria-label="Typing sound volume"><b id="v-gx_keys_volume"></b></div>
-    <input id="trysound" placeholder="Type here to try it" spellcheck="false" autocomplete="off" aria-label="Try the typing sound">
     <button class="btn" data-cmd="off">Turn off gaming mode</button>
+  </div>
+
+  <div class="page" id="keys-page">
+    <p class="lead">Sounds Thoren makes itself, only in gaming mode.</p>
+    <div class="list">
+      <div class="opt"><div>Typing sounds<small>While you type in a text box</small></div><label class="sw"><input type="checkbox" data-k="gx_keys" aria-label="Typing sounds"><i></i></label></div>
+      <div class="opt"><div>Mouse click sounds<small>When you click on a web page</small></div><label class="sw"><input type="checkbox" data-k="gx_clicks" aria-label="Mouse click sounds"><i></i></label></div>
+    </div>
+    <h3>Sound</h3>
+    <div class="seg3" id="keysounds"><button class="btn" data-sound="soft">Soft</button><button class="btn" data-sound="clicky">Clicky</button><button class="btn" data-sound="arcade">Arcade</button></div>
+    <div class="set"><span>Volume</span><input type="range" data-k="gx_keys_volume" min="5" max="100" step="5" aria-label="Sound volume"><b id="v-gx_keys_volume"></b></div>
+    <input id="trysound" placeholder="Type here to try it" spellcheck="false" autocomplete="off" aria-label="Try the typing sound">
   </div>
 
   <div class="page" id="tabs">
@@ -406,7 +423,7 @@ const APPS = [
   ['steam', 'Steam', 'social', '#66c0f4', '<circle cx="15.500" cy="9" r="4.500"/><circle class="f" cx="15.500" cy="9" r="1.800"/><circle cx="8" cy="16.500" r="2.800"/><path d="M3.500 14.500l4.3 1.900M10.300 15.200l2.4-2.6"/>'],
 ];
 const APP = Object.fromEntries(APPS.map((a) => [a[0], a]));
-const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', ambient: 'Sound', setup: 'Sidebar apps' };
+const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', ambient: 'Sound', keys: 'Keyboard and mouse', setup: 'Sidebar apps' };
 const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
 /* Panels that belong together share one icon and a small bar of tabs at the top, so the strip stays short. */
 const GROUPS = { perf: ['control', 'tabs', 'cleaner'] };
@@ -414,7 +431,7 @@ const SUBNAME = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner' };
 const HEAD = { control: 'perf' };
 const groupOf = (id) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(id));
 $('g-gx').innerHTML = button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes);
-$('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-cmd="snapshot" id="shot" hidden', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-cmd="keys" id="keys"', 'Typing sounds', I.keys) + button('data-panel="ambient" id="muteall"', 'Sound: mute everything, volume boost, calm sounds', I.sound);
+$('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-cmd="snapshot" id="shot" hidden', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-panel="keys" id="keys"', 'Keyboard and mouse sounds', I.keys) + button('data-panel="ambient" id="muteall"', 'Sound: mute everything, volume boost, calm sounds', I.sound);
 $('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit);
 for (const id of ['back', 'reload', 'totab']) $(id).innerHTML = icon(I[id]);
 $('unload').innerHTML = icon(I.power);
@@ -535,7 +552,7 @@ $('setup').addEventListener('change', (e) => {
 });
 
 /* ---- backgrounds. The pictures in the list are small versions drawn by common.css. */
-const THEMES = [['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
+const THEMES = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
 let picked = [], hasPicture = false;
 $('bgs').innerHTML = THEMES.map(([v, name]) => '<button class="bgc" data-v="' + v + '" aria-pressed="false"><i></i>' + name + '</button>').join('');
 function showPicked() {
@@ -937,8 +954,8 @@ window.__gx = (d) => {
     mark(b, 'hush', d.muted.includes(id) ? icon(I.muted) : '');
   }
   $('sitepage').disabled = !d.canAddPage;
-  $('keys').innerHTML = icon(s.gx_keys ? I.keys : I.keysoff);
-  $('keys').title = s.gx_keys ? 'Typing sounds are on: click to turn off' : 'Typing sounds are off: click to turn on';
+  $('keys').innerHTML = icon(s.gx_keys || s.gx_clicks ? I.keys : I.keysoff);
+  $('keys').title = 'Keyboard and mouse sounds: ' + (s.gx_keys || s.gx_clicks ? 'on' : 'off');
   $('keys').setAttribute('aria-label', $('keys').title);
   if (d.sounds && !$('keysounds').classList.contains('many')) {
     $('keysounds').classList.add('many');
@@ -959,7 +976,7 @@ window.__gx = (d) => {
   if (d.app) { $('back').disabled = !d.app.canBack; $('loading').textContent = 'Opening ' + d.app.name + '…'; }
   if (page !== last) {
     last = page;
-    for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === page);
+    for (const p of document.querySelectorAll('.page')) p.classList.toggle('on', p.id === page || p.id === page + '-page');
     if (page === 'cleaner') { sure = false; $('done').textContent = ''; cleanButton(); }
   }
 

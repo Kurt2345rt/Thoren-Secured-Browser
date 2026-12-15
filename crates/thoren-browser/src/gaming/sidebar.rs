@@ -34,9 +34,9 @@ const APPS: &[(&str, &str, &str)] = &[
     ("steam", "Steam", "https://store.steampowered.com/"),
 ];
 /// Panels the sidebar page draws itself.
-const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "ambient", "setup"];
+const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "ambient", "keys", "setup"];
 /// The settings the sidebar may change.
-const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_boost"];
+const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_clicks", "gx_boost"];
 /// The typing sounds offered in the sidebar (the same as on the Settings page).
 const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade")];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
@@ -631,7 +631,7 @@ impl App {
             return;
         }
         let chosen = self.settings.s("gx_apps");
-        let choices: Vec<Value> = APPS.iter().map(|(id, name, _)| json!({"act": "gx-show", "arg": id, "label": name, "check": listed(chosen, id)})).collect();
+        let choices: Vec<Value> = APPS.iter().map(|(id, name, _)| json!({"act": "gx-show", "arg": id, "label": name, "check": listed(chosen, id), "keep": true})).collect();
         let mut items = match self.find_app(app) {
             Some((id, name, _)) => {
                 let running = self.gx.side.apps.iter().find(|(a, _)| *a == id).map(|(_, t)| t);
@@ -654,14 +654,15 @@ impl App {
             }
         };
         let radio = |act: &str, key: &str, choices: &[(&str, &str)]| -> Vec<Value> {
-            choices.iter().map(|(value, label)| json!({"act": act, "arg": value, "label": label, "check": self.settings.s(key) == *value})).collect()
+            choices.iter().map(|(value, label)| json!({"act": act, "arg": value, "label": label, "check": self.settings.s(key) == *value, "keep": true, "one": true})).collect()
         };
         items.push(json!({"label": "Icon position", "sub": radio("gx-place", "gx_apps_place", &[("top", "Top"), ("middle", "Middle"), ("bottom", "Bottom")])}));
         items.push(json!({"label": "Icon size", "sub": radio("gx-size", "gx_icon_size", &[("small", "Small"), ("medium", "Medium"), ("large", "Large")])}));
         items.push(json!({"label": "Panel mode", "sub":radio("gx-mode", "gx_mode", &[("multitask", "Multitask (side by side)"), ("overlay", "Overlay (over the page)")])}));
         items.push(item("settings", "gaming", "Gaming settings", ""));
         let (e, top) = (self.edge(), self.top_h());
-        self.show_menu(items, e + x, e + top + y);
+        // Beside the strip of icons, never over it.
+        self.show_menu(items, e + x.max(RAIL + 4.0), e + top + y);
         self.opened("sidemenu");
     }
 
@@ -670,6 +671,17 @@ impl App {
         if self.gaming_on() {
             self.change_setting(key, &json!(value));
             self.push_side();
+        }
+    }
+
+    /// A tick in the right-click menu: the choice is made and the menu stays for the next one.
+    pub(crate) fn side_menu_tick(&mut self, act: &str, arg: &str) {
+        match act {
+            "gx-show" => self.toggle_side_app(arg),
+            "gx-place" => self.set_side_option("gx_apps_place", arg),
+            "gx-size" => self.set_side_option("gx_icon_size", arg),
+            "gx-mode" => self.set_side_option("gx_mode", arg),
+            _ => {}
         }
     }
 
@@ -809,6 +821,8 @@ impl App {
                     // Choosing a sound or a volume lets you hear it.
                     if key.starts_with("gx_keys") {
                         self.typed(0);
+                    } else if key == "gx_clicks" {
+                        self.typed(super::keys::CLICK);
                     }
                     self.push_side();
                 }
@@ -876,12 +890,6 @@ impl App {
                     self.close_panel();
                 }
                 self.open_arcade();
-            }
-            "keys" => {
-                let on = !self.settings.b("gx_keys");
-                self.change_setting("gx_keys", &json!(on));
-                self.typed(0);
-                self.push_side();
             }
             "mute-all" => {
                 self.gx.side.mute_all = !self.gx.side.mute_all;

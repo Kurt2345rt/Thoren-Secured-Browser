@@ -74,6 +74,9 @@ pub fn add(url: &str, title: &str) {
 }
 
 pub fn remove(url: &str, time: u64) {
+    if crate::family::window_is_kid() {
+        return;
+    }
     let path = file();
     let mut list = read(&path);
     list.retain(|v| !(v.url == url && v.time == time));
@@ -82,6 +85,9 @@ pub fn remove(url: &str, time: u64) {
 
 /// Removes every visit to `site` and its sub-domains.
 pub fn forget(site: &str) {
+    if crate::family::window_is_kid() {
+        return;
+    }
     let path = file();
     let mut list = read(&path);
     list.retain(|v| !thoren_core::web::is_within(&crate::shields::host_of(&v.url), site));
@@ -89,6 +95,9 @@ pub fn forget(site: &str) {
 }
 
 pub fn clear() {
+    if crate::family::window_is_kid() {
+        return;
+    }
     let _ = std::fs::remove_file(file());
 }
 
@@ -124,6 +133,11 @@ pub fn forget_older(keep: &str) {
 /// Every visit, oldest first.
 pub fn all() -> Vec<Visit> {
     read(&file())
+}
+
+/// A kids profile's history, for the grown-up: newest first.
+pub fn newest_of(folder: &Path, most: usize) -> Value {
+    Value::Array(read(&folder.join("history.log")).iter().rev().take(most).map(|v| json!({"t": v.time, "u": v.url, "n": v.title})).collect())
 }
 
 /// For the history page: newest first.

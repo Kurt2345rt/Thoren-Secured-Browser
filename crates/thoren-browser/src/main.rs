@@ -14,9 +14,20 @@
 
 mod appmenu;
 mod extensions;
+mod family;
 mod extras;
 mod linkcheck;
 mod memory;
+mod security;
+mod ai;
+mod brain;
+mod helper;
+mod engine;
+mod pc;
+mod whatsnew;
+mod lobby;
+mod profiles;
+mod ollama;
 mod deepscan;
 mod pagemenu;
 mod qr;
@@ -44,6 +55,8 @@ mod history;
 mod icons;
 mod limits;
 mod pages;
+mod pagesize;
+mod unreachable;
 mod popout;
 mod shields;
 mod store;
@@ -92,6 +105,7 @@ static BLOCK_POPUPS: AtomicBool = AtomicBool::new(false);
 pub const NEWTAB: &str = "https://thoren.newtab/";
 pub const SETTINGS: &str = "https://thoren.settings/";
 pub const HISTORY: &str = "https://thoren.history/";
+pub const PROFILES: &str = "https://thoren.profiles/";
 pub const ARCADE: &str = "https://thoren.arcade/";
 pub const TASKS: &str = "https://thoren.tasks/";
 const NEWTAB_PRIVATE: &str = "https://thoren.newtab/?private=1";
@@ -170,6 +184,32 @@ pub enum Ev {
     /// Progress of the speed test in the sidebar (a JSON text).
     /// The engine found the icon of the site of a tab (the site, the picture).
     TabIcon(String, Vec<u8>),
+    /// What the leak check found; for a settings tab, or after a save.
+    Leaks(Option<u32>, Value),
+    /// The site permissions, for this settings tab.
+    Permissions(u32, Value),
+    /// How many days ago a domain was registered.
+    DomainAge(String, Option<i64>),
+    /// The words of a page, for Thoren AI.
+    AiPage(String, bool),
+    /// The words of the page asked about, for the question with this number.
+    AiWords(u64, String),
+    /// A model is answering the question with this number.
+    AiStream(u64, brain::Piece),
+    /// The models found on this PC; None when nothing there answered.
+    AiModels(Option<Vec<String>>),
+    /// The model on this PC wants something done in the browser; the answer goes back to it.
+    AiAct(u64, String, serde_json::Value, std::sync::mpsc::Sender<String>),
+    /// Something the model did, to say in the panel.
+    AiDid(u64, String),
+    /// The program that runs the models is being downloaded.
+    AiEngine(engine::Step),
+    /// Models were taken off the PC: which, and what went wrong if anything did.
+    AiRemoved(Vec<String>, Option<String>),
+    /// A free model is being downloaded.
+    AiPull(String, brain::Pull),
+    /// What a page says its own size is.
+    PageSize(u32, String),
     /// Files to show in the player, in this tab.
     OpenFile(u32, Vec<PathBuf>),
     /// A picture of a tab for Screenshot to text, and later the words read from it.
@@ -193,6 +233,8 @@ pub enum Ev {
     Torn(u32, Option<usize>),
     /// A tab answered the request to pop its video out.
     PopOut(u32, String),
+    /// What Windows Hello said to the profiles page in that tab.
+    LobbyHello(u32, bool),
     /// A row we added to a page's right-click menu: tab id, action, what with.
     PageMenu(u32, &'static str, String),
     /// A deep scan finished: the address it was for, and what the code showed.
@@ -213,6 +255,10 @@ pub enum Ev {
     MediaDevices(u32, u64, String, Vec<String>, Vec<String>),
     /// a tab from another window let go on our top bar, and how far from the left
     Dropped(String, i32),
+    /// another profile is taking this window's place
+    Leave,
+    /// A kids window kept something from opening: the tab, the address and why.
+    KidBlocked(u32, String, &'static str),
     /// the same tab, with the tab it goes before and the group it joins
     Adopt(String, u32, u32),
     /// A tab from another window is held over our top bar (pixels from the left, its name), or has
@@ -222,6 +268,8 @@ pub enum Ev {
 
 /// Read by the navigation, permission and download handlers, which run outside the event loop.
 pub struct NavShared {
+    /// A kids window: its rules, and why it is stopped when it is.
+    kid: RwLock<Option<(family::Rules, Option<family::Stop>)>>,
     https_only: AtomicBool,
     site_watch: AtomicBool,
     block_camera: AtomicBool,
@@ -354,6 +402,8 @@ struct App {
     overlay: Option<WebView>,
     overlay_ready: bool,
     overlay_pending: Option<String>,
+    /// Where the overlay was put, and the size the window had then: x, y, w, h, window w and h.
+    overlay_at: [f64; 6],
     mode: Mode,
     tabs: Vec<Tab>,
     active: u32,
@@ -419,6 +469,9 @@ struct App {
     prewarmed: bool,
     find_count: i64,
     mark: windows_host::WindowMark,
+    kid_watch: family::Watch,
+    /// What the profiles page has been told: the password given, a code to show.
+    lobby_session: lobby::Session,
     private_window: bool,
     fullscreen: bool,
     /// The tab whose page (a video) put the window in full screen.
@@ -446,6 +499,10 @@ struct App {
     restoring: bool,
     /// Sidebar sites whose icon has been asked for since the browser started.
     icons_asked: std::collections::HashSet<String>,
+    page_sizes: pagesize::Watch,
+    ai: ai::Chat,
+    /// When the AI panel was last open, until the AI is switched off for being left alone.
+    ai_left: Option<Instant>,
     /// Tabs on their way to a new window.
     tearing: HashSet<u32>,
     /// A link waiting for "you already have this site, save it too?".
@@ -473,6 +530,15 @@ struct App {
     next_group: u32,
     /// The sign-in waiting for an answer to "Save password?".
     pw_offer: Option<vault::Login>,
+    /// The site the wrong-site warning is about.
+    pw_risky: Option<String>,
+    /// Tabs and sites already warned about.
+    pw_warned: std::collections::HashSet<(u32, String)>,
+    notify_told: std::collections::HashSet<String>,
+    /// Domain: days since it was registered, and whether you were told.
+    domain_ages: std::collections::HashMap<String, (Option<i64>, bool)>,
+    /// The last verdict on the address in front, for the coloured dot by the lock.
+    verdict_cache: std::cell::RefCell<(String, u8)>,
     lock: hello::Lock,
     /// The page waiting for an answer to "Translate?": tab, address, language.
     translate_offer: Option<(u32, String, String)>,
@@ -601,6 +667,10 @@ fn flagged(u: &str, nav: &NavShared) -> bool {
 
 /// Decides whether a page may open. Runs for every top-level navigation.
 fn nav_decide(id: u32, u: &str, nav: &NavShared, proxy: &EventLoopProxy<Ev>) -> bool {
+    if let Some(why) = family::refuses_address(&nav.kid.read().unwrap(), u) {
+        let _ = proxy.send_event(Ev::KidBlocked(id, u.to_string(), why));
+        return false;
+    }
     if pages::is_internal(u) {
         return true;
     }
@@ -669,9 +739,20 @@ fn watch_failures(core: &ICoreWebView2, id: u32, nav: Arc<NavShared>, proxy: Eve
             return Ok(());
         }
         let broke_off = [COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED, COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET, COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED].contains(&status);
-        if std::mem::replace(&mut fresh, false) && !ok && broke_off {
-            if let Some(sender) = sender {
+        let again = std::mem::replace(&mut fresh, false) && !ok && broke_off;
+        if let Some(sender) = sender {
+            if again {
                 let _ = unsafe { sender.Reload() };
+            } else if !ok {
+                let mut uri = windows::core::PWSTR::null();
+                let mut http = 0;
+                unsafe {
+                    sender.Source(&mut uri)?;
+                    if let Ok(a2) = args.cast::<ICoreWebView2NavigationCompletedEventArgs2>() {
+                        let _ = a2.HttpStatusCode(&mut http);
+                    }
+                }
+                unreachable::show(&sender, &webview2_com::take_pwstr(uri), status, http);
             }
         }
         Ok(())
@@ -887,7 +968,8 @@ impl App {
             return;
         }
         // Everything opened in a private window stays private.
-        let private = private || self.private_window;
+        let private = (private || self.private_window) && !family::window_is_kid();
+        let url = if url == NEWTAB_PRIVATE && !private { NEWTAB } else { url };
         let url = if private && url == NEWTAB { NEWTAB_PRIVATE } else { url };
         let id = self.next_id;
         self.next_id += 1;
@@ -920,11 +1002,13 @@ impl App {
         let amp = if self.settings.b("amp_redirect") { privacy::AMP_SCRIPT } else { "" };
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
         let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
+        let notify = if self.settings.b("notify_guard") { security::NOTIFY_SCRIPT } else { "" };
         let builder = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_bounds(bounds)
             .with_initialization_script_for_main_only(amp, true)
             .with_initialization_script_for_main_only(language, false)
             .with_initialization_script_for_main_only(copy_guard, false)
+            .with_initialization_script_for_main_only(notify, false)
             .with_initialization_script_for_main_only(memory::BUSY_SCRIPT, false)
             .with_initialization_script_for_main_only(script, false)
             .with_initialization_script_for_main_only(gaming::keys::SCRIPT, false)
@@ -973,6 +1057,10 @@ impl App {
                 let _ = p5.send_event(Ev::Loading(id, matches!(e, PageLoadEvent::Started)));
             })
             .with_download_started_handler(move |u, path| {
+                if nav_d.kid.read().unwrap().as_ref().is_some_and(|(rules, _)| !rules.downloads) {
+                    let _ = p6.send_event(Ev::KidBlocked(id, u, "download"));
+                    return false;
+                }
                 // A file nobody asked for waits for your answer (dlguard.rs).
                 match nav_d.download_verdict(id, &u) {
                     dlguard::Verdict::Allow => {}
@@ -1022,7 +1110,7 @@ impl App {
                 if block { PermissionResponse::Deny } else if asked { PermissionResponse::Allow } else { PermissionResponse::Default }
             })
             .with_incognito(private)
-            .with_devtools(true)
+            .with_devtools(!family::window_is_kid())
             .with_background_color((255, 255, 255, 255))
             .with_https_scheme(true)
             .with_additional_browser_args(self.args.clone())
@@ -1042,6 +1130,7 @@ impl App {
         let language = pagemenu::LANGUAGES.iter().find(|(c, _)| *c == self.settings.s("translate_to")).map_or("English", |(_, n)| *n);
         pagemenu::watch(&core, id, language.to_string(), self.proxy.clone());
         watch_failures(&core, id, self.nav.clone(), self.proxy.clone());
+        unreachable::watch_crashes(&core);
         windows_host::watch_keys(&view.controller(), self.proxy.clone());
         windows_host::watch_focus(&view.controller(), self.proxy.clone());
         windows_host::watch_page_focus(&view.controller(), id, self.proxy.clone());
@@ -1083,6 +1172,13 @@ impl App {
         self.keep_side_panel();
         let before = self.active;
         self.active = id;
+        // The family password does not stay given once you have looked away.
+        if before != id && self.lobby_session.unlocked {
+            self.lobby_session = Default::default();
+            if self.tabs.iter().any(|t| t.id == before && t.url.starts_with(PROFILES)) {
+                self.tab_script(before, "location.reload()");
+            }
+        }
         if self.mode == Mode::Autofill {
             self.hide_overlay(false);
         }
@@ -1367,7 +1463,8 @@ impl App {
                 let _ = t.view.clear_all_browsing_data();
             }
         }
-        self.install_on_exit(others);
+        self.install_on_exit(windows_host::any_open());
+        ollama::quit();
         std::process::exit(0);
     }
 
@@ -1459,7 +1556,7 @@ impl App {
         self.mark.release(); // so the new copy restores the session
         store::closed_on_purpose();
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).spawn();
+            let _ = std::process::Command::new(exe).args(profiles::args()).spawn();
         }
         std::process::exit(0);
     }
@@ -1497,8 +1594,13 @@ impl App {
 
     fn set_drawer(&mut self, name: Option<String>) {
         let was_open = self.drawer_open.is_some();
+        let had_ai = self.drawer_open.as_deref() == Some("ai");
         self.drawer_open = if name.is_some() && name == self.drawer_open { None } else { name };
         let now_open = self.drawer_open.is_some();
+        let has_ai = self.drawer_open.as_deref() == Some("ai");
+        if had_ai && !has_ai {
+            ollama::panel_closed();
+        }
         self.ensure_drawer();
         if was_open != now_open {
             let to = if now_open { 1.0 } else { 0.0 };
@@ -1622,6 +1724,9 @@ impl App {
     }
 
     fn handle_key(&mut self, key: &str) {
+        if self.kid_refused(key) {
+            return;
+        }
         match key {
             "devtools" => self.ask_devtools(),
             "newtab" => self.open_tab(NEWTAB, false),
@@ -1657,6 +1762,7 @@ impl App {
             }
             "downloads" => self.set_drawer(Some("downloads".into())),
             "find" => self.open_find(),
+            "reader" => self.reader_view(self.active),
             "settings" => self.open_settings(""),
             "history" => self.open_history(),
             "openfile" => self.pick_media(),
@@ -1821,6 +1927,10 @@ impl App {
             return;
         }
         if self.settings.set_any(key, value) {
+            self.settings.hold_for_kid();
+            if !self.settings.b("thoren_ai") && key == "thoren_ai" || key == "ai_engine" && matches!(self.settings.s(key), "basic" | "claude") {
+                ollama::not_wanted();
+            }
             self.apply_settings();
             if key == "default_zoom" {
                 self.zoom_pages();
@@ -1851,6 +1961,9 @@ impl App {
     }
 
     fn settings_command(&mut self, tab: u32, cmd: &str, v: &Value) {
+        if family::window_is_kid() {
+            return;
+        }
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let say = |app: &App, msg: &str| app.tab_script(tab, &format!("window.toast && toast({})", json!(msg)));
         match cmd {
@@ -1877,6 +1990,7 @@ impl App {
             }
             "open-history" => self.open_history(),
             c if c.starts_with("pw-") => self.password_settings(tab, c, v),
+            c if c.starts_with("perm-") => self.permission_command(tab, c, v),
             c if c.starts_with("ext-") => self.extension_command(tab, c, v),
             "clear-history" => {
                 history::clear();
@@ -1949,6 +2063,7 @@ impl App {
         self.forget_suggestions();
         self.mode = mode;
         self.popup = "";
+        self.overlay_at = [x, y, w, h, ww, wh];
         let Some(o) = &self.overlay else { return };
         let _ = o.set_bounds(rect(x, y, w, h));
         round_corners(o, w, h, if mode == Mode::Splash { 0.0 } else { CORNER }, self.window.scale_factor());
@@ -1989,11 +2104,39 @@ impl App {
         }
     }
 
+    /// The window changed size with something open over it. A menu closes, as menus do; a question
+    /// or a panel keeps to the side or the middle it was on.
+    fn refit_overlay(&mut self) {
+        let (ww, wh) = self.size();
+        let [x, y, w, h, was_w, was_h] = self.overlay_at;
+        if ww < 2.0 || wh < 2.0 || ((ww - was_w).abs() < 1.0 && (wh - was_h).abs() < 1.0) {
+            return; // minimised, or the same size as before
+        }
+        match self.mode {
+            Mode::None | Mode::Splash | Mode::Suggest => return, // the splash sizes itself every frame
+            // The browser's own menu goes with its button, to wherever that is now.
+            Mode::Menu if self.app_menu_open => return self.app_menu(""),
+            // What was under them has moved, or (the screenshot) is a different shape now.
+            Mode::Menu | Mode::Tip | Mode::LinkTip | Mode::Autofill | Mode::Ocr => return self.hide_overlay(false),
+            _ => {}
+        }
+        let (x, w) = refit(x, w, was_w, ww);
+        let (y, h) = refit(y, h, was_h, wh);
+        self.overlay_at = [x, y, w, h, ww, wh];
+        if let Some(o) = &self.overlay {
+            let _ = o.set_bounds(rect(x, y, w, h));
+            round_corners(o, w, h, CORNER, self.window.scale_factor());
+        }
+    }
+
     fn show_menu(&mut self, items: Vec<Value>, x: f64, y: f64) {
         self.show_menu_as(Mode::Menu, items, x, y);
     }
 
-    fn show_menu_as(&mut self, mode: Mode, items: Vec<Value>, x: f64, y: f64) {
+    fn show_menu_as(&mut self, mode: Mode, mut items: Vec<Value>, x: f64, y: f64) {
+        if family::window_is_kid() {
+            family::trim_menu(&mut items);
+        }
         let rows: f64 = items.iter().map(|i| {
             // A long note wraps onto more lines.
             let note = i.get("note").and_then(Value::as_str).map(|n| (10.0 + 17.0 * (n.len() as f64 / 34.0).ceil()).max(32.0));
@@ -2049,6 +2192,14 @@ impl App {
         let (e, top) = (self.edge(), self.top_h());
         let dw = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
         self.show_overlay(Mode::Find, w - e - dw - 410.0, e + top + 8.0, 392.0, 52.0, "showFind()".into());
+    }
+
+    /// Opens the find bar on these words, which marks them on the page.
+    pub(crate) fn find_words(&mut self, words: &str) {
+        let (w, _) = self.size();
+        let (e, top) = (self.edge(), self.top_h());
+        let dw = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
+        self.show_overlay(Mode::Find, w - e - dw - 410.0, e + top + 8.0, 392.0, 52.0, format!("showFind({})", json!(words)));
     }
 
     fn run_find(&mut self, text: &str, back: bool, fresh: bool, case: bool) {
@@ -2228,8 +2379,94 @@ impl App {
         self.show_menu(items, e + x, e + y);
     }
 
+    /// Who is browsing, under the button in the toolbar. A menu of this window, so it opens at once.
+    fn who_menu(&mut self, x: f64, y: f64) {
+        let people = profiles::People::load(&store::root_dir());
+        let kid = family::window_is_kid();
+        let mut items = vec![json!({"head": if kid { "Kids profile" } else { "Profiles" }})];
+        for p in people.list.iter().filter(|p| !kid || p.id == profiles::current()) {
+            let picture = if p.picture.is_empty() { String::new() } else { format!("face/{}", p.picture) };
+            let now = if p.id == profiles::current() { "Now" } else { "" };
+            items.push(json!({"act": "who", "arg": p.id, "label": p.name, "kbd": now, "face": {"colour": p.colour, "picture": picture}}));
+        }
+        items.push(sep());
+        items.push(item("who-manage", "", if kid { "Adults: switch profile…" } else { "Add or edit profiles…" }, ""));
+        self.show_menu(items, x, y);
+    }
+
+    /// The chooser, for adding, renaming and removing profiles.
+    fn manage_profiles(&mut self) {
+        // A page inside this window: it is there at once, and pressing again cannot open a second one.
+        self.lobby_session = Default::default();
+        if let Some(id) = self.tabs.iter().find(|t| t.url.starts_with(PROFILES)).map(|t| t.id) {
+            self.select(id);
+            self.tab_script(id, "location.reload()");
+        } else {
+            self.open_tab_ex(PROFILES, false, false, true);
+        }
+    }
+
+    /// What the profiles page asked for.
+    fn profiles_command(&mut self, tab: u32, cmd: &str, body: &str) {
+        match cmd {
+            "close" => self.close_profiles(tab),
+            "minimize" | "drag" => {}
+            "hello" if family::Family::load(&store::root_dir()).hello => {
+                let (proxy, hwnd) = (self.proxy.clone(), hwnd_of(&self.window).0 as isize);
+                std::thread::spawn(move || {
+                    let yes = hello::answer(hwnd, "Set a new family password for Thoren Browser") == hello::Answer::Yes;
+                    let _ = proxy.send_event(Ev::LobbyHello(tab, yes));
+                });
+            }
+            _ => {
+                let me = hwnd_of(&self.window).0 as usize;
+                let (done, said) = lobby::command(body, &mut lobby::Screen::Manage, &mut self.lobby_session, Some(me), Vec::new());
+                if done {
+                    self.close_profiles(tab);
+                } else {
+                    self.show_profiles(tab, said);
+                }
+                // A name, picture, colour or a kid's time may have changed.
+                self.kid_look_again();
+                self.last_state.clear();
+                self.push_state();
+            }
+        }
+    }
+
+    fn show_profiles(&mut self, tab: u32, said: Option<String>) {
+        let mut state = lobby::state(lobby::Screen::Manage, &self.lobby_session);
+        state["inside"] = json!(true);
+        self.tab_script(tab, &format!("window.lobby && lobby({state}, {})", json!(said)));
+    }
+
+    fn close_profiles(&mut self, tab: u32) {
+        self.lobby_session = Default::default();
+        // Closing the only tab would close the window with it.
+        if self.tabs.len() > 1 {
+            self.close_tab(tab);
+        } else {
+            self.load_in(tab, NEWTAB);
+        }
+    }
+
     fn menu_action(&mut self, act: &str, arg: &str) {
         self.hide_overlay(false);
+        if self.kid_refused(act) || (act == "who" && family::window_is_kid()) {
+            return;
+        }
+        if act == "who-manage" {
+            return self.manage_profiles();
+        }
+        if act == "who" {
+            if arg != profiles::current() && profiles::People::load(&store::root_dir()).get(arg).is_some() {
+                let _ = self.chrome.evaluate_script("{ const w = document.getElementById('who'); w.classList.add('going'); setTimeout(() => w.classList.remove('going'), 8000); }");
+                if !lobby::change_from(arg, hwnd_of(&self.window).0 as usize, Vec::new()) {
+                    let _ = self.chrome.evaluate_script("document.getElementById('who').classList.remove('going')");
+                }
+            }
+            return;
+        }
         if act.starts_with("grp-") {
             self.group_action(act, arg);
             return;
@@ -2377,10 +2614,20 @@ impl App {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let f = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
         let id = v.get("id").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let asked = if s("cmd") == "drawer" { s("name") } else { s("cmd") };
+        if self.kid_refused(&asked) {
+            return;
+        }
         match s("cmd").as_str() {
             "ready" => {
                 self.last_state.clear();
                 self.push_state();
+                // Yes was said to the AI: open the panel on what there is to get.
+                if !from_drawer && self.settings.b("ai_setup_due") {
+                    self.settings.set_any("ai_setup_due", &json!(false));
+                    self.settings.save();
+                    self.set_drawer(Some("ai".into()));
+                }
             }
             "press" => self.dismiss_menu(),
             "tab-card" if !from_drawer => self.tab_card(id, f("x")),
@@ -2392,9 +2639,13 @@ impl App {
             "tab-mute-click" if !from_drawer => self.toggle_mute(id),
             "close" if !from_drawer => self.close_tab(id),
             "close" => self.set_drawer(None),
+            c if from_drawer && c.starts_with("ai-") => self.ai_command(c, &v),
             "navigate" => {
                 let target = self.suggestion_for(&s("text"));
-                self.navigate_active(&target);
+                // Nothing to open when an open tab was picked: it has been brought forward.
+                if !target.is_empty() {
+                    self.navigate_active(&target);
+                }
             }
             "suggest" if !from_drawer => self.suggest(&s("text"), f("x"), f("y"), f("w")),
             "suggest-move" if !from_drawer => self.suggest_move(if f("by") < 0.0 { -1 } else { 1 }),
@@ -2521,6 +2772,12 @@ impl App {
                             self.opened("redirect");
                         }
                     }
+                    "profiles" if !from_drawer => {
+                        if self.button_opens("who") {
+                            self.who_menu(ox, oy);
+                            self.opened("who");
+                        }
+                    }
                     // A press on the button while the menu is open closes it instead of reopening it.
                     "appmenu" if !from_drawer => {
                         if self.app_menu_open {
@@ -2532,6 +2789,7 @@ impl App {
                     _ => {}
                 }
             }
+            "profiles" if !from_drawer => self.manage_profiles(),
             // drawer-only commands
             c if from_drawer && c.starts_with("reading-") => self.reading_command(c, &s("url")),
             "set" if from_drawer => {
@@ -2643,6 +2901,9 @@ impl App {
         if cfg!(debug_assertions) {
             eprintln!("overlay: {msg}");
         }
+        if self.kid_refused(&s("cmd")) {
+            return;
+        }
         match s("cmd").as_str() {
             "ready" => {
                 self.overlay_ready = true;
@@ -2656,6 +2917,7 @@ impl App {
                 }
             }
             "suggest-pick" => self.suggestion_clicked(v.get("i").and_then(Value::as_u64).unwrap_or(u64::MAX) as usize, b("newtab")),
+            "menu" if b("keep") => self.side_menu_tick(&s("act"), &s("arg")),
             "menu" => self.menu_action(&s("act"), &s("arg")),
             "menu-size" => self.resize_menu(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
             "tab-volume" => self.set_tab_volume(v.get("id").and_then(Value::as_u64).unwrap_or(0) as u32, v.get("value").and_then(Value::as_u64).unwrap_or(100).min(100) as u8),
@@ -2678,6 +2940,7 @@ impl App {
             }
             "find" => self.run_find(&s("text"), b("back"), b("fresh"), b("case")),
             "pw-save" | "pw-never" if self.mode == Mode::Notice => self.password_answer(&s("cmd")),
+            "pw-trust" if self.mode == Mode::Notice => self.password_trust(),
             "dl-allow" | "dl-trust" | "dl-block" if self.mode == Mode::Notice => self.download_answer(&s("cmd"), b("check")),
             "cap-raise" | "cap-keep" if self.mode == Mode::Notice => self.cap_answer(&s("cmd"), b("check")),
             "ocr-again" if self.mode == Mode::Notice => self.start_ocr(),
@@ -2755,6 +3018,14 @@ impl App {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let cmd = s("cmd");
         let internal = |name: &str| page.starts_with(&format!("https://thoren.{name}/")) || page.starts_with(&format!("thoren://{name}/"));
+        if internal("profiles") {
+            // Only the screen's own buttons. The helpers in every tab also report what is in focus and
+            // typed, and drawing the screen again for those emptied the box being typed in.
+            if lobby::PAGE_CMDS.contains(&cmd.as_str()) {
+                self.profiles_command(id, &cmd, msg);
+            }
+            return;
+        }
         if internal("settings") {
             self.settings_command(id, &cmd, &v);
             return;
@@ -2762,6 +3033,8 @@ impl App {
         match cmd.as_str() {
             // These may come from any page. Each is checked where it is handled.
             "pw-offer" => self.password_typed(id, page, &v),
+            "pw-watch" => self.password_watch(id, page, &v),
+            "notify-blocked" => self.notify_blocked(id),
             "pw-user" => self.password_name(id, page, &v),
             "pw-focus" => self.password_suggest(id, page, &v),
             "clarity-ask" if store::is_web_url(page) => self.clarity_for(id),
@@ -2807,7 +3080,7 @@ impl App {
                     self.close_tab(target);
                 }
             }
-            "proceed" if internal("warning") || internal("insecure") => {
+            "proceed" if (internal("warning") || internal("insecure")) && !family::window_is_kid() => {
                 let u = s("url");
                 if !store::is_web_url(&u) {
                     return;
@@ -2840,6 +3113,9 @@ impl App {
                 }
             }
             "navigate" if internal("newtab") => self.navigate_active(&s("text")),
+            "kid-game" if internal("newtab") || internal("kidstop") => self.open_game(&s("game")),
+            // The profiles page asks for the family password before anything can be changed.
+            "kid-adult" if internal("kidstop") => self.manage_profiles(),
             "open" if internal("newtab") => {
                 let u = s("url");
                 if store::is_web_url(&u) {
@@ -2877,7 +3153,7 @@ impl App {
                 let key = s("key");
                 let gaming = key == "gx_background" && self.gaming_on();
                 let widget = matches!(key.as_str(), "newtab_widgets" | "widgets" | "weather_place" | "weather_unit" | "news_sources" | "weather_country" | "holiday_country" | "weather_region" | "my_days");
-                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_background" | "newtab_dim") {
+                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
                     if let Some(val) = v.get("value") {
                         self.change_setting(&key, val);
                         self.lists_changed();
@@ -2959,6 +3235,7 @@ impl App {
                     if !loading {
                         self.tighten(i);
                         self.note_visit(i);
+                        self.new_site_check(id);
                     }
                     self.push_state();
                 }
@@ -2998,13 +3275,15 @@ impl App {
                 }
             }
             Ev::DownloadHeld(tab, url, refused) => self.download_held(tab, url, refused),
-            Ev::OpenFile(tab, paths) => self.open_media(tab, paths),
+            Ev::OpenFile(tab, paths) if !family::window_is_kid() => self.open_media(tab, paths),
+            Ev::OpenFile(..) => {}
             Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
             Ev::OcrDone(version, result) => self.ocr_done(version, result),
             Ev::OcrTranslated(version, result) => self.ocr_translated(version, result),
             Ev::OcrRect(tab, answer) => self.ocr_rect(tab, &answer),
             Ev::CastVideo(device, answer) => self.cast_video(&device, &answer),
             Ev::TabIcon(site, bytes) => {
+                self.keep_tile_icon(&site, &bytes);
                 let mut icons = self.assets.tab_icons.write().unwrap();
                 if icons.len() >= icons::TAB_ICONS_KEPT {
                     icons.clear();
@@ -3041,8 +3320,26 @@ impl App {
                 self.push_state();
             }           Ev::Shortcut(name) => self.handle_key(name),
             Ev::SiteIcon(url, bytes) => self.icon_arrived(&url, &bytes),
+            Ev::Leaks(tab, found) => self.leaks_arrived(tab, found),
+            Ev::Permissions(tab, list) => self.tab_script(tab, &format!("if(location.hostname==='thoren.settings'){{window.permList && permList({list})}}")),
+            Ev::DomainAge(domain, age) => self.domain_age_arrived(domain, age),
+            Ev::AiPage(words, count) => self.ai_page_read(&words, count),
+            Ev::AiWords(req, words) => self.ai_words(req, &words),
+            Ev::AiStream(req, piece) => self.ai_piece(req, piece),
+            Ev::AiModels(models) => self.ai_models(models),
+            Ev::AiAct(req, name, inputs, reply) => self.ai_act(req, &name, &inputs, reply),
+            Ev::AiDid(req, what) => self.ai_did(req, &what),
+            Ev::AiEngine(step) => self.ai_engine_news(step),
+            Ev::AiRemoved(gone, failed) => self.ai_removed(gone, failed),
+            Ev::AiPull(model, step) => self.ai_pulled(&model, step),
+            Ev::PageSize(tab, size) => self.page_size_read(tab, &size),
             Ev::Torn(id, to) => self.torn_off(id, to),
             Ev::PopOut(id, what) => self.popped_out(id, &what),
+            Ev::LobbyHello(tab, yes) => {
+                self.lobby_session.hello_ok = yes && family::Family::load(&store::root_dir()).hello;
+                let said = (!self.lobby_session.hello_ok).then(|| "Windows Hello did not say yes.".to_string());
+                self.show_profiles(tab, said);
+            }
             Ev::PageMenu(id, action, arg) => self.page_menu(id, action, &arg),
             Ev::DeepScan(address, results) => self.deep_scanned(&address, &results),
             Ev::PageCode(id, url, html) => self.page_code(id, &url, html),
@@ -3059,6 +3356,13 @@ impl App {
             Ev::Script(tab, js) => self.tab_script(tab, &js),
             Ev::MediaDevices(tab, id, host, mics, cams) => self.media_devices(tab, id, host, mics, cams),
             Ev::Dropped(tab, x) => self.tab_dropped(tab, x),
+            // Another profile takes this window's place. A download or a cast keeps it open.
+            Ev::Leave => {
+                if !self.casting() && !self.downloads.iter().any(|d| d.state == "downloading") {
+                    self.quit();
+                }
+            }
+            Ev::KidBlocked(tab, url, why) => self.kid_blocked(tab, &url, why),
             Ev::Adopt(tab, before, group) => self.adopt(&tab, before, group),
             Ev::Hover(over) => self.tab_hover(over),
             Ev::Screenshot(path, ok) => {
@@ -3113,7 +3417,28 @@ impl App {
         self.push_state();
     }
 
+    /// Turns the AI off once its panel has been closed for five minutes.
+    fn ai_auto_off(&mut self) {
+        let mut wait = Duration::from_secs(5 * 60);
+        #[cfg(debug_assertions)]
+        if let Some(secs) = std::env::var("THOREN_AI_OFF_SECS").ok().and_then(|s| s.parse().ok()) {
+            wait = Duration::from_secs(secs);
+        }
+        let open = self.drawer_open.as_deref() == Some("ai");
+        if open || (self.ai_left.is_some() && (ollama::busy() || self.ai.fetching())) {
+            self.ai_left = Some(Instant::now());
+        } else if self.ai_left.is_some_and(|t| t.elapsed() >= wait) {
+            self.ai_left = None;
+            if self.settings.b("thoren_ai") {
+                self.change_setting("thoren_ai", &json!(false));
+                self.refresh_pages();
+            }
+        }
+    }
+
     fn tick(&mut self) {
+        self.ai_auto_off();
+        self.kid_tick();
         self.watch_foreground();
         self.watch_power(false);
         self.check_stalled_downloads();
@@ -3129,10 +3454,10 @@ impl App {
         self.save_blocked_total();
         self.offer_crash_restore();
         self.save_memory();
-        // Create the side panels in the background shortly after start, so they open instantly.
+        // The menus and suggestions are made ready shortly after start, so they open at once. The side
+        // panel is made when it is first opened: most visits never open it, and it costs memory.
         if !self.prewarmed && self.started.elapsed() > Duration::from_millis(1200) {
             self.prewarmed = true;
-            self.ensure_drawer();
             self.ensure_overlay();
         }
         let title = match self.active_tab() {
@@ -3148,6 +3473,18 @@ impl App {
     }
 
     // ------------------------------------------------------------------ state for the pages
+
+    /// Green, yellow or red for the site in front; None on Thoren's own pages or with the dot off.
+    fn safety_score(&self, url: &str) -> Option<u8> {
+        if !self.settings.b("safety_score") || pages::is_internal(url) || !store::is_web_url(url) {
+            return None;
+        }
+        let mut last = self.verdict_cache.borrow_mut();
+        if last.0 != url {
+            *last = (url.to_string(), linkcheck::judge(url, "", &self.nav.blocked).level);
+        }
+        Some(security::score(last.1, url.starts_with("https://"), self.age_of(url)))
+    }
 
     fn state_json(&self) -> Value {
         let tabs: Vec<Value> = self
@@ -3175,6 +3512,7 @@ impl App {
                     "id": t.id, "title": title, "url": t.url, "host": shields::host_of(&t.url), "display": display,
                     "private": t.private, "loading": t.loading, "secure": secure, "pinned": t.pinned, "group": t.group, "muted": t.muted, "audio": self.audio_ids.contains(&t.id), "internal": internal, "asleep": t.asleep, "split": self.partner_of(t.id).is_some(),
                     "warning": t.url.starts_with("https://thoren.warning/"), "icon": self.tab_icon(&t.url, t.private),
+                    "score": (t.id == self.active).then(|| self.safety_score(&t.url)).flatten(),
                 })
             })
             .collect();
@@ -3194,6 +3532,7 @@ impl App {
             "maximized": self.window.is_maximized(),
             "settings": self.settings.to_json(),
             "recent": store::list_json(&self.recent),
+            "siteIcons": self.newtab_icons(),
             "engineName": self.settings.engine_name(),
             "wallpaper": wallpaper::version(),
             "awake": self.awake,
@@ -3220,18 +3559,29 @@ impl App {
             "logins": active.map(|t| vault::count_for(&t.url)).unwrap_or(0),
             "redirectGuard": active.map(|t| self.shared.guard.guards(&guard::site(&t.url))).unwrap_or(false),
             "version": updates::VERSION,
+            "profile": self.profile_shown(),
             "downloadSites": self.download_sites_json(),
             "battery": self.power.map(|p| json!({"percent": p.percent, "plugged": p.plugged, "minutes": p.minutes, "saving": self.power_saving})),
             "newVersion": self.new_version,
             // The shared screens show Windows-only options only when this is set.
             "win": true,
+            "kid": self.kid_shown(),
             "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name, "casting": self.casting(),
             "gaming": self.gaming_on(), "gxPanel": self.side_panel_open(),
             "tabCap": self.tab_cap().map(|(cap, _)| cap), "tabFull": !self.room_for_tab(),
         })
     }
 
+    /// Who this window belongs to, for the button on the toolbar.
+    fn profile_shown(&self) -> Value {
+        let people = profiles::People::load(&store::root_dir());
+        let Some(me) = people.get(profiles::current()) else { return Value::Null };
+        let picture = if me.picture.is_empty() { String::new() } else { format!("face/{}", me.picture) };
+        json!({"name": me.name, "colour": me.colour, "picture": picture})
+    }
+
     fn push_state(&mut self) {
+        self.grab_newtab_icons();
         let state = self.state_json().to_string();
         if state == self.last_state {
             return;
@@ -3262,6 +3612,10 @@ fn main() {
         message_box("Your old browser is still open.\n\nClose it, then open Thoren Browser again, so your bookmarks and passwords can move over.");
         return;
     }
+    // Who is browsing. The lobby is a window of its own, and then this process is done.
+    if !lobby::choose() {
+        return;
+    }
     // The browser runs with normal rights and cannot read Thoren's protected data folder, so
     // Thoren exports the dangerous-site list to this per-user folder.
     let feed = web::browser_feed_dir();
@@ -3271,10 +3625,10 @@ fn main() {
     // Before the engine starts, so its processes are born inside the job the CPU limiter caps.
     limits::join_job();
 
-    let mark = windows_host::WindowMark::new();
+    let mark = windows_host::WindowMark::new(profiles::current());
     // Started for a tab dragged out of another window.
     let torn = tearoff::receive();
-    let private_window = switch("--private-window") || torn.as_ref().is_some_and(|t| t.private);
+    let private_window = !family::window_is_kid() && (switch("--private-window") || torn.as_ref().is_some_and(|t| t.private));
     let settings = Settings::load();
     let profile = store::browser_dir().join("Profile");
     if mark.first && settings.b("clear_on_exit") && profile.is_dir() && !thoren_core::paths::is_reparse_point(&profile) {
@@ -3309,6 +3663,8 @@ fn main() {
         .with_title("Thoren Browser")
         .with_decorations(false)
         .with_inner_size(tao::dpi::LogicalSize::new(1320.0, 860.0))
+        // Fills the screen from the start; a tab torn off keeps a window of its own size.
+        .with_maximized(torn.is_none())
         .with_min_inner_size(tao::dpi::LogicalSize::new(560.0, 420.0))
         .with_window_icon(Icon::from_resource(1, None).ok())
         .build(&event_loop)
@@ -3321,6 +3677,7 @@ fn main() {
 
     let assets = Arc::new(Assets::new());
     *assets.theme.write().unwrap() = pages::theme_css(settings.s("theme"), settings.s("accent"), settings.b("animations"), settings.n("tab_width"));
+    security::set_secure_dns(&profile, settings.s("secure_dns"));
     let args = shields::browser_args(&settings);
     let mut ctx = WebContext::new(Some(profile));
     let (br, bg, bb) = pages::theme_bg(settings.s("theme"));
@@ -3384,8 +3741,16 @@ fn main() {
         http_ok: RwLock::new(HashSet::new()),
         upgrades: guard::Upgrades::default(),
         blocked,
+        kid: RwLock::new(family::window_kid().map(|k| {
+            let (day, hour) = family::today();
+            let stop = k.stop(&day, hour, family::now_secs());
+            (k.rules, stop)
+        })),
     });
-    let startup = settings.s("startup").to_string();
+    // Started in place of another profile's window. Changing profile is not a fresh start: the
+    // tabs this one had come back.
+    let replaced: Option<usize> = lobby::after("--replace").and_then(|w| w.parse().ok());
+    let startup = if replaced.is_some() { "continue".to_string() } else { settings.s("startup").to_string() };
     let home = settings.home_url();
     let extensions_on = settings.b("extensions_on");
     history::forget_older(settings.s("history_keep"));
@@ -3399,6 +3764,7 @@ fn main() {
         overlay: None,
         overlay_ready: false,
         overlay_pending: None,
+        overlay_at: [0.0; 6],
         mode: Mode::None,
         tabs: Vec::new(),
         active: 0,
@@ -3465,8 +3831,13 @@ fn main() {
         sugg: Default::default(),
         restoring: false,
         icons_asked: Default::default(),
+        page_sizes: Default::default(),
+        ai: Default::default(),
+        ai_left: None,
         tearing: HashSet::new(),
         site_offer: None,
+        kid_watch: Default::default(),
+        lobby_session: Default::default(),
         pw_view: None,
         pw_user: None,
         snap,
@@ -3480,6 +3851,11 @@ fn main() {
         groups: Vec::new(),
         next_group: 1,
         pw_offer: None,
+        pw_risky: None,
+        pw_warned: Default::default(),
+        notify_told: Default::default(),
+        domain_ages: Default::default(),
+        verdict_cache: Default::default(),
         lock: Default::default(),
         translate_offer: None,
         translate_no: HashSet::new(),
@@ -3534,7 +3910,7 @@ fn main() {
     } else if !app.mark.first {
         app.open_tab(NEWTAB, false);
     } else if startup == "continue" && app.crash_offer != 1 {
-        let (tabs, titles, active, saved) = store::load_session();
+        let (tabs, _titles, active, saved) = store::load_session();
         if tabs.is_empty() {
             app.open_tab(NEWTAB, false);
         } else {
@@ -3542,6 +3918,7 @@ fn main() {
             for (i, (u, pinned, group)) in tabs.iter().enumerate() {
                 let before = app.next_id;
                 let front = i == active.min(tabs.len() - 1);
+                // Every tab gets its page at once: none waits, so none looks asleep.
                 app.open_tab_ex(u, false, *pinned, front);
                 if let (Some(&g), Some(t)) = (group.checked_sub(1).and_then(|n| groups.get(n)), app.tab_index(before)) {
                     app.tabs[t].group = g;
@@ -3557,6 +3934,13 @@ fn main() {
     }
     app.restoring = false;
     app.layout();
+    if let Some(old) = replaced {
+        // Once this window has had a moment to draw, so that there is no gap between the two.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(900));
+            tearoff::leave(old);
+        });
+    }
     // Development only: open a side panel at start, for screenshots.
     let mut debug_drawer = if cfg!(debug_assertions) { std::env::var("THOREN_DRAWER").ok() } else { None };
 
@@ -3569,6 +3953,7 @@ fn main() {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
                 if Instant::now() >= next_tick {
                     app.tick();
+                    app.watch_page_sizes();
                     if debug_drawer.is_some() && (started.elapsed() > Duration::from_secs(4) || debug_drawer.as_deref() == Some("settings")) { let d = debug_drawer.take().unwrap();
                         if d == "settings" {
                             app.open_settings("");
@@ -3599,6 +3984,7 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 app.hide_suggestions();
                 app.layout();
+                app.refit_overlay();
                 app.fit_safety(app.safety_height);
                 // The update card sits at the window's right edge, so it moves when the window does.
                 if app.popup == "update" && app.mode == Mode::Notice && app.size().0 >= 2.0 {
@@ -3613,10 +3999,11 @@ fn main() {
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
         let tucking = app.tuck();
-        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || tucking {
+        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
                 app.step_side();
+                app.step_splash();
                 app.step_tuck();
                 last_frame = Instant::now();
             }
@@ -3645,9 +4032,41 @@ impl App {
         if self.assets.tab_icons.read().unwrap().contains_key(&key) { key } else { String::new() }
     }
 }
+/// One side of an overlay after the window went from `was` wide (or tall) to `now`: something that
+/// filled it still does, something in the middle stays there, and otherwise it keeps its distance
+/// from the nearer edge. Returns where it starts and how long it is.
+fn refit(at: f64, len: f64, was: f64, now: f64) -> (f64, f64) {
+    let after = was - at - len;
+    let (at, len) = if len >= was - 1.0 {
+        (0.0, now)
+    } else if (at - after).abs() <= 3.0 {
+        ((now - len) / 2.0, len)
+    } else if after < at {
+        (now - len - after, len)
+    } else {
+        (at, len)
+    };
+    (at.min(now - len - 4.0).max(0.0), len.min(now))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn popups_keep_their_side_when_the_window_grows() {
+        // In the middle stays in the middle.
+        assert_eq!(refit(310.0, 380.0, 1000.0, 1920.0), (770.0, 380.0));
+        // Ten from the right edge stays ten from it.
+        assert_eq!(refit(630.0, 360.0, 1000.0, 1920.0), (1550.0, 360.0));
+        // Near the left or the top stays put.
+        assert_eq!(refit(20.0, 200.0, 800.0, 1079.0), (20.0, 200.0));
+        // The whole window stays the whole window.
+        assert_eq!(refit(0.0, 1000.0, 1000.0, 1920.0), (0.0, 1920.0));
+        // And it is never pushed outside a smaller one.
+        let (at, len) = refit(1550.0, 360.0, 1920.0, 700.0);
+        assert!(at >= 0.0 && at + len <= 700.0);
+    }
 
     #[test]
     fn each_finished_download_finds_its_own_entry() {

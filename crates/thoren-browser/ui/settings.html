@@ -11,7 +11,8 @@ nav a { display: flex; align-items: center; gap: 13px; height: 40px; padding: 0 
 nav a:hover { background: var(--hover); color: var(--text); }
 nav a.on { background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
 nav a.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--grad); }
-main { flex: 1; min-width: 0; padding: 26px 40px 80px 12px; }
+/* Its own height, so the space under the last line is there when the page is scrolled to the end. */
+main { flex: 1; align-self: flex-start; min-width: 0; padding: 26px 40px 80px 12px; }
 .wrap { max-width: 780px; margin: 0 auto; }
 .sec { animation: fadeUp .22s var(--ease); }
 .sec > h1 { margin: 0 0 4px; font-size: 24px; font-weight: 700; letter-spacing: -.3px; }
@@ -183,7 +184,26 @@ let S = null, cur = 'start';
 const WINDOWS_ONLY = ['passwords', 'languages', 'extensions'];
 const shown = (id) => !WINDOWS_ONLY.includes(id) || !!(S && S.win);
 /* Sent by the browser when asked. Passwords themselves are never sent here. */
-let PW = null, EXT = null;
+let PW = null, EXT = null, PERM = null, LEAKS = null;
+window.permList = (o) => { PERM = o; if (cur === 'privacy' || query) renderPage(false); };
+window.pwLeaks = (o) => { LEAKS = o; if (cur === 'passwords' || query) renderPage(false); };
+/* Sites you allowed or refused something, with one button to take each answer back. */
+function permissions() {
+  const button = '<button class="btn primary" data-perm="perm-list">' + (PERM ? 'Refresh' : 'Show sites') + '</button>';
+  const top = row('Permission check-up', 'Which sites can use your camera, microphone, location or notifications', button);
+  if (!PERM) return card(top);
+  if (PERM.error) return card(top, '<div class="empty">' + esc(PERM.error) + '</div>');
+  if (!PERM.list.length) return card(top, '<div class="empty">No site has been allowed or refused anything.</div>');
+  return card(top, ...PERM.list.map((p) => row('<i class="dot' + (p.allowed ? ' warn' : '') + '"></i>' + esc(p.origin.replace(/^https?:\/\//, '')), esc(p.name) + (p.allowed ? ': allowed' : ': refused'),
+    '<button class="btn" data-perm="perm-remove" data-origin="' + esc(p.origin) + '" data-kind="' + p.kind + '">Remove</button>')));
+}
+/* What the leak check found. */
+function leakResult() {
+  if (!LEAKS) return '';
+  if (LEAKS.error) return '<div class="empty">The check could not finish: ' + esc(LEAKS.error) + '</div>';
+  if (!LEAKS.found.length) return '<div class="empty">None of your ' + LEAKS.checked + ' saved passwords appears in a known leak.</div>';
+  return LEAKS.found.map((f) => row('<i class="dot warn"></i>' + esc(f.site), esc(f.user || 'no user name') + ': this password has leaked. Change it on that site', '')).join('');
+}
 /* Passwords you pressed Show on. Forgotten when you hide them, leave, or the page locks. */
 let SHOWN = {}, lockAt = 0;
 const ask = () => { if (cur === 'passwords') post({ cmd: 'pw-list' }); if (cur === 'extensions') post({ cmd: 'ext-list' }); };
@@ -227,13 +247,13 @@ const LANGUAGES = [['en', 'English'], ['tl', 'Filipino'], ['es', 'Spanish'], ['f
 const sw = (k) => '<div class="sw' + (S.settings[k] ? ' on' : '') + '" data-sw="' + k + '"></div>';
 /* The background choices, in two groups. */
 const BACKGROUNDS = [
-  ['Animated', [['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
+  ['Animated', [['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
   ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
 ];
 const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
   list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div>').join('') + '</div>';
 /* While gaming mode is on, the new tab page shows these instead. */
-const GAMING_BACKGROUNDS = [['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
+const GAMING_BACKGROUNDS = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
 const gamingPicker = (attr, chosen) => {
   const on = (chosen || '').split(',');
   return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div></div>';
@@ -248,7 +268,7 @@ const head = (t, lead) => '<h1>' + t + '</h1><p class="lead">' + lead + '</p>';
 const PAGES = {
   start() {
     const sh = S.shields;
-    return head('Get started', 'Your private browser, built into Thoren Antivirus.') +
+    return head('Get started', 'Your private browser. The wolf never sleeps.') +
       '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>No telemetry, ads and trackers blocked and dangerous sites stopped before they load.</p></div></div>' +
       '<div class="stats"><div class="stat"><b>' + sh.total + '</b><span>ads and trackers blocked this session</span></div><div class="stat"><b>' + sh.listSize + '</b><span>block rules in use</span></div><div class="stat"><b>' + S.threats + '</b><span>dangerous sites Site Watch knows</span></div></div>' +
       '<h2>Make it yours</h2>' + card(
@@ -285,6 +305,7 @@ const PAGES = {
         S.gaming
           ? '<div class="row u bgrow"><div class="t"><b>Gaming background</b><span>Gaming mode is on, so these show behind the search box. Your normal background comes back when it is off</span></div>' + gamingPicker('data-seg="gx_background"', S.settings.gx_background) + '</div>'
           : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
+        row('Moving background frame rate', 'Smoothest follows your screen. A lower number gives the graphics card less to do', seg('wallpaper_fps', [['15', '15'], ['30', '30'], ['60', '60'], ['max', 'Smoothest']])),
         row('Your own picture', 'A JPG, PNG, WebP, GIF or BMP from this PC', '<button class="btn" data-act="bg-choose">Choose picture</button>'),
         slider('newtab_dim', 'Darken the background', 'Makes the text easier to read on scenes and pictures', 0, 80, 5, '%'));
   },
@@ -312,6 +333,15 @@ const PAGES = {
   privacy() {
     return head('Privacy and security', 'You decide what sites can see and what stays on this computer.') +
       (S.win ? safetyCheck() : '') +
+      (S.win ? '<h2>Extra protection</h2>' + card(
+        tog('safety_score', 'Safety dot', 'A green, yellow or red dot by the lock. Click the lock to see why'),
+        tog('wrong_site_stop', 'Wrong-site password stop', 'Warns when you type a saved password on a different site'),
+        tog('notify_guard', 'Stop notification tricks', 'Stops pages that say "press Allow to continue". Applies to pages you open next'),
+        tog('new_site_warn', 'Warn about brand new websites', 'Off by default. Sends the site name to rdap.org to see when the address was registered'),
+        row('Secure DNS', 'Off by default. Hides which sites you look up from your Wi-Fi owner and blocks known bad ones. Needs a restart. If pages stop loading, turn it off', seg('secure_dns', [['off', 'Off'], ['quad9', 'Quad9'], ['cloudflare', 'Cloudflare']]))) +
+      '<h2>Site permissions check-up</h2>' + permissions() +
+      '<h2>Thoren AI</h2>' + card(
+        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key')) : '') +
       '<h2>Protection</h2>' + card(
         tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
         tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),
@@ -351,6 +381,7 @@ const PAGES = {
     const one = (l) => {
       const pass = SHOWN[l.origin + '\n' + l.user], of = ' data-origin="' + esc(l.origin) + '" data-user="' + esc(l.user) + '"';
       return '<div class="row u" data-kw="password login saved email"><div class="t"><b>' + site(l.origin) + '</b><span>' + esc(l.user || 'no user name') + '</span><span class="secret">' + (pass === undefined ? '••••••••' : esc(pass)) + '</span>' +
+        (l.weak ? '<span class="also">Weak: easy to guess</span>' : '') +
         (l.also.length ? '<span class="also">Same password on ' + esc(l.also.join(', ')) + '</span>' : '') + '</div>' +
         '<button class="btn" data-pw="' + (pass === undefined ? 'pw-show' : 'pw-hide') + '"' + of + '>' + (pass === undefined ? 'Show' : 'Hide') + '</button><button class="btn danger" data-pw="pw-delete"' + of + '>Delete</button></div>';
     };
@@ -360,6 +391,13 @@ const PAGES = {
       card(tog('autofill_offer', 'Offer saved accounts when I click a sign-in box', 'A small list appears under the box. Nothing is filled until you pick one'),
         tog('save_passwords', 'Offer to save passwords', 'Thoren asks every time, and asks again when a password changes. Never in private tabs'),
         S.win ? tog('password_lock', 'Also lock filling with Windows Hello', 'Your face, finger or PIN before a password is filled in. Stays open for 5 minutes') : '') +
+      (S.win ? '<h2>Password safety</h2>' + card(
+        tog('password_health', 'Point out weak and reused passwords', 'Marks them in the list below. Checked on this PC'),
+        tog('wrong_site_stop', 'Wrong-site password stop', 'Warns when you type a saved password on a different site'),
+        tog('leak_check', 'Data leak check', 'Off by default. Sends only the first 5 characters of a scrambled password to haveibeenpwned.com, never the password'),
+        row('Strong password', 'Makes an 18 character password and copies it', '<button class="btn" data-pw="pw-generate">Make one</button>'),
+        S.settings.leak_check ? row('Check saved passwords', locked ? 'Unlock the list below first' : 'Looks each one up in known data leaks', locked ? '' : '<button class="btn primary" data-pw="pw-leaks">Check now</button>') : '',
+        S.settings.leak_check && !locked ? leakResult() : '') : '') +
       '<h2>Saved (' + count + ')</h2><div class="card">' + saved + '</div>' +
       (never.length ? '<h2>Never saved for</h2><div class="card">' + never.map((o) => '<div class="row u"><div class="t"><b>' + site(o) + '</b></div><button class="btn" data-pw="pw-allow" data-origin="' + esc(o) + '">Ask again</button></div>').join('') + '</div>' : '');
   },
@@ -463,13 +501,14 @@ const PAGES = {
   },
   about() {
     const m = /Edg\/([\d.]+)/.exec(navigator.userAgent), c = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
-    return head('About Thoren', 'Part of Thoren Antivirus.') +
+    return head('About Thoren', 'The wolf never sleeps.') +
       '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>Chromium engine ' + esc(c ? c[1] : 'unknown') + (m ? ' (Microsoft Edge WebView2 ' + esc(m[1]) + ')' : '') + '</p></div></div>' +
       (S.win ? '<h2>Updates</h2>' + card(row('Check for updates', 'See whether a newer Thoren Browser is out', '<button class="btn primary" data-act="check-update">Check now</button>'),
         tog('check_updates', 'Tell me about new versions', 'Asks GitHub for the latest release now and then, and shows an Update button when there is one'),
         tog('auto_update', 'Update automatically', 'Off unless you turn it on. Downloads new versions and installs them when you close Thoren, only if its maker signed them')) + '<h2>About</h2>' : '') +
       card(row('Engine', 'Pages are drawn by the Microsoft Edge WebView2 engine, which Windows keeps updated with the latest security fixes. The window, tabs, shields and privacy rules are Thoren\'s own.', '<div></div>'),
         row('No telemetry', 'Thoren sends nothing about you anywhere. Your history stays on this PC and you can turn it off in Privacy and security.', '<div></div>'),
+        row('Privacy and terms', 'What Thoren reads and sends, and the terms of using it.', '<div class="two"><button class="btn" onclick="showLegal(\'privacy\')">Privacy Policy</button><button class="btn" onclick="showLegal(\'terms\')">Terms of use</button></div>'),
         row('Other people\'s work', 'Chromium and WebView2, the EasyList, EasyPrivacy and EasyList Cookie block lists and the open source libraries inside Thoren belong to their authors and keep their own licences.', '<div></div>'));
   },
 };
@@ -542,6 +581,7 @@ document.addEventListener('click', (e) => {
   if (q('#ask')) return;
   if ((el = q('[data-pw="pw-hide"]'))) { delete SHOWN[el.dataset.origin + '\n' + el.dataset.user]; renderPage(false); }
   else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id }); }
+  else if ((el = q('[data-perm]'))) { if (e.isTrusted) post({ cmd: el.dataset.perm, origin: el.dataset.origin, kind: +el.dataset.kind }); }
   else if ((el = q('[data-fix]'))) {
     // The password lock waits for Windows Hello, so it is not shown as on before the answer.
     for (const k of el.dataset.fix.split(',')) {
@@ -555,7 +595,7 @@ document.addEventListener('click', (e) => {
   else if (q('[data-askgx], .card.locked')) askGaming(true);
   else if ((el = q('[data-go]'))) go(el.dataset.go);
   else if ((el = q('[data-sw="password_lock"]'))) { if (e.isTrusted) post({ cmd: 'set', key: 'password_lock', value: !S.settings.password_lock }); }
-  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (cur === 'appearance' || k === 'show_home') {} }
+  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check') renderPage(false); if (k === 'password_health') setTimeout(ask, 250); if (cur === 'appearance' || k === 'show_home') {} }
   else if ((el = q('[data-gxapp]'))) { if (S.gaming) { el.classList.toggle('on'); post({ cmd: 'gx-app', id: el.dataset.gxapp }); } }
   else if ((el = q('[data-theme]'))) { setv('theme', el.dataset.theme); setTimeout(() => load(false), 120); }
   else if ((el = q('[data-accent]'))) { setv('accent', el.dataset.accent); setTimeout(() => load(false), 120); }
@@ -563,7 +603,7 @@ document.addEventListener('click', (e) => {
     if (el.dataset.seg.startsWith('gx_') && !S.gaming) return;
     // "My picture" without a picture yet opens the file chooser first.
     if (el.dataset.v === 'image' && !S.wallpaper) { post({ cmd: 'bg-choose' }); setTimeout(() => load(false), 300); }
-    else { setv(el.dataset.seg, el.dataset.v); renderPage(false); }
+    else { setv(el.dataset.seg, el.dataset.v); renderPage(false); if (el.dataset.seg === 'secure_dns') setTimeout(() => load(false), 250); }
   }
   else if ((el = q('[data-engine]'))) { setv('search', el.dataset.engine); renderPage(false); setTimeout(() => load(false), 200); }
   else if ((el = q('[data-import]'))) post({ cmd: 'import-bookmarks', browser: el.dataset.import });
@@ -612,4 +652,5 @@ const h0 = location.hash.slice(1);
 cur = PAGES[h0] ? h0 : 'start';
 load(true).then(() => { if (h0.startsWith('q=')) { const v = decodeURIComponent(h0.slice(2)); $('q').value = v; setQuery(v); } });
 </script>
+<script src="legal.js"></script>
 </body></html>

@@ -41,6 +41,7 @@ h2 { margin: 20px 6px 8px; font-size: 12px; font-weight: 700; letter-spacing: .5
 .empty { text-align: center; color: var(--muted); padding: 70px 20px; }
 #more { display: block; margin: 20px auto 0; }
 #more[hidden] { display: none; }
+body.kid #clear, body.kid [data-rm] { display: none; }
 </style></head>
 <body>
 <main>
@@ -93,6 +94,8 @@ async function load() {
   try {
     const [h, s] = await Promise.all([fetch('/api/history').then((r) => r.text()), fetch('/api/state').then((r) => r.json())]);
     const on = !s.settings || s.settings.save_history !== false;
+    // A kids profile keeps its history: only a grown-up sees to it.
+    document.body.classList.toggle('kid', !!s.kid);
     if (h === stamp && on === saving) return;
     stamp = h; saving = on; all = JSON.parse(h); render();
   } catch (e) {}

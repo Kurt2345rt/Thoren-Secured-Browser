@@ -62,7 +62,7 @@ fn ask_windows(window: isize, why: &str) -> windows::core::Result<Answer> {
 }
 
 /// Waits for Windows, so it is only called from a thread of its own.
-fn answer(window: isize, why: &str) -> Answer {
+pub(crate) fn answer(window: isize, why: &str) -> Answer {
     // Development builds only: automated tests answer for Windows.
     #[cfg(debug_assertions)]
     if let Ok(test) = std::env::var("THOREN_HELLO") {

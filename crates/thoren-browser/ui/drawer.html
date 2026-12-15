@@ -98,6 +98,102 @@ select { width: 100%; height: 36px; border-radius: 9px; background: var(--bg); b
 .stat span { color: var(--muted); font-size: 11.5px; }
 .why { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--amber); white-space: normal; }
 .why.bad { color: #ff7d8c; }
+main.chat { padding-bottom: 0; }
+.aiwrap { min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
+.aiwrap svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.face { width: 30px; height: 30px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--grad); box-shadow: 0 4px 14px #0004; }
+.face svg { width: 18px; height: 18px; }
+.aihead { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; background: var(--panel); border-bottom: 1px solid var(--line-soft); }
+.aihead div { flex: 1; min-width: 0; }
+.aihead b { display: block; font-size: 13.5px; }
+.aihead div span { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+.aihead div span i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.aihead .btn { display: flex; align-items: center; gap: 5px; }
+.aihead .btn svg { width: 14px; height: 14px; }
+.aihello { margin: auto 0; text-align: center; padding: 10px 0; animation: fadeUp .35s ease both; }
+.aihello .face { width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 14px; }
+.aihello .face svg { width: 32px; height: 32px; }
+.aihello h2 { margin: 0 0 6px; font-size: 19px; }
+.aihello p { margin: 0 0 18px; color: var(--muted); font-size: 12.5px; }
+.aion { margin: 0 0 18px; padding: 11px 22px; border-radius: 22px; background: var(--accent); color: #fff; font-weight: 600; }
+.aion:hover { filter: brightness(1.12); }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; text-align: left; }
+.idea { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line-soft); text-align: left; transition: border-color var(--dur), transform var(--dur); }
+.idea:hover { border-color: var(--accent); transform: translateY(-2px); }
+.idea svg { width: 18px; height: 18px; color: var(--accent-2); }
+.idea b { font-size: 12.5px; }
+.idea span { color: var(--muted); font-size: 11.5px; }
+.talk { display: flex; flex-direction: column; gap: 14px; }
+.msg { display: flex; gap: 9px; align-items: flex-start; }
+.msg.me { justify-content: flex-end; }
+.msg .face { width: 26px; height: 26px; border-radius: 9px; }
+.msg .face svg { width: 15px; height: 15px; }
+.from { min-width: 0; }
+.say { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; padding-top: 3px; }
+.me .say { max-width: 85%; padding: 9px 13px; border-radius: 16px 16px 4px 16px; background: var(--accent); color: #fff; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.mini { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.mini:hover { background: var(--hover); color: var(--text); }
+.mini svg { width: 14px; height: 14px; }
+.dots { display: flex; gap: 4px; padding-top: 10px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 40% { transform: translateY(-5px); opacity: .5; } }
+.composer { position: sticky; bottom: 0; z-index: 3; margin-top: auto; padding: 8px 0 10px; background: var(--panel); }
+.aibar { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 22px; background: var(--field); border: 1px solid var(--line); transition: border-color var(--dur); }
+.aibar:focus-within { border-color: var(--accent); }
+.aibar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; line-height: 20px; padding: 6px 0; max-height: 120px; }
+.send { width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; }
+.send svg { width: 17px; height: 17px; }
+#aistop { background: var(--hover); color: var(--text); }
+.aihead div span i.away { background: var(--accent-2); }
+.aihead .icon svg { width: 17px; height: 17px; }
+.msg.me { flex-direction: column; align-items: flex-end; gap: 3px; }
+.msg.me small { color: var(--muted); font-size: 10.5px; }
+.say.md { white-space: normal; }
+.md p, .md ul, .md ol, .md h4, .md .code { margin: 0 0 8px; }
+.md > :last-child { margin-bottom: 0; }
+.md h4 { font-size: 13.5px; }
+.md ul, .md ol { padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md code, .pick + p code, .card p code { font-family: Consolas, monospace; font-size: .92em; background: var(--hover); border-radius: 5px; padding: 1px 5px; user-select: text; }
+.md .code { position: relative; background: var(--deep); border: 1px solid var(--line-soft); border-radius: 10px; }
+.md .code pre { margin: 0; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.md .code code { background: none; padding: 0; }
+.md .code .mini { position: absolute; top: 4px; right: 4px; background: var(--raised); }
+.say, .say * { user-select: text; }
+.say.failed { color: var(--amber); }
+.waking { display: block; margin-top: 4px; }
+.did { display: block; margin: 0 0 4px; }
+.usepage + .usepage { margin-left: 6px; }
+.usepage { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 7px 2px; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.usepage svg { width: 13px; height: 13px; }
+.usepage.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.pick { display: flex; align-items: center; gap: 8px; }
+.model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.model:first-of-type { margin-top: 10px; }
+.model > div { flex: 1; min-width: 0; }
+.model b { font-size: 13px; overflow-wrap: anywhere; }
+.model em { display: block; width: fit-content; margin: 5px 0 4px; font-style: normal; font-size: 10px; font-weight: 700; line-height: 1.4; padding: 2px 8px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-2); white-space: nowrap; }
+.model span { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.model.off > div { opacity: .45; }
+.model .btn:disabled { opacity: .35; pointer-events: none; }
+.model .prog, .model > p { flex-basis: 100%; margin: 4px 0 0; }
+.model .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.quiet { font-size: 11.5px; color: var(--muted); text-decoration: underline; padding: 0; }
+.quiet:hover { color: var(--red); }
+.pcbox { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.pcbox b { display: block; color: var(--text); font-size: 12.5px; }
+.pcbox.low b, .pcbox.full b { color: #f5a524; }
+.pick b { font-size: 13.5px; }
+.pick em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-2); }
+.pick .chip { margin-left: auto; }
+.card p { margin: 7px 0 0; color: var(--sub); font-size: 12px; line-height: 1.5; }
+.card p.muted { color: var(--muted); }
+.two { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.card .find, .card select { margin: 10px 0 0; }
+.composer small { display: block; text-align: center; color: var(--muted); font-size: 10.5px; margin-top: 6px; }
 </style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
 <body>
@@ -129,7 +225,262 @@ const I = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
 };
 let S = null, shown = null, painted = '';
-const TITLES = { shields: 'Thoren Shields', downloads: 'Downloads', bookmarks: 'Bookmarks', reading: 'Reading list', settings: 'Settings' };
+const TITLES = { shields: 'Thoren Shields', downloads: 'Downloads', bookmarks: 'Bookmarks', reading: 'Reading list', settings: 'Settings', ai: 'Thoren AI' };
+/* Thoren AI: what was said stays while the panel's page lives. */
+let AI = [], draft = '', thinking = 0;
+// The question being answered, the model's answer as it grows, and what the panel is showing.
+let reqs = 0, live = null, painting = 0, usePage = false, useThink = false, view = 'chat';
+// What there is to connect to (from the browser), and a key being typed.
+let setup = null, keyDraft = '', keySent = false, offered = false, aiGone = '';
+const line = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
+const AI_ART = {
+  spark: line('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'),
+  page: line('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>'),
+  shield: line('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+  speak: line('<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>'),
+  key: line('<circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/>'),
+  pen: line('<path d="M4 20l4-1L19 8l-3-3L5 16zM13 8l3 3"/>'),
+  bulb: line('<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5.9 1.2 1 2.1h5c.1-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>'),
+  send: line('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  stop: line('<rect x="7" y="7" width="10" height="10" rx="2"/>'),
+  fresh: line('<path d="M12 5v14M5 12h14"/>'),
+  copy: line('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h9"/>'),
+  tune: line('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+};
+const AI_IDEAS = [['page', 'Summarize this page', 'The main points in seconds'], ['speak', 'Read this page aloud', 'With a voice on your PC'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why'], ['key', 'Make a strong password', 'Made and copied for you']];
+const AI_SMART = [['page', 'Summarize this page', 'The main points in seconds'], ['bulb', 'Explain this page simply', 'In plain words'], ['pen', 'Help me write a message', 'Say who to and what about'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why']];
+const face = '<span class="face">' + AI_ART.spark + '</span>';
+
+/* The answer's Markdown, made into safe HTML: everything is escaped before anything is added. */
+const inline = (t) => t.split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? '<code>' + esc(p.slice(1, -1)) + '</code>' :
+  esc(p).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, '$1<i>$2</i>')).join('');
+function blocks(text) {
+  let out = '', list = '', para = [];
+  const endPara = () => { if (para.length) out += '<p>' + para.join('<br>') + '</p>'; para = []; };
+  const endList = () => { if (list) out += '</' + list + '>'; list = ''; };
+  for (const raw of text.split('\n')) {
+    let m;
+    if ((m = raw.match(/^\s*#{1,6}\s+(.*)/))) { endPara(); endList(); out += '<h4>' + inline(m[1]) + '</h4>'; }
+    else if ((m = raw.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/))) {
+      const kind = m[1] ? 'ul' : 'ol';
+      endPara();
+      if (list !== kind) { endList(); list = kind; out += kind === 'ol' ? '<ol start="' + +m[2] + '">' : '<ul>'; }
+      out += '<li>' + inline(m[3]) + '</li>';
+    } else if (!raw.trim()) { endPara(); endList(); }
+    else { endList(); para.push(inline(raw)); }
+  }
+  endPara(); endList();
+  return out;
+}
+const md = (text) => text.split(/^\s*```/m).map((p, i) => i % 2 ?
+  '<div class="code"><button class="mini" data-aicode title="Copy">' + AI_ART.copy + '</button><pre><code>' + esc(p.replace(/^[^\n]*\n/, '').replace(/\n$/, '')) + '</code></pre></div>' : blocks(p)).join('');
+
+const engine = () => S.settings.ai_engine === 'claude' || S.settings.ai_engine === 'local' ? S.settings.ai_engine : 'basic';
+const gb = (bytes) => (bytes / 1e9).toFixed(1);
+/* How far the download is: words, and a bar when the size is known. */
+const pulled = (p) => p.all ? 'Downloading ' + p.model + ': ' + Math.floor(p.got * 100 / p.all) + '% (' + gb(p.got) + ' of ' + gb(p.all) + ' GB)' : 'Getting ' + p.model + ' ready' + '\u2026';
+/* The models that run on this PC. Whatever is not downloaded yet is grayed out. */
+function freeCard(using) {
+  const told = setup || {}, models = told.models, pull = told.pull, eng = told.engine || {}, have = !!told.running;
+  const bar = (p) => '<div class="prog' + (p.all ? '' : ' unknown') + '"><i style="width:' + (p.all ? Math.floor(p.got * 100 / p.all) : 100) + '%"></i></div>';
+  const pc = told.pc, mineList = have && models ? models : [];
+  const spec = pc ? [pc.processor, pc.graphics && pc.graphics + (pc.graphicsMemory ? ' (' + pc.graphicsMemory + ' GB)' : ''), pc.memory + ' GB memory', pc.free + ' GB free'].filter(Boolean).join(' \u00b7 ') : '';
+  const check = pc ? '<div class="pcbox ' + esc(pc.level) + '"><b>' + esc(pc.verdict) + '</b>' + esc(spec) + '</div>' : '';
+  let top = '';
+  if (!models) top = '<p class="muted">Looking on this PC\u2026</p>';
+  else if (!have && eng.fetch) top = bar(eng.fetch) + '<p class="muted">' + (eng.fetch.all ? 'Getting Thoren Engine: ' + Math.floor(eng.fetch.got * 100 / eng.fetch.all) + '% of ' + esc(eng.size) : 'Unpacking Thoren Engine. This takes a few minutes\u2026') + '. It carries on while Thoren is open.</p><div class="two">' + post1('Stop', 'ai-engine-stop') + '</div>';
+  else if (!have) top = '<p>First <b>Thoren Engine</b>: the program that runs the models on your PC. Thoren downloads it, checks it, and runs it only while you use the AI. It is free and built on Ollama.</p><div class="two">' + post1('Download Thoren Engine' + (eng.size ? ' (' + esc(eng.size) + ')' : ''), 'ai-engine-get', 'primary') + post1('Check again', 'ai-setup') + '</div>';
+  const row = (name, note, gbs, fits) => {
+    const mine = have && models.includes(name), busy = pull && pull.model === name;
+    const use = using === 'local' && S.settings.ai_model === name ? '<span class="chip">In use</span>' : '<button class="btn primary" data-aiuse="local" data-model="' + esc(name) + '">Use</button>';
+    const side = mine ? '<div class="side">' + (aiGone === name ? '<button class="btn" data-airemoveyes="' + esc(name) + '">Remove it</button><button class="quiet" data-airemove="">Keep it</button>' : use + '<button class="quiet" data-airemove="' + esc(name) + '">Remove</button>') + '</div>'
+      : busy ? '<button class="btn" data-aipost="ai-pull-stop">Stop</button>'
+      : !fits ? '<span>Needs more memory</span>'
+      : '<button class="btn" data-aiget="' + esc(name) + '"' + (have && !pull ? '' : ' disabled title="' + (have ? 'One download at a time' : 'Get the engine first') + '"') + '>Download</button>';
+    return '<div class="model' + (mine ? '' : ' off') + '" data-name="' + esc(name) + '"><div><b>' + esc(name) + '</b>' + (name === told.best ? '<em>Best for this PC</em>' : '') +
+      '<span>' + esc(note) + (gbs ? ' \u00b7 ' + esc(gbs) + ' GB' : '') + '</span></div>' + side +
+      (busy ? bar(pull) + '<p class="muted">' + esc(pulled(pull)) + '. You can close this panel; it carries on while Thoren is open.</p>' : '') + '</div>';
+  };
+  const listed = told.catalog || [];
+  const rows = listed.map((m) => row(m.name, m.note, m.gb, m.fits)).join('') +
+    (models || []).filter((n) => !listed.some((m) => m.name === n)).map((n) => row(n, 'Already on this PC', '', true)).join('');
+  // Everything the AI downloaded can be taken off again, named before it is.
+  const gone = mineList.concat(eng.here ? ['Thoren Engine'] : []);
+  const uninstall = !gone.length || pull ? '' : aiGone === '*'
+    ? '<p class="muted">This removes ' + esc(gone.join(', ')) + ' from this PC.' + (mineList.length ? ' Models removed here are also gone for Ollama, if you use it on its own.' : '') + '</p><div class="two"><button class="btn" data-airemoveyes="*">Uninstall</button><button class="btn" data-airemove="">Keep it</button></div>'
+    : '<div class="two"><button class="btn" data-airemove="*">Uninstall AI</button></div>';
+  return '<div class="card"><div class="pick"><b>Free AI on this PC</b><em>Free</em></div><p>Real chat models that run on your own PC. Private, no key and no cost. Pick one; each is a one-time download.</p>' + check + top + rows + uninstall + '</div>';
+}
+const engineName = () => engine() === 'claude' ? 'Claude · with your key' : engine() === 'local' ? (S.settings.ai_model || 'A model') + ' · on this PC' : 'Basic · runs on this PC';
+const head = (title, sub, buttons) => '<div class="aihead">' + face + '<div><b>' + title + '</b><span><i' + (engine() === 'claude' ? ' class="away"' : '') + '></i>' + esc(sub) + '</span></div>' + buttons + '</div>';
+const post1 = (label, cmd, kind) => '<button class="btn ' + (kind || '') + '" data-aipost="' + cmd + '">' + label + '</button>';
+
+function choose() {
+  const using = engine(), have = setup && setup.hasKey;
+  const tag = (name) => using === name ? '<span class="chip">In use</span>' : '';
+  const claude = '<div class="card"><div class="pick"><b>Claude</b><em>Smartest</em>' + tag('claude') + '</div>' +
+    '<p>Anthropic\u2019s model, with your own API key. What you type, your profile name, and pages you ask about, are sent to Anthropic, who charge your account for each question (usually a few cents or less).</p>' +
+    (have ? '<div class="two">' + (using === 'claude' ? '' : '<button class="btn primary" data-aiuse="claude">Use Claude</button>') + post1('Remove key', 'ai-forget-key') + '</div>' :
+      '<input class="find" id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Paste your key (sk-ant-\u2026)" value="' + esc(keyDraft) + '"><div class="two"><button class="btn" id="aisave">Save key</button>' + post1('Get a key', 'ai-key-page') + '</div>' +
+      '<p class="muted">The key is encrypted by Windows and kept on this PC.</p>') + '</div>';
+  return '<div class="aiwrap">' + head('Thoren AI', 'Choose what answers', '<button class="btn" data-aiview="chat">Back</button>') + '<div>' + freeCard(using) + claude +
+    '<div class="card"><div class="pick"><b>Basic helper</b>' + tag('basic') + '</div><p>No model: short commands and page tools only.</p>' + (using === 'basic' ? '' : '<div class="two"><button class="btn" data-aiuse="basic">Use basic</button></div>') + '</div></div></div>';
+}
+
+function ai() {
+  // Off until asked for: the panel says what it is and has the switch.
+  if (!S.settings.thoren_ai) {
+    return '<div class="aiwrap"><div class="aihello">' + face + '<h2>Thoren AI is off</h2><p>A helper in this panel. It can summarize pages, read them aloud, say if a site is safe and run browser actions. Add the free AI that runs on your PC, or Claude, to chat with it about anything.</p>' +
+      '<button class="aion" data-set="thoren_ai">Turn on Thoren AI</button><p>You can turn it off again in Settings, Privacy.</p></div></div>';
+  }
+  if (view === 'choose') return choose();
+  const smart = engine() !== 'basic';
+  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
+  const empty = '<div class="aihello">' + face + '<h2>How can I help' + (S.profile && !/^Person \d+$/.test(S.profile.name) ? ', ' + esc(S.profile.name) : '') + '?</h2><p>' + (engine() === 'claude' ? 'Ask anything. Your questions are answered by Claude.' : engine() === 'local' ? 'Ask anything. It is answered on this PC.' : 'Ask in your own words. What you type stays on this PC.') + '</p>' +
+    (smart ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + '<div class="ideas">' +
+    (smart ? AI_SMART : AI_IDEAS).map(([art, ask, note]) => '<button class="idea" data-ai="' + ask + '">' + AI_ART[art] + '<b>' + ask + '</b><span>' + note + '</span></button>').join('') + '</div></div>';
+  const talk = AI.map((m, i) => m.me ? '<div class="msg me"><div class="say">' + esc(m.text) + '</div>' + (m.page ? '<small>with the page on ' + esc(m.page) + '</small>' : '') + '</div>' :
+    '<div class="msg">' + face + '<div class="from"><div class="say md' + (m.failed ? ' failed' : '') + '" data-msg="' + i + '">' + (m.steps || []).map((s) => '<small class="muted did">' + esc(s) + '</small>').join('') + (m.live && !m.text ? '<span class="dots"><i></i><i></i><i></i></span>' + (m.thinking || m.waking ? '<small class="muted waking">' + (m.thinking ? 'Thinking' : 'Starting the model on your PC') + '\u2026</small>' : '') : md(m.text)) + '</div>' + (m.live ? '' : '<div class="acts">' +
+    (m.offer || []).map((o) => '<button class="btn" data-ai="' + esc(o.ask) + '">' + esc(o.label) + '</button>').join('') +
+    '<button class="mini" data-aicopy="' + i + '" title="Copy">' + AI_ART.copy + '</button></div>') + '</div></div>').join('');
+  const dots = thinking ? '<div class="msg">' + face + '<div class="say dots"><i></i><i></i><i></i></div></div>' : '';
+  const note = engine() === 'claude' ? 'Sent to Anthropic. Claude can be wrong.' : engine() === 'local' ? 'Answered on this PC. It can be wrong.' : 'A small helper, not a chat model. It can be wrong.';
+  return '<div class="aiwrap">' + top + (AI.length ? '<div class="talk">' + talk + dots + '</div>' : empty) +
+    '<div class="composer">' + (smart ? '<button class="usepage' + (usePage ? ' on' : '') + '" data-aipage title="Send this page’s text along with your question">' + AI_ART.page + (usePage ? 'Using this page' : 'Use this page') + '</button>' + (engine() === 'local' ? '<button class="usepage' + (useThink ? ' on' : '') + '" data-aithink title="Careful and much slower: it can take a minute or two">' + (useThink ? 'Thinking harder' : 'Think harder') + '</button>' : '') : '') +
+    '<div class="aibar"><textarea id="aiq" rows="1" placeholder="Message Thoren AI" spellcheck="false" maxlength="' + (smart ? 8000 : 500) + '">' + esc(draft) + '</textarea>' +
+    (live ? '<button id="aistop" class="send" title="Stop">' + AI_ART.stop + '</button>' : '<button id="aisend" class="send" title="Send">' + AI_ART.send + '</button>') + '</div><small>' + note + '</small></div></div>';
+}
+/* Ends the answer being written, keeping what has arrived. */
+function endLive(note, failed) {
+  if (!live) return;
+  const m = live.msg;
+  live = null;
+  m.live = false;
+  if (note) { if (m.text) m.text += '\n\n' + note; else { m.text = note; m.failed = !!failed; } }
+  else if (!m.text && !m.steps) AI.splice(AI.indexOf(m), 1);
+}
+function aiAsk(text) {
+  text = text.trim();
+  if (!text) return;
+  endLive();
+  const history = AI.filter((m) => m.text && !m.failed).slice(-20).map((m) => ({ me: m.me, text: m.text }));
+  AI.push({ me: true, text });
+  if (AI.length > 60) AI.splice(0, AI.length - 60);
+  draft = '';
+  clearTimeout(thinking);
+  // No answer at all (the page never gave its words): the dots do not spin for ever.
+  thinking = setTimeout(() => { thinking = 0; render(); }, 8000);
+  render();
+  $('main').scrollTop = $('main').scrollHeight;
+  post({ cmd: 'ai-ask', text, history, req: ++reqs, page: usePage, think: useThink });
+}
+/* A model is answering: its words are added as they arrive. */
+window.aiStart = (req, host) => {
+  if (req !== reqs) return;
+  clearTimeout(thinking);
+  thinking = 0;
+  if (host) {
+    usePage = true;
+    const asked = [...AI].reverse().find((m) => m.me);
+    if (asked) asked.page = host;
+  }
+  const msg = { me: false, text: '', live: true };
+  AI.push(msg);
+  live = { req, msg };
+  render();
+  // A model that has been resting takes a few seconds to load: say so instead of only dots.
+  if (engine() === 'local') setTimeout(() => {
+    if (live && live.req === req && !live.msg.text) { msg.waking = true; render(); }
+  }, 3000);
+};
+/* What the model did in the browser. */
+window.aiStep = (req, what) => {
+  if (!live || live.req !== req) return;
+  (live.msg.steps = live.msg.steps || []).push(what);
+  render();
+  $('main').scrollTop = $('main').scrollHeight;
+};
+window.aiThinking = (req) => {
+  if (!live || live.req !== req || live.msg.text) return;
+  live.msg.thinking = true;
+  render();
+};
+window.aiDelta = (req, text) => {
+  if (!live || live.req !== req) return;
+  live.msg.text += text;
+  if (!painting) painting = setTimeout(() => {
+    painting = 0;
+    const box = live && document.querySelector('[data-msg="' + AI.indexOf(live.msg) + '"]');
+    if (!box) return;
+    const main = $('main'), near = main.scrollHeight - main.scrollTop - main.clientHeight < 90;
+    box.innerHTML = md(live.msg.text);
+    if (near) main.scrollTop = main.scrollHeight;
+    painted = ai();
+  }, 60);
+};
+window.aiEnd = (req, why) => {
+  if (!live || live.req !== req) return;
+  endLive(why, true);
+  render();
+};
+/* "Get the smarter AI": the list of models, once the reply has been seen. */
+window.aiChoose = () => setTimeout(() => { view = 'choose'; post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }, 900);
+window.aiSetup = (told) => {
+  setup = Object.assign({}, setup, told);
+  if (keySent && told.hasKey) { keySent = false; view = 'chat'; toast('Claude connected'); }
+  // The first time the panel is opened, it starts with the choice.
+  if (told.ask && !offered && !AI.length && S && S.settings.thoren_ai) { offered = true; view = 'choose'; }
+  render();
+};
+function saveKey() {
+  const key = keyDraft.trim();
+  if (!key) return;
+  keyDraft = '';
+  keySent = true;
+  post({ cmd: 'ai-key', key });
+  render();
+}
+/* The panel's buttons. */
+function aiClick(q) {
+  let el;
+  if ((el = q('[data-ai]'))) aiAsk(el.dataset.ai);
+  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); live = null; AI = []; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
+  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; if (view === 'choose') post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }
+  else if ((el = q('[data-aiuse]'))) { endLive(); post({ cmd: 'ai-engine', engine: el.dataset.aiuse, model: el.dataset.model || '' }); view = 'chat'; render(); }
+  else if ((el = q('[data-aipost]'))) { if (el.dataset.aipost === 'ai-forget-key') { post({ cmd: 'ai-stop' }); endLive(); } post({ cmd: el.dataset.aipost }); }
+  else if (q('[data-aipage]')) { usePage = !usePage; render(); }
+  else if (q('[data-aithink]')) { useThink = !useThink; render(); }
+  else if ((el = q('[data-aiget]'))) post({ cmd: 'ai-pull', model: el.dataset.aiget });
+  else if ((el = q('[data-airemoveyes]'))) { endLive(); post(el.dataset.airemoveyes === '*' ? { cmd: 'ai-remove-all' } : { cmd: 'ai-remove', model: el.dataset.airemoveyes }); aiGone = ''; render(); }
+  else if ((el = q('[data-airemove]'))) { aiGone = el.dataset.airemove; render(); }
+  else if (q('#aisave')) saveKey();
+  else if ((el = q('[data-aicopy]'))) { const m = AI[+el.dataset.aicopy]; if (m && navigator.clipboard) navigator.clipboard.writeText(m.text).then(() => toast('Copied'), () => {}); }
+  else if ((el = q('[data-aicode]'))) { const c = el.parentNode.querySelector('code'); if (c && navigator.clipboard) navigator.clipboard.writeText(c.textContent).then(() => toast('Copied'), () => {}); }
+  else if (q('#aisend')) aiAsk($('aiq').value);
+  else if (q('#aistop')) { post({ cmd: 'ai-stop' }); endLive('(Stopped)'); render(); }
+  else return false;
+  return true;
+}
+/* A ready-made answer from the browser itself: a short pause, then its words appear one by one. */
+window.aiReply = (text, offer) => setTimeout(() => {
+  clearTimeout(thinking);
+  thinking = 0;
+  AI.push({ me: false, text, offer });
+  render();
+  const box = document.querySelector('[data-msg="' + (AI.length - 1) + '"]');
+  if (!box) return;
+  const words = text.split(/(\s+)/), step = Math.max(1, Math.ceil(words.length / 60));
+  let n = 0;
+  box.innerHTML = '';
+  const more = () => {
+    if (!box.isConnected) return;
+    n += step;
+    box.innerHTML = md(words.slice(0, n).join(''));
+    $('main').scrollTop = $('main').scrollHeight;
+    if (n < words.length) setTimeout(more, 24);
+  };
+  more();
+}, 380);
 const sw = (key, on) => '<div class="sw' + (on ? ' on' : '') + '" data-set="' + key + '"></div>';
 const setting = (key, title, text) => '<div class="row"><div class="t"><b>' + title + '</b><span>' + text + '</span></div>' + sw(key, S.settings[key]) + '</div>';
 
@@ -169,7 +520,7 @@ function shields() {
       '<div class="sw' + (sh.forget ? ' on' : '') + '" id="forgetSw"></div></div></div>';
     if (!S.settings.block_ads) h += '<div class="card sub">Ad and tracker blocking is turned off in Settings.</div>';
   } else {
-    h += '<div class="card hero"><div class="sub">Shields work on every website you visit.</div><div style="margin-top:12px" class="big">' + sh.allTime + '</div><div class="sub">ads and trackers blocked in total, since you started using Thoren</div><div class="sub" style="margin-top:4px">' + sh.total + ' of them this time you opened it</div></div>';
+    h += '<div class="card hero"><div style="display:flex;align-items:center;gap:12px"><img src="/logo.png" alt="" style="width:40px;height:40px;flex:none"><div class="sub">Shields work on every website you visit.</div></div><div style="margin-top:12px" class="big">' + sh.allTime + '</div><div class="sub">ads and trackers blocked in total, since you started using Thoren</div><div class="sub" style="margin-top:4px">' + sh.total + ' of them this time you opened it</div></div>';
   }
   h += '<div class="card">' +
     setting('copy_guard', 'Copy Guard', 'Stops pages from copying commands for you to paste') +
@@ -297,24 +648,32 @@ function settings() {
     setting('clear_on_exit', 'Clear data when closing', 'Delete cookies, cache and site data every time you close the browser') +
     setting('show_bookmarks_bar', 'Show bookmarks bar', 'Bookmarks under the address bar') +
     '<div class="row"><div class="t"><b>Clear browsing data</b><span>Cookies, cache, site storage and saved logins for all sites</span></div><button class="btn danger" id="clearData">Clear</button></div></div>' +
-    '<div class="card"><div class="row" style="padding-top:0"><img src="/logo.png" style="width:36px;height:36px"><div class="t"><b>Thoren Browser ' + esc(S.version) + '</b><span>Part of Thoren Antivirus. No telemetry is sent.</span></div></div>' +
+    '<div class="card"><div class="row" style="padding-top:0"><img src="/logo.png" style="width:36px;height:36px"><div class="t"><b>Thoren Browser ' + esc(S.version) + '</b><span>The wolf never sleeps. No telemetry is sent.</span></div></div>' +
     '<div class="muted">Pages are drawn by the Microsoft Edge WebView2 engine (Chromium), which Windows keeps updated with the latest security fixes.</div></div>';
 }
 function render() {
   if (!S || !S.drawer) return;
   $('title').textContent = TITLES[S.drawer] || '';
-  const f = { shields, downloads, bookmarks, reading, settings }[S.drawer];
+  const f = { shields, downloads, bookmarks, reading, settings, ai }[S.drawer];
   const html = f ? f() : '';
   // Rebuilding an unchanged panel would swallow a click in progress and close an open list.
   if (shown === S.drawer && html === painted) return;
   if (shown === 'downloads' && S.drawer === 'downloads' && drawn === shape()) { painted = html; advance(); return; }
   drawn = S.drawer === 'downloads' ? shape() : '';
   const same = shown === S.drawer, list = () => $('main').querySelector('.list');
+  const atEnd = !same || $('main').scrollHeight - $('main').scrollTop - $('main').clientHeight < 90, typing = document.activeElement && document.activeElement.id;
   const scroll = same ? $('main').scrollTop : 0, inner = same && list() ? list().scrollTop : 0;
   shown = S.drawer; painted = html;
   $('main').innerHTML = html;
   $('main').scrollTop = scroll;
   if (list()) list().scrollTop = inner;
+  $('main').classList.toggle('chat', shown === 'ai');
+  if (shown === 'ai') {
+    if (setup === null) { setup = {}; post({ cmd: 'ai-setup' }); }
+    if (view === 'chat') $('main').scrollTop = AI.length ? (atEnd ? $('main').scrollHeight : scroll) : 0;
+    const q = $(typing === 'aikey' ? 'aikey' : 'aiq');
+    if (q) { if (q.id === 'aiq') grow(q); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
+  }
 }
 window.__state = (s) => { S = s; render(); };
 window.toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 2600); };
@@ -357,7 +716,12 @@ document.addEventListener('click', (e) => {
   else if ((el = q('[data-url]'))) post({ cmd: 'openurl', url: el.dataset.url });
   else if (q('#clearDl')) post({ cmd: 'clear-downloads' });
   else if (q('#clearData')) post({ cmd: 'clear-data' });
+  else aiClick(q);
 });
+const grow = (q) => { q.style.height = 'auto'; q.style.height = Math.min(120, q.scrollHeight) + 'px'; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'aiq') { e.preventDefault(); aiAsk(e.target.value); } });
+document.addEventListener('input', (e) => { if (e.target.id === 'aiq') { draft = e.target.value; grow(e.target); } else if (e.target.id === 'aikey') keyDraft = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'aikey') saveKey(); });
 document.addEventListener('input', (e) => { if (e.target.id === 'bmq') { wanted = e.target.value; $('bml').innerHTML = bookmarkRows(); painted = bookmarks(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'engine') post({ cmd: 'engine', engine: e.target.value }); });
 // Any press here closes an open menu.

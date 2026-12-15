@@ -4,48 +4,96 @@
 use tao::event_loop::EventLoopProxy;
 use webview2_com::{AcceleratorKeyPressedEventHandler, ContainsFullScreenElementChangedEventHandler, FocusChangedEventHandler, WindowCloseRequestedEventHandler, ZoomFactorChangedEventHandler};
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
-use windows::core::{w, BOOL};
+use windows::core::{BOOL, HSTRING};
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
 use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, GetKeyState, VK_CONTROL, VK_MENU, VK_SHIFT};
 
 use crate::Ev;
 
-const NAME: windows::core::PCWSTR = w!("Local\\ThorenBrowser.Window");
+const NAME: &str = "Local\\ThorenBrowser.Window";
 
 /// Held by every browser window for as long as it runs.
 pub struct WindowMark {
-    handle: Option<HANDLE>,
-    /// True for the window that was started when no other was open. Only it saves the session.
+    any: Option<HANDLE>,
+    own: Option<HANDLE>,
+    /// True for the window that was started when no other of its profile was open. Only it saves
+    /// that profile's session.
     pub first: bool,
 }
 
-impl WindowMark {
-    pub fn new() -> WindowMark {
-        unsafe {
-            let handle = CreateMutexW(None, false, NAME).ok();
-            let first = handle.is_none() || GetLastError() != ERROR_ALREADY_EXISTS;
-            WindowMark { handle, first }
-        }
-    }
+fn profile_mark(id: &str) -> HSTRING {
+    HSTRING::from(format!("Local\\ThorenBrowser.Profile.{id}"))
+}
 
-    /// Lets go of this window's mark and says whether other windows are still open.
-    pub fn release(&mut self) -> bool {
-        unsafe {
-            if let Some(h) = self.handle.take() {
+/// Holds a mark by name; true when nothing else held it.
+fn hold(name: &HSTRING) -> (Option<HANDLE>, bool) {
+    unsafe {
+        let handle = CreateMutexW(None, false, name).ok();
+        let new = handle.is_none() || GetLastError() != ERROR_ALREADY_EXISTS;
+        (handle, new)
+    }
+}
+
+fn held(name: &HSTRING) -> bool {
+    unsafe {
+        match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, name) {
+            Ok(h) => {
                 let _ = CloseHandle(h);
+                true
             }
-            match OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, NAME) {
-                Ok(h) => {
-                    let _ = CloseHandle(h);
-                    true
-                }
-                Err(_) => false,
-            }
+            Err(_) => false,
         }
     }
 }
 
+/// Whether a window of this profile is open.
+pub fn profile_open(id: &str) -> bool {
+    held(&profile_mark(id))
+}
+
+/// Whether any browser window at all is open.
+pub fn any_open() -> bool {
+    held(&HSTRING::from(NAME))
+}
+
+impl WindowMark {
+    pub fn new(profile: &str) -> WindowMark {
+        let (any, _) = hold(&HSTRING::from(NAME));
+        let (own, first) = hold(&profile_mark(profile));
+        WindowMark { any, own, first }
+    }
+
+    /// Lets go of this window's marks and says whether other windows of its profile are still open.
+    pub fn release(&mut self) -> bool {
+        for handle in [self.any.take(), self.own.take()].into_iter().flatten() {
+            unsafe {
+                let _ = CloseHandle(handle);
+            }
+        }
+        profile_open(crate::profiles::current())
+    }
+}
+
+/// Held by the lobby window, so that there is only one.
+pub struct Lobby(Option<HANDLE>);
+
+impl Lobby {
+    pub fn alone() -> Option<Lobby> {
+        let (handle, new) = hold(&HSTRING::from("Local\\ThorenBrowser.Lobby"));
+        new.then_some(Lobby(handle))
+    }
+}
+
+impl Drop for Lobby {
+    fn drop(&mut self) {
+        if let Some(h) = self.0.take() {
+            unsafe {
+                let _ = CloseHandle(h);
+            }
+        }
+    }
+}
 /// The browser shortcut for a key press, if it is one.
 pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static str> {
     const TABS: [&str; 9] = ["tab1", "tab2", "tab3", "tab4", "tab5", "tab6", "tab7", "tab8", "tab9"];
@@ -53,6 +101,7 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
     const DELETE: u32 = 0x2E;
     const COMMA: u32 = 0xBC;
     const F6: u32 = 0x75;
+    const F9: u32 = 0x78;
     const F11: u32 = 0x7A;
     const F12: u32 = 0x7B;
 
@@ -63,6 +112,7 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
     if !ctrl {
         return match key {
             F6 => Some("focusaddress"),
+            F9 => Some("reader"),
             F11 => Some("fullscreen"),
             F12 => Some("devtools"),
             _ => None,

@@ -182,6 +182,7 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
             if link.is_empty() && selection.is_empty() && !editable && web_page {
                 rows.push(("deep", String::new(), "Deep scan this page with Thoren".into()));
                 rows.push(("", String::new(), String::new()));
+                rows.push(("reader", String::new(), "Reader and read aloud".into()));
                 rows.push(("translate", page.clone(), format!("Translate page to {language}")));
                 rows.push(("later-page", page.clone(), "Read this page later".into()));
                 rows.push(("qr", page.clone(), "Create QR code for this page".into()));
@@ -433,6 +434,7 @@ impl App {
             "translate-text" => self.open_tab_from(&translate_text_url(arg, &to), private, false, true, None),
             "translate" => { self.translate_from.clear(); self.translate_here(tab, &to) }
             "deep" => self.deep_scan_page(tab),
+            "reader" => self.reader_view(tab),
             "ocr" => { self.ocr_direct = None; self.start_ocr() }
             "ocr-pic" => {
                 self.ocr_as = Some("select");

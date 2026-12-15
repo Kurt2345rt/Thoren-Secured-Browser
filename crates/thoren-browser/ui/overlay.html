@@ -15,6 +15,8 @@ html, body { background: var(--raised); }
 .mi > span:not(.ic) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mi .more { margin-left: auto; color: var(--muted); font-size: 15px; }
 .mi.back { font-weight: 600; }
+.mi > span.face { width: 22px; height: 22px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
+.face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 .note { padding: 5px 10px; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
 .zr { height: 36px; display: flex; align-items: center; gap: 10px; padding: 0 4px 0 10px; font-size: 12.5px; }
 .zr .ic { width: 16px; display: flex; color: var(--sub); }
@@ -142,21 +144,39 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .sg svg { width: 15px; height: 15px; flex: none; color: var(--muted); }
 .sg b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 0; max-width: 62%; }
 .sg span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; flex: 1; min-width: 0; }
-.sg.site span, .sg.history span, .sg.bookmark span { color: var(--accent-2); }
+.sg.site span, .sg.history span, .sg.bookmark span, .sg.tab span { color: var(--accent-2); }
 
 /* The gaming mode animation. It covers the whole window for a moment. */
-#splash { inset: 0; overflow: hidden; color: #fff; background: radial-gradient(70% 60% at 50% 45%, #2a0f3d 0%, #0b0714 60%, #05040a 100%); animation: spOut .28s ease-in var(--end) forwards; }
+#splash { inset: 0; overflow: hidden; color: #fff; background: radial-gradient(70% 60% at 50% 45%, #2a0f3d 0%, #0b0714 60%, #05040a 100%); }
 #splash.off { background: radial-gradient(60% 55% at 50% 45%, #14233f 0%, #080b14 70%, #05060a 100%); }
-@keyframes spOut { to { opacity: 0; transform: scale(1.06); } }
+/* The browser slides this whole page down over the window and up again (gaming.rs). This is the
+   lit edge that leads the way, and the middle drifting off as it leaves. */
+#splash::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb); box-shadow: 0 0 26px 6px #8b5cff99; }
+#splash.off::after { background: linear-gradient(90deg, #3d7bff, #22c5eb, #3d7bff); box-shadow: 0 0 20px 4px #22c5eb66; }
+@keyframes midOut { to { opacity: 0; transform: translateY(-44px) scale(.96); } }
 #splash .floor { position: absolute; left: -50%; right: -50%; bottom: 0; height: 48%; transform-origin: 50% 100%; transform: perspective(420px) rotateX(62deg);
   background: linear-gradient(#ff2d7866 2px, transparent 2px) 0 0 / 100% 46px, linear-gradient(90deg, #8b5cff55 2px, transparent 2px) 0 0 / 46px 100%;
   -webkit-mask-image: linear-gradient(transparent, #000 55%); animation: floor .5s linear infinite; }
 @keyframes floor { to { background-position: 0 46px, 0 0; } }
 #splash.off .floor { display: none; }
-#splash .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 0 20px; }
-#splash .pad { position: relative; width: 112px; height: 112px; display: flex; align-items: center; justify-content: center; animation: padIn .55s cubic-bezier(.2, 1.5, .35, 1) both; }
-#splash .pad svg { width: 74px; height: 74px; stroke-width: 1.3; filter: drop-shadow(0 0 10px #ff2d78) drop-shadow(0 0 22px #8b5cff); }
-#splash.off .pad svg { filter: drop-shadow(0 0 8px #22c5eb66); color: #9fb2d6; }
+#splash .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 0 20px; animation: midOut .3s ease-in var(--end) forwards; }
+#splash .load { width: min(280px, 60vw); height: 3px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
+#splash .load i { display: block; height: 100%; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb); transform-origin: 0 50%; animation: load var(--end) cubic-bezier(.3, .6, .4, 1) both; }
+#splash.off .load i { background: #22c5eb; }
+@keyframes load { from { transform: scaleX(0); } }
+#splash .pad { position: relative; width: min(190px, 34vh); height: min(190px, 34vh); display: flex; align-items: center; justify-content: center; animation: padIn .55s cubic-bezier(.2, 1.5, .35, 1) both; }
+#splash .wolfface { position: relative; width: 100%; height: 100%; fill: none; stroke: none; overflow: visible; filter: drop-shadow(0 0 12px #ff2d7899) drop-shadow(0 0 30px #8b5cff99); animation: wolflive 1.1s ease-in-out .5s both; }
+#splash.off .wolfface { filter: drop-shadow(0 0 10px #22c5eb55); animation: none; }
+/* The pieces fly together, the eyes light and the wolf blinks twice. */
+#splash .wolfface .piece { transform-box: fill-box; transform-origin: center; animation: wolffly .45s cubic-bezier(.2, 1.2, .35, 1) backwards; }
+#splash .wolfface .eye { transform-box: fill-box; transform-origin: center; animation: wolfblink 1.15s linear .38s both; }
+#splash.off .wolfface .piece { animation: none; }
+/* Leaving gaming mode, the wolf closes its eyes. */
+#splash.off .wolfface .eye { animation: wolfshut .5s ease-in .15s both; }
+@keyframes wolffly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4) rotate(var(--r)); } }
+@keyframes wolfblink { 0% { opacity: 0; transform: scaleY(.08); } 12% { opacity: 1; transform: scaleY(1.25); } 20%, 40% { opacity: 1; transform: scaleY(1); } 47% { transform: scaleY(.06); } 54%, 66% { transform: scaleY(1); } 73% { transform: scaleY(.06); } 80%, 100% { opacity: 1; transform: scaleY(1); } }
+@keyframes wolfshut { from { transform: scaleY(1); } to { transform: scaleY(.07); opacity: .55; } }
+@keyframes wolflive { 0%, 100% { transform: none; } 35% { transform: scale(1.07) translateY(-4px); } 70% { transform: scale(.99); } }
 #splash.off .pad { animation: padOff .6s ease both; }
 @keyframes padIn { from { opacity: 0; transform: scale(2.4) rotate(-18deg); } }
 @keyframes padOff { from { transform: scale(1.35); } to { transform: scale(.9); opacity: .85; } }
@@ -573,6 +593,14 @@ $('ocr').addEventListener('pointerup', (e) => {
   post({ cmd: 'ocr-pick', x: r.x, y: r.y, w: r.w, h: r.h, vw: innerWidth, vh: innerHeight });
 });
 const PAD = '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/></svg>';
+const WOLF = [['M58 22L180 110L112 160L80 206Z', 0], ['M92 82L150 122L100 158Z', 1], ['M194 110L256 94V196L238 210L128 164Z', 2], ['M116 176L230 226L218 272L172 240L96 214Z', 0], ['M84 222L130 262L196 300L150 316L46 318L88 284Z', 1],
+  ['M66 336L158 330L218 306L226 396L170 428L126 380Z', 0], ['M256 212L240 226L228 300L238 404L256 414Z', 2], ['M226 422L256 430V462L234 448Z', 1], ['M180 438L222 428L228 456L256 474V494Z', 0]];
+function wolfFace() {
+  const half = (colours) => WOLF.map(([d, c], i) => '<path class="piece" fill="' + colours[c] + '" d="' + d + '" style="--dx:' + (-60 - (i * 37) % 90) + 'px;--dy:' + ((i * 53) % 170 - 85) + 'px;--r:' + ((i * 71) % 90 - 45) + 'deg;animation-delay:' + (i * .03) + 's"/>').join('');
+  const eye = '<g class="eye"><ellipse class="halo" cx="171" cy="272" rx="72" ry="44" fill="#7de8ff" opacity=".22"/><path d="M138 250L204 278L168 288Z" fill="#e8fdff"/></g>';
+  const mirror = 'translate(512 0) scale(-1 1)';
+  return '<svg class="wolfface" viewBox="12 14 488 488"><g>' + half(['#ffd23f', '#ffbf26', '#ffe681']) + '</g><g transform="' + mirror + '">' + half(['#f0a51a', '#dd8c0b', '#ffc531']) + '</g>' + eye + '<g transform="' + mirror + '">' + eye + '</g></svg>';
+}
 window.showSplash = (o) => {
   window.reset();
   mode = 'splash'; show('splash');
@@ -584,8 +612,8 @@ window.showSplash = (o) => {
   sp.onclick = done;
   sp.className = 'box' + (o.on ? '' : ' off');
   sp.style.display = 'block';
-  sp.style.setProperty('--end', (o.ms - 280) / 1000 + 's');
-  sp.innerHTML = '<div class="floor"></div><div class="scan"></div><div class="mid"><div class="pad"><i class="ring"></i><i class="ring"></i>' + PAD + '</div><h1>Gaming mode</h1><div class="state">' + (o.on ? 'ENGAGED' : 'OFF') + '</div><div class="chips">' +
+  sp.style.setProperty('--end', (o.ms - 340) / 1000 + 's');
+  sp.innerHTML = '<div class="floor"></div><div class="scan"></div><div class="mid"><div class="pad"><i class="ring"></i><i class="ring"></i>' + wolfFace() + '</div><h1>Gaming mode</h1><div class="state">' + (o.on ? 'ENGAGED' : 'OFF') + '</div><div class="load"><i></i></div><div class="chips">' +
     (o.on ? o.chips.map((c, i) => '<span style="animation-delay:' + (0.62 + i * 0.1) + 's">' + esc(c) + '</span>').join('') : '') + '</div></div>';
   splashTimer = setTimeout(done, o.ms);
 };
@@ -613,6 +641,8 @@ const IC = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.4-1 .9-1 1.700M12 17v.01"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.100 2.100M16.300 16.300l2.100 2.100M18.400 5.600l-2.100 2.100M7.700 16.300l-2.100 2.100"/>',
   exit: '<path d="M6 6l12 12M18 6L6 18"/>',
+  reader: '<path d="M12 6c-2-1.500-5-2-8-1.500v13c3-.5 6 0 8 1.500 2-1.500 5-2 8-1.500v-13c-3-.5-6 0-8 1.500zM12 6v13"/>',
+  spark: '<path d="M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800z"/><path d="M18.500 15.500l.700 1.800 1.800.7-1.800.7-.7 1.800-.7-1.800-1.800-.7 1.800-.7z"/>',
   full: '<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/>',
   game: '<path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3"/>',
 };
@@ -627,6 +657,7 @@ function drawMenu(measure) {
     if (it.head) return '<div class="mh">' + esc(it.head) + '</div>';
     if (it.banner) return '<div class="banner">' + brand('Thoren') + '<b>' + esc(it.banner) + '</b>' + (it.text ? '<p>' + esc(it.text) + '</p>' : '') + '</div>';
     if (it.line) return '<div class="line ' + esc(it.tone) + '"><i></i><span>' + esc(it.line) + '</span></div>';
+    if (it.face) return '<button class="mi who" data-i="' + i + '"><span class="face" style="background:' + esc(it.face.colour) + '">' + (it.face.picture ? '<img src="' + esc(it.face.picture) + '" alt="">' : esc(it.label.trim().charAt(0).toUpperCase())) + '</span><span>' + esc(it.label) + '</span><kbd>' + esc(it.kbd) + '</kbd></button>';
     if (it.vol != null) return '<div class="vr"><button data-vm title="Mute or unmute"><span class="ic">' + svg(it.muted || !it.vol ? '<path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>' : '<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>') + '</span></button><input type="range" min="0" max="100" step="5" value="' + it.vol + '" data-vol="' + it.id + '" aria-label="Volume of this tab"><b>' + it.vol + '%</b></div>';
     if (it.zoom != null) return '<div class="zr"><span class="ic">' + svg(IC.zoom) + '</span><span class="grow">Zoom</span><button data-z="-0.1" title="Zoom out">' + svg('<path d="M5 12h14"/>') + '</button><button id="zv" data-z="0" title="Reset zoom">' + it.zoom + '%</button><button data-z="0.1" title="Zoom in">' + svg('<path d="M12 5v14M5 12h14"/>') + '</button><i class="vs"></i><button data-full title="Full screen (F11)">' + svg(IC.full) + '</button></div>';
     return '<button class="mi' + (it.danger ? ' danger' : '') + '" data-i="' + i + '"' + (it.disabled ? ' disabled' : '') +
@@ -664,6 +695,16 @@ $('menu').addEventListener('click', (e) => {
   const b = e.target.closest('.mi'); if (!b || b.disabled) return;
   const it = pages[pages.length - 1].items[+b.dataset.i];
   if (it.sub) { pages.push({ title: it.label, items: it.sub }); drawMenu(true); return; }
+  if (it.keep) {
+    // A tick: the menu stays, so the next one is a single click away.
+    if (it.one) pages[pages.length - 1].items.forEach((x) => { if (x.act === it.act) x.check = x === it; });
+    else it.check = !it.check;
+    const at = $('menu').scrollTop;
+    drawMenu(false);
+    $('menu').scrollTop = at;
+    post({ cmd: 'menu', act: it.act, arg: it.arg, keep: true });
+    return;
+  }
   if (it.copy && navigator.clipboard) { try { navigator.clipboard.writeText(it.copy); } catch (x) {} }
   post({ cmd: 'menu', act: it.act, arg: it.arg == null ? '' : it.arg });
 });
@@ -675,12 +716,13 @@ const SG = {
 };
 SG.site = SG.go;
 SG.calc = '<path d="M5 9h14M5 15h14"/>';
+SG.tab = '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h9V5"/>';
 window.showSuggest = (o) => {
   mode = 'suggest'; show('sug');
   $('sug').innerHTML = (o.head ? '<div class="mh">' + esc(o.head) + '</div>' : '') + o.rows.map((r, i) => {
     // A page is known by its title, anything else by what will be typed or opened.
-    const page = r.kind === 'history' || r.kind === 'bookmark';
-    const main = page ? r.title : r.show, side = page ? r.show : r.title;
+    const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'tab';
+    const main = page ? r.title : r.show, side = r.kind === 'tab' ? 'Switch to this tab' : page ? r.show : r.title;
     return '<div class="sg ' + r.kind + (i === o.picked ? ' on' : '') + '" role="option" data-i="' + i + '">' + svg(SG[r.kind]) +
       '<b>' + esc(main) + '</b><span>' + esc(side) + '</span></div>';
   }).join('');
@@ -860,8 +902,9 @@ $('tl').addEventListener('click', (e) => {
   const row = e.target.closest('.tr');
   if (row) pickTab(tabRows()[+row.dataset.i]);
 });
-window.showFind = () => {
+window.showFind = (words) => {
   mode = 'find'; show('find'); $('count').textContent = '';
+  if (words) $('fi').value = words;
   setTimeout(() => { $('fi').focus(); $('fi').select(); if ($('fi').value) runFind(false, true); }, 30);
 };
 window.setCount = (n) => { $('count').textContent = $('fi').value ? (n > 0 ? n + ' found' : 'No matches') : ''; };

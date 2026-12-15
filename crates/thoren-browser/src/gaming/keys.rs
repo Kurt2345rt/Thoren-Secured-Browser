@@ -45,7 +45,7 @@ const RATE: u32 = 44_100;
 /// Letters come in several slightly different pitches and strengths, picked in no fixed order, so
 /// typing does not sound like a machine.
 const VARIANTS: u32 = 8;
-const CLICK: u8 = 4;
+pub(super) const CLICK: u8 = 4;
 /// Sounds that can overlap when typing fast.
 const VOICES: usize = 4;
 /// This many sounds can follow at once, and this many more each second: more than any typist

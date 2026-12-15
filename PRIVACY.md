@@ -1,0 +1,59 @@
+# Thoren Privacy Policy
+
+Updated 15 December 2026.
+
+## The short version
+
+Thoren has no accounts, no analytics and no server that collects anything. We do not receive your history, passwords, files or anything about your PC.
+
+## What Thoren reads about your PC
+
+To tell you whether your PC can run the AI, and to suggest a model and settings that suit it, Thoren reads:
+
+- the processor's name and number of cores
+- how much memory there is, and how much is in use
+- the graphics card and its memory
+- how much disk space is free
+
+This is read on your PC and stays on your PC. It is not sent to us or to anyone else.
+
+## What is kept on your PC
+
+History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. AI chats are not saved after Thoren is closed.
+
+## When something leaves your PC
+
+Each service below sees your internet address, as any website does.
+
+- Websites you visit, and your search engine (Google unless you change it).
+- Updates: Thoren asks GitHub whether there is a newer version. You can turn this off.
+- Ad and tracker lists: downloaded from EasyList and Fanboy.
+- New tab widgets: the weather place you type goes to Open-Meteo, its country to date.nager.at, and news comes from the sites you pick.
+- Translation, only when you ask: page text goes to MyMemory, selected text to Bing Translator.
+- Search suggestions (off unless you turn it on): what you type goes to your search engine as you type.
+- Password leak check (off unless you turn it on): only the first 5 characters of a scrambled form of a password go to Have I Been Pwned.
+- New website warning (off unless you turn it on): the site's name goes to rdap.org.
+- Secure DNS (off unless you turn it on): the names of sites go to Quad9 or Cloudflare.
+- Discord status (off unless you turn it on): what you are on is shown to Discord.
+- Casting: what you cast goes to the device you pick on your network.
+- Voice typing uses Windows voice typing, from Microsoft.
+
+## Thoren AI
+
+The AI is off unless you turn it on.
+
+- The basic helper and the free models run on your PC. What you type is not sent anywhere. A site is visited only when you ask the AI to open or search something.
+- If you add your own Claude key, your question, your profile name and the text of pages you ask about go to Anthropic.
+- Downloads: Thoren Engine comes from GitHub and models come from ollama.com.
+
+## The engine that draws pages
+
+Pages are drawn by Microsoft Edge WebView2, which Microsoft covers in its own privacy statement.
+
+## Deleting your data
+
+You can clear history in Settings, delete a profile, and remove the AI from its panel. AI models are kept in your user folder, so remove them in the AI panel before you uninstall Thoren.
+
+## Changes and questions
+
+When this policy changes, the "What's new" screen says so after the update. Questions can be asked at github.com/Kurt2345rt/Thoren-Secured-Browser.

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Not now</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--text); text-align: center; }
+main { width: min(460px, 90vw); }
+img { width: 76px; height: 76px; }
+h1 { margin: 20px 0 10px; font-size: 26px; font-weight: 600; }
+p { margin: 0 0 26px; color: var(--sub); line-height: 1.7; word-break: break-word; }
+.row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+button { height: 40px; padding: 0 20px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-weight: 600; cursor: pointer; }
+button:hover { background: var(--hover); border-color: var(--muted); }
+button.main { border: 0; background: #ffc531; color: #1b1500; }
+button.main:hover { background: #ffd157; }
+</style>
+</head>
+<body>
+<main>
+  <img src="logo.png" alt="" draggable="false">
+  <h1 id="head"></h1>
+  <p id="say"></p>
+  <div class="row" id="row"></div>
+</main>
+<script>
+const q = new URLSearchParams(location.search), why = q.get('why'), from = q.get('u') || '';
+let host = '';
+try { host = new URL(from).hostname; } catch (e) {}
+const WORDS = {
+  time: ['Time is up for today', 'You have used all your browser time. Come back tomorrow.'],
+  hours: ['It is not browser time', 'Come back during your browser hours.'],
+  site: ['This page is not for now', (host ? host : 'This page') + ' is not one you can open. Ask an adult if you need it.'],
+};
+const [head, say] = WORDS[why] || WORDS.site;
+document.getElementById('head').textContent = head;
+document.getElementById('say').textContent = say;
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const add = (label, main, run) => {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (main) b.className = 'main';
+  b.onclick = run;
+  document.getElementById('row').appendChild(b);
+};
+// Games count as browser time, so they are offered only for a blocked site.
+if (why === 'site') {
+  add('Play a game', true, () => post({ cmd: 'kid-game', game: '' }));
+  add('Go back', false, () => history.length > 1 ? history.back() : location.assign('https://thoren.newtab/'));
+} else {
+  // A grown-up may have given more time since this page came up.
+  add('Try again', true, () => location.assign(from || 'https://thoren.newtab/'));
+  add('Adults: add time', false, () => post({ cmd: 'kid-adult' }));
+}
+</script>
+</body>
+</html>

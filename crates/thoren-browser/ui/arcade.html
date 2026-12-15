@@ -668,19 +668,21 @@ function rocks() {
 function road() {
   const game = { score: 0, over: false, won: false };
   const C = 50, N = 12;
-  let fx = 6, fy = 11, lives = 3, flash = 0, lanes = [];
+  let fx = 6, fy = 11, lives = 5, flash = 0, lanes = [];
   const build = (speedUp) => {
     lanes = [];
     for (let row = 1; row <= 10; row++) {
       if (row === 5 || row === 6) continue;
-      const dir = row % 2 ? 1 : -1, n = 2 + (row % 3);
-      const cars = []; for (let i = 0; i < n; i++) cars.push({ x: i * (W / n) + Math.random() * 40, w: 60 + (row % 2) * 40 });
-      lanes.push({ row, dir, speed: (70 + row * 9 + speedUp * 14) * (0.8 + Math.random() * 0.5), cars, colour: ['#ff4d6d', '#ffd45c', '#22e5ff', '#b45cff', '#ff9f43'][row % 5] });
+      const dir = row % 2 ? 1 : -1, n = 2;
+      // Evenly spaced, so there is always a gap wide enough to get through.
+      const cars = [], start = Math.random() * (W / n); for (let i = 0; i < n; i++) cars.push({ x: start + i * (W / n), w: 55 + (row % 2) * 20 });
+      lanes.push({ row, dir, speed: (40 + row * 4 + Math.min(speedUp, 6) * 9) * (0.85 + Math.random() * 0.3), cars, colour: ['#ff4d6d', '#ffd45c', '#22e5ff', '#b45cff', '#ff9f43'][row % 5] });
     }
   };
   build(0);
   let level = 0;
-  const hit = () => { lives--; flash = 0.5; fx = 6; fy = 11; beep(140, 250); if (lives <= 0) game.over = true; };
+  // Past the middle grass, a hit puts you back there and not at the start.
+  const hit = () => { lives--; flash = 0.5; fy = fy < 5 ? 5 : 11; fx = 6; beep(140, 250); if (lives <= 0) game.over = true; };
   game.key = (k) => {
     if (k === 'up' && fy > 0) { fy--; beep(400, 25); if (fy === 0) { game.score += 50; level++; fx = 6; fy = 11; build(level); beep(900, 150); } }
     else if (k === 'down' && fy < 11) fy++; else if (k === 'left' && fx > 0) fx--; else if (k === 'right' && fx < N - 1) fx++;
@@ -688,7 +690,7 @@ function road() {
   game.step = (dt) => {
     flash = Math.max(0, flash - dt);
     for (const l of lanes) for (const c of l.cars) { c.x += l.dir * l.speed * dt; if (l.dir > 0 && c.x > W + 10) c.x = -c.w - 10; if (l.dir < 0 && c.x < -c.w - 10) c.x = W + 10; }
-    for (const l of lanes) if (l.row === fy) for (const c of l.cars) if (fx * C + 38 > c.x && fx * C + 12 < c.x + c.w) { hit(); return; }
+    for (const l of lanes) if (l.row === fy) for (const c of l.cars) if (fx * C + 34 > c.x && fx * C + 16 < c.x + c.w) { hit(); return; }
   };
   game.draw = (g) => {
     for (let r = 0; r < N; r++) box(g, 0, r * C, W, C, r === 0 || r === 5 || r === 6 || r === 11 ? '#14391f' : '#1c1a2e');
@@ -785,7 +787,7 @@ const RULES = {
   virus: { goal: 'Protect the Thoren core. Pop the viruses before they reach it.', steps: ['Click or tap a red virus to pop it. 10 points each.', 'Do not click the green files. They are safe, and you lose a heart if you hit one.', 'A virus that reaches the core costs a heart. You have three.'], tip: 'Pop the ones closest to the core first.', thoren: 'Thoren rule: safe files are always green with a check mark, and viruses are always red.' },
   memory: { goal: 'Find all 8 pairs in as few moves as you can.', steps: ['Click a card, or move with the arrows and press Space.', 'Turn over two. If they match they stay open.', 'If not, they turn back. Remember where they were.'], tip: 'Fewer moves give a bonus at the end.' },
   rocks: { goal: 'Shoot the rocks. Big ones break into smaller ones.', steps: ['← → turn the ship, ↑ pushes it forward.', 'Hold Space to shoot.', 'You have three lives. When you leave one side you come back on the other.'], tip: 'Small rocks give more points. Keep moving.' },
-  road: { goal: 'Get across all the lanes to the top.', steps: ['Move one square at a time with the arrow keys.', 'Cars kill the frog and you lose a life. You have three.', 'Each crossing is 50 points, and the cars get faster.'], tip: 'Wait on the grass in the middle and look.' },
+  road: { goal: 'Get across all the lanes to the top.', steps: ['Move one square at a time with the arrow keys.', 'A car costs a life. You have five.', 'Past the middle grass, a hit puts you back on it, not at the start.', 'Each crossing is 50 points, and the cars get a little faster.'], tip: 'Wait on the grass in the middle and look.' },
   three: { goal: 'Get three of your X in a row.', steps: ['Click a square, or move with the arrows and press Space.', 'You go first. The computer plays O.', 'Rows, columns and corners all count.'], tip: 'Take the middle square first.' },
 };
 let helpOpen = false;
@@ -894,6 +896,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 addEventListener('blur', pause);
 
 $('games').addEventListener('click', (e) => { const card = e.target.closest('.card'); if (card) start(GAMES.find((x) => x.id === card.dataset.id)); });
+// Opened on one game, such as from a kids profile's new tab page.
+const asked = () => { const game = GAMES.find((x) => '#' + x.id === location.hash); if (game) start(game); };
+addEventListener('hashchange', asked);
+setTimeout(asked, 0);
 $('back').addEventListener('click', menu);
 $('again').addEventListener('click', () => { start(current); });
 $('help').addEventListener('click', () => { if (state === 'play') pause(); howto(true); });

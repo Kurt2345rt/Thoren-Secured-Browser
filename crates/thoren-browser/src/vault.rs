@@ -16,12 +16,13 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
+use thoren_core::web;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{LocalFree, HLOCAL};
 use windows::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPTPROTECT_UI_FORBIDDEN, CRYPT_INTEGER_BLOB};
 
 use crate::hello::Unlock;
-use crate::{item, pages, sep, App, Mode, SETTINGS};
+use crate::{item, pages, sep, App, Ev, Mode, SETTINGS};
 
 /// Added to the top frame of every page. It speaks when you yourself press Enter, click, or send a
 /// sign-in form, and when you put the cursor in a box a name or password goes in (so the browser can
@@ -101,6 +102,15 @@ pub const SCRIPT: &str = r#"
     post({ cmd: 'pw-focus', x: r.left, y: r.bottom, w: r.width });
   }, true);
   addEventListener('input', (e) => { if (e.isTrusted) closeOffer(); }, true);
+  // Typing in a password box: shortly after you pause, the browser checks that this is not the
+  // password of another site (the wrong-site stop). Nothing comes back to the page.
+  let watching = 0;
+  addEventListener('input', (e) => {
+    if (!e.isTrusted || !e.target || !passBox(e.target)) return;
+    clearTimeout(watching);
+    const box = e.target;
+    watching = setTimeout(() => { if (box.value.length >= 6 && box.value.length <= 200) post({ cmd: 'pw-watch', pass: box.value }); }, 500);
+  }, true);
   addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Escape') closeOffer(); }, true);
   addEventListener('pointerdown', (e) => { if (e.isTrusted && !(e.target && e.target.tagName === 'INPUT')) closeOffer(); }, true);
   addEventListener('scroll', closeOffer, true);
@@ -118,6 +128,8 @@ struct Vault {
     logins: Vec<Login>,
     /// Origins you chose "Never" for.
     never: Vec<String>,
+    /// Sites you said may get a password you use elsewhere.
+    trusted: Vec<String>,
 }
 
 /// Where a password may be saved and filled: https, or a server on this PC.
@@ -145,7 +157,7 @@ unsafe fn taken(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
 
 const PURPOSE: &[u8] = b"Thoren Browser passwords";
 
-fn seal(plain: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn seal(plain: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {
         CryptProtectData(&blob(plain), PCWSTR::null(), Some(&blob(purpose)), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out).ok()?;
@@ -153,7 +165,7 @@ fn seal(plain: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
-fn open(sealed: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
+pub(crate) fn open(sealed: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {
         CryptUnprotectData(&blob(sealed), None, Some(&blob(purpose)), None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut out).ok()?;
@@ -171,11 +183,12 @@ fn parse(plain: &[u8]) -> Option<Vault> {
     Some(Vault {
         logins: v.get("logins")?.as_array()?.iter().map(|l| Login { origin: text(l, "origin"), user: text(l, "user"), pass: text(l, "pass") }).collect(),
         never: v.get("never").and_then(Value::as_array).into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect(),
+        trusted: v.get("trusted").and_then(Value::as_array).into_iter().flatten().filter_map(|n| n.as_str().map(str::to_string)).collect(),
     })
 }
 
 fn pack(v: &Vault) -> Vec<u8> {
-    json!({"logins": v.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user, "pass": l.pass})).collect::<Vec<_>>(), "never": v.never}).to_string().into_bytes()
+    json!({"logins": v.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user, "pass": l.pass})).collect::<Vec<_>>(), "never": v.never, "trusted": v.trusted}).to_string().into_bytes()
 }
 
 /// The file's contents, and whether it was still sealed under the earlier name.
@@ -295,7 +308,109 @@ fn health(logins: &[Login]) -> (usize, usize) {
     (logins.iter().filter(|l| weak(&l.pass)).count(), reused)
 }
 
+/// The site of an address, so that login.example.com and example.com count as one.
+fn site_of_origin(origin: &str) -> String {
+    web::registrable(&crate::shields::host_of(origin))
+}
+
+/// The sites a typed password belongs to, when the page it is typed on is none of them. Empty
+/// when this is one of its own sites or the password is not saved at all.
+fn wrong_site(logins: &[Login], page_origin: &str, pass: &str) -> Vec<String> {
+    let here = site_of_origin(page_origin);
+    let mut sites = Vec::new();
+    for l in logins.iter().filter(|l| l.pass == pass) {
+        if site_of_origin(&l.origin) == here {
+            return Vec::new();
+        }
+        let site = host(&l.origin).to_string();
+        if !sites.contains(&site) {
+            sites.push(site);
+        }
+    }
+    sites
+}
+
 impl App {
+    /// A password is being typed. When it is the saved password of a different site, warn before
+    /// it is sent. Works on pages without https too: a fake page often has none.
+    pub(crate) fn password_watch(&mut self, tab: u32, page: &str, v: &Value) {
+        if !self.settings.b("wrong_site_stop") || tab != self.active || pages::is_internal(page) || !matches!(self.mode, Mode::None | Mode::Autofill | Mode::LinkTip) || counts().is_empty() {
+            return;
+        }
+        let Some(origin) = url::Url::parse(page).ok().filter(|u| matches!(u.scheme(), "http" | "https")).map(|u| u.origin().ascii_serialization()) else { return };
+        let pass = v.get("pass").and_then(Value::as_str).unwrap_or("");
+        if pass.chars().count() < 6 || self.pw_warned.contains(&(tab, origin.clone())) {
+            return;
+        }
+        let Some(vault) = load() else { return };
+        if vault.trusted.contains(&origin) {
+            return;
+        }
+        let sites = wrong_site(&vault.logins, &origin, pass);
+        if sites.is_empty() {
+            return;
+        }
+        let text = format!("This is your password for {}. You are on {}. If that is not where you meant to sign in, do not send it.", named(&sites), host(&origin));
+        self.pw_warned.insert((tab, origin.clone()));
+        self.pw_offer = None;
+        self.pw_risky = Some(origin);
+        self.ask_bar("Wrong site?", &text, &[("close", "I will stop"), ("pw-trust", "I trust this site")]);
+    }
+
+    /// "I trust this site" on that warning.
+    pub(crate) fn password_trust(&mut self) {
+        self.hide_overlay(true);
+        let Some(origin) = self.pw_risky.take() else { return };
+        let Some(mut vault) = load() else { return };
+        if !vault.trusted.contains(&origin) {
+            vault.trusted.push(origin);
+            save(&vault);
+        }
+    }
+
+    /// Looks the saved passwords up in the public leak list, away from the window's thread.
+    fn check_leaks(&self, tab: Option<u32>, logins: Vec<Login>) {
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let mut asked: Vec<(String, Result<u64, String>)> = Vec::new();
+            let mut found = Vec::new();
+            let mut failed = String::new();
+            for l in &logins {
+                let answer = match asked.iter().find(|(p, _)| *p == l.pass) {
+                    Some((_, a)) => a.clone(),
+                    None => {
+                        let a = crate::security::leaked(&l.pass);
+                        asked.push((l.pass.clone(), a.clone()));
+                        a
+                    }
+                };
+                match answer {
+                    Ok(0) => {}
+                    Ok(times) => found.push(json!({"site": host(&l.origin), "user": l.user, "times": times})),
+                    Err(e) => {
+                        failed = e;
+                        break;
+                    }
+                }
+            }
+            let _ = proxy.send_event(Ev::Leaks(tab, json!({"checked": logins.len(), "found": found, "error": failed})));
+        });
+    }
+
+    /// The leak check's answer: to the Passwords page that asked, or as a warning after a save.
+    pub(crate) fn leaks_arrived(&mut self, tab: Option<u32>, result: Value) {
+        match tab {
+            Some(tab) => self.to_passwords_page(tab, format!("window.pwLeaks && pwLeaks({result})")),
+            None => {
+                let Some(first) = result["found"].as_array().and_then(|f| f.first()) else { return };
+                if self.mode == Mode::None {
+                    let text = format!("The password for {} has appeared in a data leak. Change it on that site.", first["site"].as_str().unwrap_or("this site"));
+                    self.ask_bar("Password leaked", &text, &[("close", "OK")]);
+                }
+            }
+        }
+    }
+
     /// A page says a sign-in form was sent. Ask before keeping anything.
     pub(crate) fn password_typed(&mut self, tab: u32, page: &str, v: &Value) {
         if !self.settings.b("save_passwords") {
@@ -366,6 +481,9 @@ impl App {
             vault.never.push(login.origin);
         } else {
             vault.logins.retain(|l| !(l.origin == login.origin && l.user == login.user));
+            if self.settings.b("leak_check") {
+                self.check_leaks(None, vec![login.clone()]);
+            }
             vault.logins.push(login);
         }
         if !save(&vault) {
@@ -449,8 +567,9 @@ impl App {
     fn password_list(&mut self, tab: u32) {
         let Some(vault) = load() else { return };
         let open = self.passwords_open(tab);
+        let health = self.settings.b("password_health");
         let logins: Vec<Value> = if open {
-            vault.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user, "also": elsewhere(&vault.logins, &l.origin, &l.pass)})).collect()
+            vault.logins.iter().map(|l| json!({"origin": l.origin, "user": l.user, "weak": health && weak(&l.pass), "also": if health { elsewhere(&vault.logins, &l.origin, &l.pass) } else { Vec::new() }})).collect()
         } else {
             Vec::new()
         };
@@ -477,6 +596,19 @@ impl App {
             return;
         }
         match cmd {
+            "pw-leaks" => {
+                if self.settings.b("leak_check") && self.passwords_open(tab) {
+                    self.check_leaks(Some(tab), vault.logins);
+                }
+                return;
+            }
+            "pw-generate" => {
+                if let Some(made) = crate::security::strong_password() {
+                    crate::pagemenu::set_clipboard(&made);
+                    self.tab_script(tab, "window.toast && toast('A strong password was copied. Paste it on the site, then choose Save.')");
+                }
+                return;
+            }
             "pw-show" if self.passwords_open(tab) => {
                 if let Some(l) = vault.logins.iter().find(|l| l.origin == origin && l.user == user) {
                     let shown = json!({"origin": l.origin, "user": l.user, "pass": l.pass});
@@ -542,7 +674,7 @@ mod tests {
 
     #[test]
     fn windows_seals_and_opens_the_file() {
-        let v = Vault { logins: vec![Login { origin: "https://a.test".into(), user: "me".into(), pass: "s3cret \"quoted\"".into() }], never: vec!["https://b.test".into()] };
+        let v = Vault { logins: vec![Login { origin: "https://a.test".into(), user: "me".into(), pass: "s3cret \"quoted\"".into() }], never: vec!["https://b.test".into()], trusted: vec!["https://c.test".into()] };
         let sealed = seal(&pack(&v), PURPOSE).expect("sealed");
         assert!(!sealed.windows(6).any(|w| w == b"s3cret"), "the password is readable in the file");
         let back = parse(&open(&sealed, PURPOSE).expect("opened")).expect("parsed");
@@ -573,6 +705,16 @@ mod tests {
         let l = |origin: &str, pass: &str| Login { origin: origin.into(), user: "me".into(), pass: pass.into() };
         assert_eq!(health(&[l("https://a.test", "Same-long-one-1"), l("https://b.test", "Same-long-one-1"), l("https://c.test", "abc")]), (1, 2));
         assert_eq!(health(&[l("https://a.test", "Same-long-one-1"), l("https://a.test", "Same-long-one-1")]), (0, 0), "twice on one site is not reuse");
+    }
+
+    #[test]
+    fn a_password_on_the_wrong_site_is_noticed() {
+        let l = |origin: &str, pass: &str| Login { origin: origin.into(), user: "me".into(), pass: pass.into() };
+        let all = [l("https://bank.test", "Long-secret-1"), l("https://shop.test", "Other-secret-2")];
+        assert_eq!(wrong_site(&all, "https://bank-login.example", "Long-secret-1"), ["bank.test"]);
+        assert!(wrong_site(&all, "https://bank.test", "Long-secret-1").is_empty());
+        assert!(wrong_site(&all, "https://login.bank.test", "Long-secret-1").is_empty(), "a sub domain is the same site");
+        assert!(wrong_site(&all, "https://evil.test", "never-saved-1").is_empty());
     }
 
     #[test]

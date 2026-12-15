@@ -6,7 +6,6 @@
 #tabs { display: flex; align-items: flex-end; gap: 2px; min-width: 0; flex: 0 1 auto; max-width: calc(100% - 200px); padding-top: 6px; overflow: hidden; }
 .tab { position: relative; flex: 0 1 auto; width: var(--tab-w); min-width: 8px; height: 34px; margin-bottom: 0; border-radius: 9px 9px 0 0; color: var(--muted); cursor: default; container-type: inline-size;
   transition: background var(--dur), color var(--dur), width var(--dur) var(--ease), opacity var(--dur), min-width var(--dur) var(--ease); }
-.tab.enter { animation: tabIn var(--dur) var(--ease); }
 /* A tab arriving from another window settles into the space that was held for it. */
 .tab.landed { z-index: 4; animation: tabLand calc(var(--dur) * 2.4) var(--ease); }
 @keyframes tabLand { 0% { transform: translateY(-10px) scale(1.05); box-shadow: 0 12px 24px #0009, 0 0 0 2px var(--accent); } 60% { transform: translateY(1px) scale(1); box-shadow: 0 0 0 2px var(--accent); } 100% { transform: none; box-shadow: 0 0 0 2px transparent; } }
@@ -83,7 +82,9 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #toolbar.flat { border-bottom: 1px solid var(--line-soft); }
 #progress { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; overflow: hidden; opacity: 0; transition: opacity var(--dur); }
 #progress.on { opacity: 1; }
-#progress i { display: block; width: 40%; height: 100%; background: var(--grad); animation: slide 1.1s ease-in-out infinite; }
+#progress i { display: block; width: 40%; height: 100%; background: var(--grad); }
+/* Only while a page loads: an animation that cannot be seen still makes the PC draw, all the time. */
+#progress.on i { animation: slide 1.1s ease-in-out infinite; }
 #omni { flex: 1; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 8px; border-radius: 17px; background: var(--field); border: 1px solid transparent; margin: 0 6px; min-width: 120px; transition: border-color var(--dur), box-shadow var(--dur), background var(--dur); }
 #omni:hover { border-color: var(--line-soft); }
 #omni.focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -96,13 +97,25 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #lock.http { color: var(--red); background: #f0475a1a; }
 #lock.thoren { color: var(--accent-2); }
 #lock.private { color: #b9a6ff; background: #8b6cff22; }
+#lock.score0::after, #lock.score1::after, #lock.score2::after { content: ''; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--green); box-shadow: 0 0 6px var(--green); }
+#lock.score1::after { background: #ffb547; box-shadow: 0 0 6px #ffb547; }
+#lock.score2::after { background: var(--red); box-shadow: 0 0 6px var(--red); }
 #lock img { width: 15px; height: 15px; }
+/* A narrow window keeps the address readable: the wolf stands alone, without its name. */
+@media (max-width: 800px) { #lock.thoren { font-size: 0; gap: 0; padding: 0 5px; } #omni #mic { display: none; } }
+@media (max-width: 660px) { #toolbar #bmk { display: none; } }
 #addr { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; font-size: 13.5px; user-select: text; }
 #addr::placeholder { color: var(--muted); }
+#addr { text-overflow: ellipsis; }
 #zoomchip { display: none; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--hover); color: var(--sub); font-size: 11.5px; font-weight: 600; }
 #zoomchip.show { display: block; }
 #bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #bat:hover { background: var(--hover); }
+#who span { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
+#who img { width: 100%; height: 100%; object-fit: cover; }
+/* Another profile was picked: its window is on the way. */
+#who.going span { animation: going .5s ease-in-out infinite alternate; }
+@keyframes going { to { opacity: .25; } }
 #bat svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 #bat .lvl { fill: currentColor; stroke: none; }
 #bat.low { color: #ff6b6b; }
@@ -203,7 +216,21 @@ body.column.small #newtab span { display: none; }
 body.column #tsearch { display: none !important; }
 body.column #wname { margin: 0; align-self: stretch; text-align: center; line-height: 22px; }
 body.column.small #wname { display: none; }
-</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+.tab .fav:not(.logo) img.pale, .bm .l img.pale { background: #2a3554 !important; }
+</style>
+<script>/* Some sites hand out a white logo for dark themes; on the pale square it would look blank. */
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let light = 0, seen = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { light += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; seen++; }
+    img.classList.toggle('pale', seen > 0 && light / seen > 190);
+  } catch (x) {} // a picture straight from another site cannot be looked at
+}, true);</script><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
 <body>
 <div id="edge"></div>
@@ -244,6 +271,7 @@ body.column.small #wname { display: none; }
   <button id="castbtn" class="icon" title="Casting: click to see or stop" style="display:none;color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
     <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+  <button id="who" class="icon" title="Profiles"><span></span></button>
   <button id="menu" class="icon" title="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="movegrip" title="Drag to move the window"></div>
   <div id="neon"></div>
@@ -306,6 +334,8 @@ function renderTabs() {
   const groups = new Map((S.groups || []).map((g) => [g.id, g]));
   for (const [id, el] of chips) if (!groups.has(id)) { chips.delete(id); if (ref === el) ref = ref.nextSibling; el.remove(); }
   let last = 0;
+  // Tabs opened just now slide open; the ones a window starts with are simply there.
+  const born = [], had = els.size > 0;
   for (const t of S.tabs) {
     seen.add(t.id);
     const g = groups.get(t.group);
@@ -320,7 +350,7 @@ function renderTabs() {
     }
     last = t.group;
     let el = els.get(t.id);
-    if (!el) { el = makeTab(t); els.set(t.id, el); }
+    if (!el) { el = makeTab(t); els.set(t.id, el); if (had && el.classList.contains('enter')) born.push(el); }
     el.classList.toggle('active', t.id === S.active);
     el.classList.toggle('pinned', !!t.pinned);
     el.classList.toggle('muted', !!t.muted);
@@ -348,10 +378,33 @@ function renderTabs() {
       closeTab(el);
     }
   }
+  born.forEach(growTab);
   // The tab that was held over us is here: it takes the space.
   if (slot && slot.classList.contains('landing') && [...els.values()].some((el) => el.classList.contains('landed'))) { clearTimeout(slotTimer); slot.remove(); slot = null; }
 }
 const animMs = () => (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dur')) || 0) * 1000;
+const GLIDE = 'cubic-bezier(.2,.8,.2,1)';
+/* Holds a tab's contents at their present size, so that a tab changing width only covers or uncovers
+   them instead of rearranging them on the way. Gives back what lets go again. */
+function holdInside(el, w) {
+  const inner = el.querySelector('.in'), parts = [inner.querySelector('.title'), inner.querySelector('.x')];
+  for (const n of parts) n.style.display = getComputedStyle(n).display;
+  inner.style.padding = getComputedStyle(inner).padding;
+  inner.style.width = w + 'px';
+  el.style.containerType = 'normal';
+  return () => { for (const n of parts) n.style.display = ''; inner.style.padding = ''; inner.style.width = ''; el.style.containerType = ''; el.style.overflow = ''; };
+}
+function growTab(el) {
+  const ms = animMs(), w = el.getBoundingClientRect().width;
+  if (!ms || COLUMN || !w) return;
+  const letGo = holdInside(el, w);
+  el.style.overflow = 'hidden';
+  el.animate(
+    [{ width: '0px', minWidth: '0px', flexShrink: 0, opacity: 0, marginRight: '-2px' },
+     { width: w + 'px', minWidth: w + 'px', flexShrink: 0, opacity: 1, marginRight: '0px' }],
+    { duration: ms * 1.4, easing: GLIDE }
+  ).onfinish = letGo;
+}
 /* Slides a closed tab shut. It starts from the width it really has (tabs squeeze when there are
    many), and its contents are held still so they are clipped instead of rearranging on the way. */
 function closeTab(el) {
@@ -363,17 +416,13 @@ function closeTab(el) {
     return;
   }
   const w = el.getBoundingClientRect().width;
-  const inner = el.querySelector('.in');
-  for (const n of [inner.querySelector('.title'), inner.querySelector('.x')]) n.style.display = getComputedStyle(n).display;
-  inner.style.padding = getComputedStyle(inner).padding;
-  inner.style.width = w + 'px';
-  el.style.containerType = 'normal';
+  holdInside(el, w);
   el.classList.remove('active', 'enter');
   el.classList.add('closing');
   el.animate(
     [{ width: w + 'px', minWidth: w + 'px', flexShrink: 0, opacity: 1, marginRight: '0px' },
      { width: '0px', minWidth: '0px', flexShrink: 0, opacity: 0, marginRight: '-2px' }],  // -2px takes the gap with it
-    { duration: ms * 1.1, easing: 'cubic-bezier(.3,.7,.2,1)', fill: 'forwards' }
+    { duration: ms * 1.4, easing: GLIDE, fill: 'forwards' }
   ).onfinish = () => el.remove();
 }
 /* Like Chrome and Brave: after closing with the mouse the other tabs keep their width, so the next
@@ -426,6 +475,10 @@ function render() {
   else if (t.secure === 'thoren') { lock.className = S.privateTab ? 'private' : 'thoren'; lock.innerHTML = S.privateTab ? ICON.mask + 'Private' : '<img src="/logo.png">Thoren'; }
   else if (t.secure === 'https') { lock.className = 'https'; lock.innerHTML = ICON.lock; lock.title = 'Connection is secure (HTTPS)'; }
   else { lock.className = 'http'; lock.innerHTML = ICON.warn + 'Not secure'; lock.title = 'This connection is not encrypted'; }
+  if (t.score != null) {
+    lock.classList.add('score' + t.score);
+    lock.title = ['Safety: green. Click to see why', 'Safety: yellow, be careful. Click to see why', 'Safety: red, this looks dangerous. Click to see why'][t.score];
+  }
   const dom = S.settings.url_display === 'domain' && t.host && t.secure !== 'thoren' && !t.warning;
   // While you type, the box is left alone - unless another tab came to the front. A new tab takes
   // the cursor before its details arrive, and must not keep the previous tab's address.
@@ -447,6 +500,15 @@ function render() {
     $('bat').classList.toggle('low', !bat.plugged && bat.percent <= 20);
     $('bat').classList.toggle('save', !!bat.saving);
     $('bat').title = (bat.plugged ? 'Plugged in, ' : 'On battery, ') + bat.percent + '%' + (bat.saving ? '. Power saving is on' : '') + '. Click for power saving';
+  }
+  $('who').style.display = S.profile ? '' : 'none';
+  if (S.profile && $('who').dataset.shown !== JSON.stringify(S.profile)) {
+    const p = S.profile, face = $('who').firstElementChild;
+    $('who').dataset.shown = JSON.stringify(p);
+    $('who').title = p.name + ': profiles';
+    face.style.background = p.colour;
+    face.textContent = p.picture ? '' : p.name.trim().charAt(0).toUpperCase();
+    if (p.picture) { const img = new Image(); img.alt = ''; img.src = p.picture; face.appendChild(img); }
   }
   $('tsearch').style.display = S.win ? '' : 'none';
   $('bmk').style.display = S.settings.show_bookmarks_btn ? '' : 'none';
@@ -822,6 +884,7 @@ $('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cm
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });
 $('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu' });
+$('who').onclick = () => { const r = $('who').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'profiles', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('gx').onclick = () => post({ cmd: 'gaming' });
 $('gxside').onclick = () => post({ cmd: 'gaming-side' });
 $('bookmarks').addEventListener('mouseup', (e) => {

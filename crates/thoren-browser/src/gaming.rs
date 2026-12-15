@@ -21,9 +21,24 @@ mod tune;
 const SPLASH_ON: Duration = Duration::from_millis(1600);
 const SPLASH_OFF: Duration = Duration::from_millis(900);
 
+/// How much of the window the animation covers, 0 to 1, `t` seconds into one lasting `total`.
+fn covered(t: f64, total: f64) -> f64 {
+    const IN: f64 = 0.3;
+    const OUT: f64 = 0.34;
+    if t < IN {
+        1.0 - (1.0 - (t / IN).max(0.0)).powi(4)
+    } else if t > total - OUT {
+        1.0 - ((t - (total - OUT)) / OUT).min(1.0).powi(3)
+    } else {
+        1.0
+    }
+}
+
 
 #[derive(Default)]
 pub struct Gaming {
+    /// The animation sliding over the window: when it began, how long it lasts, where it is.
+    pub slide: Option<(Instant, Duration, f64)>,
     side: sidebar::Side,
     /// Open only while typing sounds are in use.
     keys: Option<keys::Player>,
@@ -198,6 +213,30 @@ impl App {
         self.app_menu_open = false;
         self.gx.splash_ends = Some(Instant::now() + lasts);
         self.show_overlay(Mode::Splash, 0.0, 0.0, w, h, format!("showSplash({data})"));
+        // It starts above the window and slides down over it.
+        self.gx.slide = Some((Instant::now(), lasts, -h));
+        if let Some(o) = &self.overlay {
+            let _ = o.set_bounds(crate::rect(0.0, -h, w, h));
+        }
+    }
+
+    /// One frame of that slide: down over the window, a pause while the browser changes behind it,
+    /// and up again to show the result.
+    pub(crate) fn step_splash(&mut self) {
+        let Some((start, lasts, was)) = self.gx.slide else { return };
+        if self.mode != Mode::Splash {
+            self.gx.slide = None;
+            return;
+        }
+        let (w, h) = self.size();
+        let t = start.elapsed().as_secs_f64();
+        let y = -h * (1.0 - covered(t, lasts.as_secs_f64()));
+        if (y - was).abs() >= 0.5 {
+            if let Some(o) = &self.overlay {
+                let _ = o.set_bounds(crate::rect(0.0, y, w, h));
+            }
+        }
+        self.gx.slide = (t < lasts.as_secs_f64()).then_some((start, lasts, y));
     }
 
     /// Brings the processor cap, network speeds, muting and the sidebar in line with the settings.
@@ -583,5 +622,17 @@ impl App {
         if changed {
             self.push_state();
         }
+    }
+}
+
+#[cfg(test)]
+mod slide_tests {
+    #[test]
+    fn the_slide_starts_and_ends_off_the_window() {
+        use super::covered;
+        assert_eq!(covered(0.0, 1.6), 0.0);
+        assert_eq!(covered(0.8, 1.6), 1.0);
+        assert!(covered(1.6, 1.6) < 0.001);
+        assert!(covered(0.15, 1.6) > 0.5 && covered(1.45, 1.6) < 1.0);
     }
 }

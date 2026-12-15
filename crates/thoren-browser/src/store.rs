@@ -14,7 +14,13 @@ pub fn carry_over() -> bool {
     thoren_core::previous::move_browser_profile()
 }
 
+/// The folder of the profile this window belongs to (profiles.rs).
 pub fn browser_dir() -> PathBuf {
+    crate::profiles::folder(&root_dir(), crate::profiles::current())
+}
+
+/// The browser's own folder: the first profile's things, and what all profiles share.
+pub fn root_dir() -> PathBuf {
     // Development builds only: test with a throwaway profile instead of your own.
     #[cfg(debug_assertions)]
     if let Some(dir) = std::env::var_os("THOREN_BROWSER_DIR") {
@@ -48,11 +54,11 @@ pub enum Kind {
 }
 
 /// New tab backgrounds. The "live-" ones move.
-pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain"];
+pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain", "live-night"];
 /// Apps the gaming sidebar can show, in the order they appear.
 pub const GAMING_APPS: &[&str] = &["messenger", "whatsapp", "discord", "telegram", "facebook", "instagram", "x", "twitch", "youtube", "spotify", "tiktok", "reddit", "steam"];
 /// New tab backgrounds for gaming mode; "image" is your own picture.
-pub const GAMING_BACKGROUNDS: &[&str] = &["gx-grid", "gx-city", "gx-rain", "gx-warp", "gx-hex", "gx-embers", "gx-rgb", "gx-arcade", "gx-vortex", "gx-aliens", "gx-circuit", "gx-meteor", "image"];
+pub const GAMING_BACKGROUNDS: &[&str] = &["gx-grid", "gx-city", "gx-rain", "gx-warp", "gx-hex", "gx-embers", "gx-rgb", "gx-arcade", "gx-vortex", "gx-aliens", "gx-circuit", "gx-meteor", "live-night", "image"];
 /// News sites the new tab page can show (their feeds are in widgets.rs), and its widgets.
 pub const NEWS: &[&str] = &["bbc", "aljazeera", "npr", "guardian", "verge", "ars", "bleeping", "ign", "pcgamer", "gamespot", "bbcsport", "espn"];
 pub const WIDGETS: &[&str] = &["weather", "calendar", "news"];
@@ -82,7 +88,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("url_display", Kind::Choice(&["full", "domain"]), "full"),
     ("newtab_clock", Kind::Bool, "true"),
     // widgets under the search box; the place is "latitude,longitude,name"
-    ("newtab_widgets", Kind::Bool, "true"),
+    ("newtab_widgets", Kind::Bool, "false"),
     ("widgets", Kind::List(WIDGETS), "weather,calendar,news"),
     ("weather_place", Kind::Text(90), ""),
     ("weather_unit", Kind::Choice(&["c", "f"]), "c"),
@@ -93,7 +99,9 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // the city's region as "DE-BY|Bavaria", and days of your own as "06-24 Manila Day;..."
     ("weather_region", Kind::Text(60), ""),
     ("my_days", Kind::Text(1200), ""),
-    ("newtab_background", Kind::Choice(BACKGROUNDS), "aurora"),
+    ("newtab_background", Kind::Choice(BACKGROUNDS), "live-night"),
+    // frames a second of a moving background; "max" follows the screen
+    ("wallpaper_fps", Kind::Choice(&["15", "30", "60", "max"]), "max"),
     ("newtab_dim", Kind::Num(0, 80), "20"),
     // start and search
     ("startup", Kind::Choice(STARTUP), "continue"),
@@ -178,6 +186,22 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("default_zoom", Kind::Num(50, 250), "100"),
     // gaming mode: CPU in percent of the processor, memory in MB, network in KB per second
     ("gaming_mode", Kind::Bool, "false"),
+    // Extra protections (security.rs, vault.rs). The ones that go online are off until asked for.
+    ("password_health", Kind::Bool, "true"),
+    ("wrong_site_stop", Kind::Bool, "true"),
+    ("safety_score", Kind::Bool, "true"),
+    ("notify_guard", Kind::Bool, "true"),
+    ("leak_check", Kind::Bool, "false"),
+    ("new_site_warn", Kind::Bool, "false"),
+    ("secure_dns", Kind::Choice(&["off", "quad9", "cloudflare", "family"]), "off"),
+    // Thoren AI, the helper that runs on this PC (ai.rs).
+    ("thoren_ai", Kind::Bool, "false"),
+    // Yes was said to the AI in the welcome: the panel opens at the next start.
+    ("ai_setup_due", Kind::Bool, "false"),
+    // what answers it (brain.rs): "auto" takes a free model on this PC once there is one, else
+    // its own simple rules; or Claude with your key
+    ("ai_engine", Kind::Choice(&["auto", "basic", "claude", "local"]), "auto"),
+    ("ai_model", Kind::Text(80), ""),
     // Screenshot to text (ocr.rs): the letter after Ctrl+Shift
     // While casting: does this PC go quiet ("pc") or keep playing ("off")? (cast/process.rs)
     ("cast_mute", Kind::Choice(&["pc", "off"]), "pc"),
@@ -189,9 +213,9 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_apps", Kind::List(GAMING_APPS), "messenger,whatsapp,discord"),
     // an open panel makes the page narrower (multitask) or floats over it (overlay)
     ("gx_mode", Kind::Choice(&["multitask", "overlay"]), "multitask"),
-    ("gx_apps_place", Kind::Choice(&["top", "middle", "bottom"]), "top"),
+    ("gx_apps_place", Kind::Choice(&["top", "middle", "bottom"]), "middle"),
     ("gx_icon_size", Kind::Choice(&["small", "medium", "large"]), "medium"),
-    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes", "ambient"]), ""),
+    ("gx_panel", Kind::Choice(&["", "control", "tabs", "cleaner", "themes", "notes", "ambient", "keys"]), ""),
     ("gx_panel_width", Kind::Num(300, 700), "400"),
     // eases the limits while a video plays or a page struggles (gaming/tune.rs)
     ("gx_auto_tune", Kind::Bool, "true"),
@@ -218,7 +242,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade"]), "soft"),
     ("gx_clicks", Kind::Bool, "true"),
     ("gx_keys_volume", Kind::Num(5, 100), "60"),
-    ("gx_background", Kind::List(GAMING_BACKGROUNDS), "gx-grid"),
+    ("gx_background", Kind::List(GAMING_BACKGROUNDS), "live-night"),
 ];
 
 /// Settings that only take effect after the browser restarts (they are Chromium start-up switches).
@@ -313,8 +337,39 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load() -> Settings {
+        let mut s = Settings::load_from(&file());
+        s.hold_for_kid();
+        s
+    }
+
+    /// In a kids window the protections stay on and the ways round them stay shut, whatever the
+    /// settings file says.
+    pub fn hold_for_kid(&mut self) {
+        let Some(kid) = crate::family::window_kid() else { return };
+        for key in ["thoren_ai", "ai_setup_due", "gaming_mode", "extensions_on", "search_suggestions", "clear_on_exit"] {
+            self.set_any(key, &json!(false));
+        }
+        for key in ["block_ads", "block_popups", "site_watch", "tunnel_warn", "overlay_guard", "download_ask", "save_history"] {
+            self.set_any(key, &json!(true));
+        }
+        for (key, value) in [("search", "google"), ("history_keep", "forever"), ("proxy_server", "")] {
+            self.set_any(key, &json!(value));
+        }
+        if kid.rules.filter {
+            self.set_any("secure_dns", &json!("family"));
+        }
+        // The news is written for grown-ups.
+        let widgets: Vec<&str> = self.s("widgets").split(',').filter(|w| *w != "news").collect();
+        let widgets = widgets.join(",");
+        self.set_any("widgets", &json!(widgets));
+        self.shields_off.clear();
+        self.ads_ok.clear();
+        self.forget_sites.clear();
+    }
+
+    pub fn load_from(file: &std::path::Path) -> Settings {
         let mut s = Settings::default();
-        let Ok(text) = std::fs::read_to_string(file()) else { return s };
+        let Ok(text) = std::fs::read_to_string(file) else { return s };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { return s };
         for (k, kind, _) in SCHEMA {
             if let Some(x) = v.get(*k).and_then(|x| valid(kind, x)) {
@@ -364,6 +419,22 @@ impl Settings {
         // Keep open tabs across restarts by default.
         if version < 6 && self.s("startup") == "newtab" {
             self.map.insert("startup".into(), json!("continue"));
+        }
+        // The sidebar's icons used to sit at the top.
+        if version < 7 && self.s("gx_apps_place") == "top" {
+            self.map.insert("gx_apps_place".into(), json!("middle"));
+        }
+        // The home page starts clean: the widgets are one button away.
+        if version < 9 {
+            self.map.insert("newtab_widgets".into(), json!(false));
+        }
+        // The night sky is the background now. Whoever still has the old one gets it once.
+        if version < 8 {
+            for (key, old) in [("newtab_background", "aurora"), ("gx_background", "gx-grid")] {
+                if self.s(key) == old {
+                    self.map.insert(key.into(), json!("live-night"));
+                }
+            }
         }
     }
 
@@ -436,17 +507,22 @@ impl Settings {
     }
 
     pub fn save(&self) {
-        let _ = std::fs::create_dir_all(browser_dir());
+        self.save_to(&file());
+    }
+
+    /// Also used for a profile that is not the one running.
+    pub fn save_to(&self, file: &std::path::Path) {
+        let _ = file.parent().map(std::fs::create_dir_all);
         let text = serde_json::to_string_pretty(&self.to_json()).unwrap_or_default();
-        let tmp = file().with_extension("tmp");
+        let tmp = file.with_extension("tmp");
         if std::fs::write(&tmp, text).is_ok() {
-            let _ = std::fs::rename(&tmp, file());
+            let _ = std::fs::rename(&tmp, file);
         }
     }
 
     pub fn to_json(&self) -> Value {
         let mut m = self.map.clone();
-        m.insert("settings_version".into(), json!(6));
+        m.insert("settings_version".into(), json!(9));
         m.insert("shields_off".into(), json!(self.shields_off));
         m.insert("ads_ok".into(), json!(self.ads_ok));
         m.insert("scripts_off".into(), json!(self.scripts_off));
@@ -964,6 +1040,23 @@ mod tests {
         };
         assert_eq!(kept(3), ["My videos", "News"]);
         assert_eq!(kept(4), ["YouTube", "My videos", "Gmail", "News"], "added again afterwards, so they stay");
+    }
+
+    #[test]
+    fn the_night_sky_replaces_the_old_backgrounds_once() {
+        let upgraded = |key: &str, value: &str, version: u64| {
+            let mut s = Settings::default();
+            assert!(s.set_any(key, &json!(value)));
+            s.upgrade(&json!({"settings_version": version}));
+            s.s(key).to_string()
+        };
+        assert_eq!(Settings::default().s("newtab_background"), "live-night");
+        assert_eq!(Settings::default().s("gx_background"), "live-night");
+        assert_eq!(upgraded("newtab_background", "aurora", 7), "live-night");
+        assert_eq!(upgraded("gx_background", "gx-grid", 7), "live-night");
+        assert_eq!(upgraded("gx_background", "gx-grid", 8), "gx-grid", "chosen afterwards, so it stays");
+        assert_eq!(upgraded("gx_background", "gx-grid,gx-city", 7), "gx-grid,gx-city", "your own list stays");
+        assert_eq!(upgraded("newtab_background", "live-snow", 7), "live-snow");
     }
 
     #[test]

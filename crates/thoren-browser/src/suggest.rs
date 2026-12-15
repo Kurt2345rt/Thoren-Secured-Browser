@@ -237,6 +237,102 @@ pub fn calculate(typed: &str) -> Option<String> {
     Some(if text == "-0" { "0".into() } else { text.into() })
 }
 
+/// Units that can be changed into each other: the family, the names typed, how much of the
+/// family's base one is, and how the answer is written.
+const UNITS: &[(u8, &[&str], f64, &str)] = &[
+    (0, &["mm"], 0.001, "mm"),
+    (0, &["cm"], 0.01, "cm"),
+    (0, &["m", "meter", "meters", "metre", "metres"], 1.0, "m"),
+    (0, &["km", "kilometer", "kilometers", "kilometre", "kilometres"], 1000.0, "km"),
+    (0, &["in", "inch", "inches"], 0.0254, "in"),
+    (0, &["ft", "foot", "feet"], 0.3048, "ft"),
+    (0, &["yd", "yard", "yards"], 0.9144, "yd"),
+    (0, &["mi", "mile", "miles"], 1609.344, "miles"),
+    (1, &["g", "gram", "grams"], 0.001, "g"),
+    (1, &["kg", "kilo", "kilos"], 1.0, "kg"),
+    (1, &["lb", "lbs", "pound", "pounds"], 0.45359237, "lb"),
+    (1, &["oz", "ounce", "ounces"], 0.028349523125, "oz"),
+    (2, &["kb"], 1.0, "KB"),
+    (2, &["mb"], 1024.0, "MB"),
+    (2, &["gb"], 1048576.0, "GB"),
+    (2, &["tb"], 1073741824.0, "TB"),
+    (3, &["ml"], 0.001, "ml"),
+    (3, &["l", "liter", "liters", "litre", "litres"], 1.0, "L"),
+    (3, &["gal", "gallon", "gallons"], 3.785411784, "gal"),
+    (4, &["kmh", "km/h", "kph"], 1.0, "km/h"),
+    (4, &["mph"], 1.609344, "mph"),
+    (5, &["sec", "second", "seconds"], 1.0, "seconds"),
+    (5, &["min", "mins", "minute", "minutes"], 60.0, "minutes"),
+    (5, &["h", "hr", "hour", "hours"], 3600.0, "hours"),
+    (5, &["day", "days"], 86400.0, "days"),
+];
+
+/// "5 km to miles" or "100f in c": worked out here, nothing is looked up.
+pub fn convert(typed: &str) -> Option<String> {
+    let lower = typed.trim().to_lowercase().replace('\u{b0}', "");
+    if lower.len() > 40 {
+        return None;
+    }
+    let end = lower.find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',' | '-')))?;
+    let n: f64 = lower[..end].replace(',', "").parse().ok()?;
+    let mut words = lower[end..].split_whitespace();
+    let (from, between, to) = (words.next()?, words.next()?, words.next()?);
+    if words.next().is_some() || !matches!(between, "to" | "in" | "as") {
+        return None;
+    }
+    let degrees = |u: &str| match u {
+        "c" | "celsius" => Some('C'),
+        "f" | "fahrenheit" => Some('F'),
+        "k" | "kelvin" => Some('K'),
+        _ => None,
+    };
+    let (value, name) = if let (Some(a), Some(b)) = (degrees(from), degrees(to)) {
+        let c = match a {
+            'F' => (n - 32.0) / 1.8,
+            'K' => n - 273.15,
+            _ => n,
+        };
+        let v = match b {
+            'F' => c * 1.8 + 32.0,
+            'K' => c + 273.15,
+            _ => c,
+        };
+        (v, if b == 'K' { "K".to_string() } else { format!("\u{b0}{b}") })
+    } else {
+        let find = |u: &str| UNITS.iter().find(|x| x.1.contains(&u));
+        let (a, b) = (find(from)?, find(to)?);
+        if a.0 != b.0 {
+            return None;
+        }
+        (n * a.2 / b.2, b.3.to_string())
+    };
+    if !value.is_finite() || value.abs() >= 1e15 {
+        return None;
+    }
+    let text = if value.abs() >= 1.0 || value == 0.0 { format!("{value:.4}") } else { format!("{value:.8}") };
+    let text = text.trim_end_matches('0').trim_end_matches('.');
+    Some(format!("{text} {name}"))
+}
+
+/// Tabs already open that match what is typed, offered so the page is not opened twice.
+fn open_tab_rows<'a>(typed: &str, tabs: impl Iterator<Item = (u32, &'a str, &'a str)>) -> Vec<Row> {
+    let lower = typed.to_lowercase();
+    let words: Vec<&str> = lower.split_whitespace().collect();
+    if lower.len() < 2 || words.is_empty() {
+        return Vec::new();
+    }
+    tabs.filter(|(_, title, url)| {
+        let text = format!("{} {}", plain(url), title).to_lowercase();
+        words.iter().all(|w| starts_a_word(&text, w))
+    })
+    .take(2)
+    .map(|(id, title, url)| Row { kind: "tab", title: if title.is_empty() { plain(url).to_string() } else { title.to_string() }, url: format!("{TAB_ROW}{id}"), show: plain(url).to_string() })
+    .collect()
+}
+
+/// How the row for an open tab says which one it is.
+const TAB_ROW: &str = "thoren-tab:";
+
 /// Reads a sum: `floor` is how tightly the sign before it holds (0 adding, 1 multiplying, 2 powers).
 fn sum(s: &[char], at: &mut usize, floor: u8) -> Option<f64> {
     if *at > s.len() {
@@ -311,7 +407,7 @@ pub fn rows(typed: &str, from: &Sources, address: Option<&str>, search: &str, no
     let short = short.strip_prefix("www.").unwrap_or(short);
     let (sites, sure) = if short.is_empty() || short.contains([' ', '/']) { (Vec::new(), false) } else { from.sites(short, now) };
     let mut sites = sites.into_iter();
-    let answer = calculate(text);
+    let answer = calculate(text).or_else(|| convert(text));
     let mut list = Vec::new();
     let searching = Row { kind: "search", title: String::new(), url: search.to_string(), show: text.to_string() };
     match address {
@@ -361,7 +457,15 @@ impl App {
         let search = self.settings.search_url(text);
         let address = Some(store::resolve_input(text, &self.settings)).filter(|a| !text.is_empty() && *a != search);
         let Some(from) = &self.sugg.from else { return };
-        let list = rows(typed, from, address.as_deref(), &search, history::now());
+        let mut list = rows(typed, from, address.as_deref(), &search, history::now());
+        let private = self.active_tab().is_some_and(|t| t.private);
+        let open = self.tabs.iter().filter(|t| t.id != self.active && t.private == private && store::is_web_url(&t.url)).map(|t| (t.id, t.title.as_str(), t.url.as_str()));
+        for (n, row) in open_tab_rows(text, open).into_iter().enumerate() {
+            // The open tab stands in for the same page out of history.
+            list.retain(|r| matches!(r.kind, "search" | "go" | "tab") || plain(&r.url) != row.show);
+            list.insert((n + 1).min(list.len()), row);
+        }
+        list.truncate(MAX_ROWS);
         if list.is_empty() {
             self.hide_suggestions();
             return;
@@ -420,6 +524,10 @@ impl App {
         let stale = |i: usize| i == 0 && !self.sugg.typed.trim().is_empty() && text != self.sugg.typed;
         let hit = self.sugg.picked.filter(|i| self.mode == Mode::Suggest && !stale(*i)).and_then(|i| self.sugg.rows.get(i)).map(|r| r.url.clone());
         self.end_suggestions();
+        if let Some(id) = hit.as_deref().and_then(|u| u.strip_prefix(TAB_ROW)).and_then(|n| n.parse().ok()) {
+            self.select(id);
+            return String::new();
+        }
         hit.unwrap_or_else(|| text.to_string())
     }
 
@@ -435,6 +543,9 @@ impl App {
         }
         let Some(url) = self.sugg.rows.get(i).map(|r| r.url.clone()) else { return };
         self.end_suggestions();
+        if let Some(id) = url.strip_prefix(TAB_ROW).and_then(|n| n.parse().ok()) {
+            return self.select(id);
+        }
         if new_tab {
             let private = self.active_tab().is_some_and(|t| t.private);
             self.open_tab(&url, private);
@@ -643,5 +754,15 @@ mod tests {
         assert_eq!(l[1].url, "https://youtube.com/");
         let same = rows("youtube.com", &from, Some("https://youtube.com"), "https://search.test/", 100 * DAY);
         assert_eq!(same.len(), 1);
+    }
+
+    #[test]
+    fn changes_units() {
+        assert_eq!(convert("5 km to miles").as_deref(), Some("3.1069 miles"));
+        assert_eq!(convert("100f in c").as_deref(), Some("37.7778 \u{b0}C"));
+        assert_eq!(convert("2 gb to mb").as_deref(), Some("2048 MB"));
+        assert_eq!(convert("5 km to kg"), None);
+        assert_eq!(convert("how to cook rice"), None);
+        assert_eq!(convert("7 days in hours").as_deref(), Some("168 hours"));
     }
 }

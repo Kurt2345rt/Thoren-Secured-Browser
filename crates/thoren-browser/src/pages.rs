@@ -16,6 +16,7 @@ const HISTORY: &str = include_str!("../ui/history.html");
 const WARNING: &str = include_str!("../ui/warning.html");
 const INSECURE: &str = include_str!("../ui/insecure.html");
 const ARCADE: &str = include_str!("../ui/arcade.html");
+const KIDSTOP: &str = include_str!("../ui/kidstop.html");
 const CAST: &str = include_str!("../ui/cast.html");
 const CASTCAM: &str = include_str!("../ui/castcam.html");
 const PLAYER: &str = include_str!("../ui/player.html");
@@ -24,10 +25,13 @@ const WIDGETS_JS: &str = include_str!("../ui/widgets.js");
 const WIDGETS_CSS: &str = include_str!("../ui/widgets.css");
 const COMMON_CSS: &str = include_str!("../ui/common.css");
 const LOGO: &[u8] = include_bytes!("../../../assets/logo.png");
+const LEGAL_JS: &str = include_str!("../ui/legal.js");
+const PRIVACY: &str = include_str!("../../../PRIVACY.md");
+const TERMS: &str = include_str!("../../../TERMS.md");
 
 const CSP: &str = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; frame-ancestors 'none'";
 
-const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam", "player", "tasks"];
+const PAGES: &[&str] = &["chrome", "drawer", "overlay", "newtab", "settings", "history", "warning", "insecure", "gaming", "arcade", "cast", "castcam", "player", "tasks", "kidstop", "profiles"];
 
 /// True only for Thoren's own pages. A website named like "thoren.example" is not one.
 pub fn is_internal(url: &str) -> bool {
@@ -73,6 +77,9 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
     let html = |s: &'static str| respond(200, "text/html; charset=utf-8", Cow::Borrowed(s.as_bytes()));
     match (page, path) {
         (_, "logo.png") => respond(200, "image/png", Cow::Borrowed(LOGO)),
+        (_, "legal.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(LEGAL_JS.as_bytes())),
+        (_, "privacy.md") => respond(200, "text/plain; charset=utf-8", Cow::Borrowed(PRIVACY.as_bytes())),
+        (_, "terms.md") => respond(200, "text/plain; charset=utf-8", Cow::Borrowed(TERMS.as_bytes())),
         (_, "common.css") => respond(200, "text/css; charset=utf-8", Cow::Borrowed(COMMON_CSS.as_bytes())),
         (_, "theme.css") => respond(200, "text/css; charset=utf-8", Cow::Owned(assets.theme.read().unwrap().clone().into_bytes())),
         ("newtab" | "settings" | "history", "api/state") => respond(200, "application/json", Cow::Owned(assets.api.read().unwrap().clone().into_bytes())),
@@ -85,7 +92,11 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
             Some((mime, bytes)) => respond(200, mime, Cow::Owned(bytes)),
             None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
         },
-        ("chrome", p) if p.starts_with("tab-icon/") => match assets.tab_icons.read().unwrap().get(&p["tab-icon/".len()..]).cloned() {
+        ("chrome" | "overlay" | "profiles", p) if p.starts_with("face/") =>match crate::profiles::picture_file(&crate::store::root_dir(), &p["face/".len()..]).and_then(|f| std::fs::read(f).ok()) {
+            Some(bytes) => respond(200, "image/png", Cow::Owned(bytes)),
+            None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
+        },
+        ("chrome" | "tasks", p) if p.starts_with("tab-icon/") => match assets.tab_icons.read().unwrap().get(&p["tab-icon/".len()..]).cloned() {
             // A picture from a website: even an SVG may run nothing.
             Some(bytes) => {
                 let mut r = respond(200, crate::icons::kind(&bytes).unwrap_or("image/png"), Cow::Owned(bytes));
@@ -95,7 +106,7 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
             }
             None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
         },
-        ("gaming", p) if p.starts_with("site-icon/") => match crate::icons::read(&p["site-icon/".len()..]) {
+        ("gaming" | "newtab", p) if p.starts_with("site-icon/") => match crate::icons::read(&p["site-icon/".len()..]) {
             // A picture from a website: even an SVG may run nothing.
             Some((mime, bytes)) => {
                 let mut r = respond(200, mime, Cow::Owned(bytes));
@@ -104,6 +115,15 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
             }
             None => respond(404, "text/plain", Cow::Borrowed(b"Not found")),
         },
+        // A kids window has no settings: they hold the passwords and the protections.
+        ("settings", "") if crate::family::window_is_kid() => respond(200, "text/html; charset=utf-8", Cow::Borrowed(b"<!DOCTYPE html><meta charset=utf-8><title>Settings</title><link rel=stylesheet href=theme.css><body style='margin:0;display:grid;place-items:center;height:100vh;background:var(--bg);color:var(--text);font:15px Segoe UI,sans-serif'><p>Settings are for adults. Press the profile button to switch.</p>")),
+        // The profiles page shows a chosen picture before it is saved, from a blob: address.
+        ("profiles", "") => {
+            let mut r = html(crate::lobby::PAGE);
+            r.headers_mut().insert("Content-Security-Policy", HeaderValue::from_static("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-ancestors 'none'"));
+            r
+        }
+        ("kidstop", "") => html(KIDSTOP),
         ("history", "") => html(HISTORY),
         ("chrome", "") => html(CHROME),
         ("drawer", "") => html(DRAWER),
@@ -135,6 +155,11 @@ fn enc(s: &str) -> String {
 /// The page shown instead of a dangerous site.
 pub fn warning_url(target: &str, reason: &str, level: u8) -> String {
     format!("https://thoren.warning/?u={}&r={}&l={level}", enc(target), enc(reason))
+}
+
+/// The page shown in a kids window instead of what may not be opened now.
+pub fn kid_url(target: &str, why: &str) -> String {
+    format!("https://thoren.kidstop/?why={why}&u={}", enc(target))
 }
 
 /// The page shown when a site has no secure (HTTPS) version.

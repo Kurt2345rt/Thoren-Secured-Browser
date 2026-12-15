@@ -16,20 +16,24 @@ use serde_json::{json, Value};
 use tao::dpi::{LogicalSize, PhysicalPosition, PhysicalSize};
 use tao::event_loop::EventLoopProxy;
 use tao::window::Window;
-use windows::core::{w, PCWSTR};
+use windows::core::HSTRING;
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, ScreenToClient, MONITORINFO, MONITOR_DEFAULTTONEAREST};
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
-use windows::Win32::UI::WindowsAndMessaging::{AllowSetForegroundWindow, GetAncestor, GetClientRect, GetCursorPos, GetPropW, SendMessageTimeoutW, SetForegroundWindow, SetPropW, SetWindowPos, WindowFromPoint, GA_ROOT, HWND_NOTOPMOST, HWND_TOPMOST, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_COPYDATA};
+use windows::core::BOOL;
+use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsIconic, ShowWindow, SW_RESTORE, AllowSetForegroundWindow,GetAncestor, GetClientRect, GetCursorPos, GetPropW, SendMessageTimeoutW, SetForegroundWindow, SetPropW, SetWindowPos, WindowFromPoint, GA_ROOT, HWND_NOTOPMOST, HWND_TOPMOST, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_COPYDATA};
 
 use crate::{hwnd_of, message_box, store, App, Ev, NEWTAB};
 
 /// Marks our windows, and the messages that carry a tab from one to another.
-const PROP: PCWSTR = w!("ThorenBrowserWindow");
+fn prop() -> HSTRING {
+    HSTRING::from(format!("ThorenBrowserWindow.{}", crate::profiles::current()))
+}
 const CARRIES_A_TAB: usize = 0x4158_5442;
 const HOLDS_A_TAB_HERE: usize = 0x4158_5448;
 const TOOK_IT_AWAY: usize = 0x4158_544C;
+const PLEASE_LEAVE: usize = 0x4158_4C56;
 /// A space is open in our tab strip for a tab held over it.
 static HOVERED: AtomicBool = AtomicBool::new(false);
 /// How far down this window's top bar reaches, in pixels, and whether it is a private window.
@@ -112,11 +116,75 @@ pub fn raise(window: HWND) {
     }
 }
 
+fn mark_of(profile: &str) -> HSTRING {
+    HSTRING::from(format!("ThorenBrowserWindow.{profile}"))
+}
+
+fn handle(window: usize) -> HWND {
+    HWND(std::ptr::without_provenance_mut(window))
+}
+
+/// Whether this is a window of that profile.
+pub fn is_of(window: usize, profile: &str) -> bool {
+    unsafe { !GetPropW(handle(window), &mark_of(profile)).is_invalid() }
+}
+
+/// An open window of a profile.
+pub fn window_of(profile: &str) -> Option<usize> {
+    unsafe extern "system" fn look(window: HWND, data: LPARAM) -> BOOL {
+        unsafe {
+            let found = &mut *(data.0 as *mut (HSTRING, usize));
+            if found.1 == 0 && !GetPropW(window, &found.0).is_invalid() {
+                found.1 = window.0 as usize;
+            }
+        }
+        BOOL(1)
+    }
+    let mut found = (mark_of(profile), 0usize);
+    unsafe {
+        let _ = EnumWindows(Some(look), LPARAM(&mut found as *mut _ as isize));
+    }
+    (found.1 != 0).then_some(found.1)
+}
+
+/// Every open window of a profile.
+pub fn windows_of(profile: &str) -> Vec<usize> {
+    unsafe extern "system" fn look(window: HWND, data: LPARAM) -> BOOL {
+        unsafe {
+            let found = &mut *(data.0 as *mut (HSTRING, Vec<usize>));
+            if !GetPropW(window, &found.0).is_invalid() {
+                found.1.push(window.0 as usize);
+            }
+        }
+        BOOL(1)
+    }
+    let mut found = (mark_of(profile), Vec::new());
+    unsafe {
+        let _ = EnumWindows(Some(look), LPARAM(&mut found as *mut _ as isize));
+    }
+    found.1
+}
+
+/// Brings a window back from the task bar if need be, and to the front.
+pub fn show(window: usize) {
+    unsafe {
+        if IsIconic(handle(window)).as_bool() {
+            let _ = ShowWindow(handle(window), SW_RESTORE);
+        }
+    }
+    raise(handle(window));
+}
+
+/// Asks a window to close because another profile is taking its place.
+pub fn leave(window: usize) {
+    tell(handle(window), HWND::default(), PLEASE_LEAVE, "{}", 2000);
+}
+
 /// Lets other browser windows find this one and hand it a tab.
 pub fn listen(window: HWND, private: bool, proxy: EventLoopProxy<Ev>) {
     PRIVATE.store(private, Ordering::Relaxed);
     unsafe {
-        let _ = SetPropW(window, PROP, Some(HANDLE(std::ptr::without_provenance_mut(1))));
+        let _ = SetPropW(window, &prop(), Some(HANDLE(std::ptr::without_provenance_mut(1))));
         let data = Box::into_raw(Box::new(proxy)) as usize; // lives as long as the window
         let _ = SetWindowSubclass(window, Some(incoming), 1, data);
     }
@@ -182,6 +250,7 @@ unsafe extern "system" fn incoming(window: HWND, msg: u32, wparam: WPARAM, lpara
                 close_space();
                 LRESULT(1)
             }
+            PLEASE_LEAVE => LRESULT(proxy.send_event(Ev::Leave).is_ok() as isize),
             _ => LRESULT(0),
         }
     }
@@ -191,7 +260,7 @@ unsafe extern "system" fn incoming(window: HWND, msg: u32, wparam: WPARAM, lpara
 pub fn window_under(at: (i32, i32), own: HWND) -> Option<HWND> {
     unsafe {
         let top = GetAncestor(WindowFromPoint(POINT { x: at.0, y: at.1 }), GA_ROOT);
-        (!top.is_invalid() && top != own && !GetPropW(top, PROP).is_invalid()).then_some(top)
+        (!top.is_invalid() && top != own && !GetPropW(top, &prop()).is_invalid()).then_some(top)
     }
 }
 
@@ -391,7 +460,7 @@ impl App {
             return;
         }
         torn.saver = false;
-        let child = std::env::current_exe().and_then(|exe| Command::new(exe).arg("--tear").stdin(Stdio::piped()).stdout(Stdio::piped()).spawn());
+        let child = std::env::current_exe().and_then(|exe| Command::new(exe).arg("--tear").args(crate::profiles::args()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn());
         let pipes = child.ok().and_then(|mut c| {
             // This window is in front, so it is the one that may let the new one come forward.
             unsafe {

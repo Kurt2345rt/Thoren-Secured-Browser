@@ -52,7 +52,8 @@ impl App {
                 shown.1 += memory;
                 let site = if crate::pages::is_internal(&t.url) { "Thoren Browser".to_string() } else { shields::host_of(&t.url) };
                 let title = if t.title.is_empty() || t.title.starts_with("https://thoren.") { site.clone() } else { t.title.clone() };
-                json!({"id": t.id, "title": title, "site": site, "cpu": cpu, "memory": memory, "asleep": t.asleep, "private": t.private, "kind": "tab"})
+                let internal = crate::pages::is_internal(&t.url);
+                json!({"id": t.id, "title": title, "site": site, "cpu": cpu, "memory": memory, "asleep": t.asleep, "private": t.private, "kind": "tab", "icon": self.tab_icon(&t.url, t.private), "own": internal})
             })
             .collect();
         // What is left over: the browser itself, graphics, extensions and other helpers, and this page.

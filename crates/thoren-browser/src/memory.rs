@@ -320,38 +320,6 @@ impl App {
             }
         }
     }
-    /// A tab with an address and a title but no page yet, for a reopened session.
-    pub(crate) fn add_unloaded_tab(&mut self, url: &str, title: &str) {
-        let id = self.next_id;
-        self.next_id += 1;
-        let zoom = self.page_zoom(url);
-        self.tabs.push(Tab {
-            id,
-            view: Page::unloaded(),
-            title: title.into(),
-            url: url.into(),
-            private: false,
-            loading: false,
-            pinned: false,
-            group: 0,
-            muted: false,
-            asleep: true,
-            clean: false,
-            used: Instant::now(),
-            net: Default::default(),
-            stats: Default::default(),
-            redirects: 0,
-            redirect: String::new(),
-            traps: 0,
-            trap_script: Default::default(),
-            calm_script: Default::default(),
-            zoom,
-            can_back: false,
-            can_fwd: false,
-            noted: (String::new(), String::new(), Instant::now()),
-        });
-    }
-
     /// Gives an unloaded tab its page again.
     pub(crate) fn load_tab(&mut self, i: usize) {
         let (id, url, private, zoom) = {

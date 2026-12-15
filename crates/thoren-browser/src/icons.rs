@@ -291,8 +291,55 @@ impl App {
 
     pub(crate) fn icon_arrived(&mut self, url: &str, bytes: &[u8]) {
         // The site may have been removed while its icon was on the way.
-        if self.settings.side_sites.iter().any(|s| s.url == url) && save(url, bytes) {
-            self.push_side();
+        let side = self.settings.side_sites.iter().any(|s| s.url == url);
+        let tile = self.newtab_origins().iter().any(|o| o == url);
+        if (side || tile) && save(url, bytes) {
+            if side {
+                self.push_side();
+            }
+            if tile {
+                self.push_state();
+            }
+        }
+    }
+
+    /// The sites shown as tiles on the new tab page, each as "https://example.com".
+    fn newtab_origins(&self) -> Vec<String> {
+        let list: &[store::Bookmark] = match self.settings.s("newtab_sites") {
+            "shortcuts" => &self.settings.shortcuts,
+            "bookmarks" => &self.settings.bookmarks[..self.settings.bookmarks.len().min(24)],
+            "recent" => &self.recent[..self.recent.len().min(16)],
+            _ => &[],
+        };
+        let mut found: Vec<String> = list.iter().filter_map(|b| site_of(&b.url)).collect();
+        // A kid's websites have their logos too, each from its own page: two may share a server.
+        if crate::family::window_is_kid() {
+            found.extend(crate::family::KID_SITES.iter().map(|(_, url)| url.to_string()));
+        }
+        found
+    }
+
+    /// Fetches the logos those tiles are missing, once each time the browser runs.
+    pub(crate) fn grab_newtab_icons(&mut self) {
+        for origin in self.newtab_origins() {
+            self.grab_icon(&origin);
+        }
+    }
+
+    /// Where the new tab page finds the logos kept on this PC, by site.
+    pub(crate) fn newtab_icons(&self) -> serde_json::Value {
+        let found = self.newtab_origins().into_iter().filter_map(|o| {
+            let at = address(&o);
+            (!at.is_empty()).then(|| (o, serde_json::Value::String(at)))
+        });
+        serde_json::Value::Object(found.collect())
+    }
+
+    /// A tab showed a site that has a tile and no logo yet: keep the one the engine found. This
+    /// covers sites that refuse to hand their logo to anything but a real page.
+    pub(crate) fn keep_tile_icon(&mut self, site: &str, bytes: &[u8]) {
+        if address(site).is_empty() && self.newtab_origins().iter().any(|o| o == site) && save(site, bytes) {
+            self.push_state();
         }
     }
 }

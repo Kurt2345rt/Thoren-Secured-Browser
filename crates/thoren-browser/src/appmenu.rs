@@ -1,6 +1,7 @@
 //! The main menu (the three-line button) and what it does: new windows, full screen,
 //! screenshots and clearing data.
 
+use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 
@@ -126,6 +127,9 @@ impl App {
             sep(),
             row("print", item_x("print", "", "Print…", "Ctrl+P", false, tab.is_none())),
             row("find", item("find", "", "Find on page", "Ctrl+F")),
+            row("reader", item_x("reader", "", "Reader and read aloud", "F9", false, tab.is_none())),
+            // Always clickable: while it is off, its panel is where it is switched on.
+            row("spark", item("ai", "", "Thoren AI", if self.settings.b("thoren_ai") { "" } else { "Off" })),
             row("video", item_x("popout", "", "Pop out video", "", false, tab.is_none())),
             row("game", item("arcade", "", "Mini games", "")),
             sub("split", "window", "Window and tabs", window),
@@ -137,9 +141,12 @@ impl App {
             row("exit", item("win-close", "", "Close window", "")),
         ]);
 
+        if crate::family::window_is_kid() {
+            crate::family::trim_menu(&mut items);
+        }
         let (w, h) = self.size();
         let e = self.edge();
-        let y = if self.fullscreen { 8.0 } else { e + self.bar_h().min(if self.vertical() { crate::TOOLBAR_H } else { crate::STRIP_H + crate::TOOLBAR_H }) - 4.0 };
+        let y = if self.fullscreen { 8.0 } else { e + self.bar_h() + 2.0 };
         let x = w - e - MENU_W - 6.0;
         let rows: f64 = items.iter().map(|i| if i.get("sep").is_some() { 9.0 } else if i.get("zoom").is_some() { 36.0 } else { 30.0 }).sum();
         let js = format!("showMenu({}, {})", Value::Array(items), json!(open));
@@ -164,8 +171,28 @@ impl App {
         }
     }
 
+    /// Shows the article alone, with read aloud; a second time closes it (ui/reader.js).
+    pub(crate) fn reader_view(&mut self, tab: u32) {
+        self.tab_script(tab, include_str!("../ui/reader.js"));
+    }
+
+    /// Opens the reader, if it is not open, and starts reading. A page may only speak after a
+    /// click; the click was in our own window, so the engine is told so.
+    pub(crate) fn read_aloud(&mut self, tab: u32) {
+        let Some(core) = self.tab_index(tab).and_then(|i| self.tabs[i].view.webview()) else { return };
+        let script = format!("if(!window.__thorenReader){{{}}}\nwindow.__thorenRead&&window.__thorenRead()", include_str!("../ui/reader.js"));
+        let args = json!({"expression": script, "userGesture": true}).to_string();
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        unsafe {
+            let _ = core.CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(args), &done);
+        }
+    }
+
     /// Menu entries that are not part of the tab and bookmark menus. False when `act` is not one.
     pub(crate) fn app_menu_action(&mut self, act: &str, arg: &str) -> bool {
+        if self.kid_refused(act) {
+            return true;
+        }
         match act {
             "win-new" => self.open_window(false),
             "gaming" => self.toggle_gaming(),
@@ -201,6 +228,8 @@ impl App {
                 }
             }
             "find" => self.open_find(),
+            "reader" => self.reader_view(self.active),
+            "ai" => self.set_drawer(Some("ai".into())),
             "devtools" => self.ask_devtools(),
 
             "fullscreen" => self.toggle_fullscreen(),
@@ -233,7 +262,7 @@ impl App {
             return;
         }
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::process::Command::new(exe).arg(if private { "--private-window" } else { "--new-window" }).spawn();
+            let _ = std::process::Command::new(exe).arg(if private && !crate::family::window_is_kid() { "--private-window" } else { "--new-window" }).args(crate::profiles::args()).spawn();
         }
     }
 

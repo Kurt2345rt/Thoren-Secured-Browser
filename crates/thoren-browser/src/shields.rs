@@ -180,6 +180,8 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
         }
         if let Ok(s) = webview.Settings() {
             let _ = s.SetIsStatusBarEnabled(true);
+            // A load that fails leaves a blank page, and Thoren draws its own into it (unreachable.rs).
+            let _ = s.SetIsBuiltInErrorPageEnabled(false);
         }
 
         // The newer filter also sees requests from frames (where most ads load) and service workers.
@@ -309,6 +311,11 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
     }
     if s.b("disable_webgl") {
         args.push("--disable-3d-apis".into());
+    }
+    // Not a switch the engine knows. Secure DNS is written to the engine's own file at the start
+    // (security.rs); naming it here makes a change ask for a restart like the others.
+    if s.s("secure_dns") != "off" {
+        args.push(format!("--thoren-dns={}", s.s("secure_dns")));
     }
     args.join(" ")
 }

@@ -7,12 +7,12 @@ use windows::core::HSTRING;
 
 use crate::{item, pages, App, Ev};
 
-/// Takes the video that is playing, and of those the biggest on screen.
+/// Takes a video that is playing, and of those the biggest on screen. A paused one is left alone.
 const SCRIPT: &str = r#"(async () => {
   if (document.pictureInPictureElement) { await document.exitPictureInPicture(); return 'back'; }
   const area = (v) => { const r = v.getBoundingClientRect(); return r.width * r.height; };
-  const videos = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 && v.videoWidth);
-  videos.sort((a, b) => (a.paused - b.paused) || (area(b) - area(a)));
+  const videos = [...document.querySelectorAll('video')].filter((v) => v.readyState > 0 && v.videoWidth && !v.paused && !v.ended);
+  videos.sort((a, b) => area(b) - area(a));
   if (!videos.length) return 'none';
   videos[0].disablePictureInPicture = false;
   try { await videos[0].requestPictureInPicture(); return 'out'; } catch (e) { return 'refused'; }
@@ -55,7 +55,7 @@ impl App {
                 self.popped = 0;
                 return;
             }
-            "none" => "No video found on this page. Start the video first.",
+            "none" => "No video is playing on this page. Start it first.",
             _ => "This site does not allow its video to pop out.",
         };
         let items = vec![json!({"banner": "Pop out video", "text": why}), crate::sep(), item("none", "", "OK", "")];
