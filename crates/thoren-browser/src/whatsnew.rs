@@ -6,11 +6,12 @@ pub const NOTES: &[&str] = &[
     "Ctrl+Shift+U copies the address of the page, without tracking tags.",
     "Neater buttons and file icons, a cleaner History page, the wolf on Thoren AI and Shields, and every shortcut listed in Settings.",
     "Fixed: the main browser button opened File Explorer instead of Windows Settings.",
+    "The Search button on the new tab page is round again.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.7";
+pub const FOR: &str = "2.0.0.8";
 
 #[cfg(test)]
 mod tests {
