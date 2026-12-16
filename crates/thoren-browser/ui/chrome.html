@@ -190,9 +190,11 @@ body.still #neon { animation: none; }
 #unfocus { display: none; }
 body.focusing #unfocus { display: inline-flex; color: var(--accent-2); }
 /* Focus mode: only a thin line until the pointer reaches it. */
-#edge { position: fixed; left: 0; right: 0; top: 0; height: 6px; background: var(--grad); opacity: .55; display: none; }
+#edge { position: fixed; inset: 0; z-index: 2147483647; background: var(--bg); display: none; }
 body.focusing #edge { display: block; }
 @media (min-height: 20px) { body.focusing #edge { display: none; } }
+/* Focus mode leaves the tab column as a thin strip at the left edge: nothing shows on it. */
+@media (max-width: 20px) { body.column > * { visibility: hidden; } }
 /* Tabs are down the side: the window buttons move into the toolbar. */
 body.vtabs #strip { display: none; }
 body.vtabs #wc { height: 32px; margin-right: -8px; }
@@ -839,7 +841,7 @@ $('unfocus').onclick = () => post({ cmd: 'focus-leave' });
 $('movegrip').addEventListener('pointerdown', (e) => { if (e.button === 0) post({ cmd: e.detail >= 2 ? 'maximize' : 'drag' }); });
 /* Focus mode: the toolbar shows while the pointer is on it, or while you type in it. */
 let leaving = 0, inside = false;
-const peek = (on) => { if (S && S.focusMode && !COLUMN) post({ cmd: 'peek', on }); };
+const peek = (on) => { if (S && S.focusMode) post({ cmd: 'peek', on }); };
 const hideSoon = () => { clearTimeout(leaving); leaving = setTimeout(() => { if (!inside && !editing) peek(false); }, 500); };
 document.documentElement.addEventListener('pointerenter', () => { inside = true; clearTimeout(leaving); peek(true); });
 document.documentElement.addEventListener('pointerleave', () => { inside = false; hideSoon(); });

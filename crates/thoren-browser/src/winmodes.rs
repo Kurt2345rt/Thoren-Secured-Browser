@@ -10,7 +10,9 @@ use wry::{Rect, WebView, WebViewExtWindows};
 use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB, BOOKMARKS_H};
 
 /// The strip left at the top in focus mode. Pointing at it brings the toolbar back.
-pub const FOCUS_H: f64 = 6.0;
+pub const FOCUS_H: f64 = 4.0;
+/// How long the toolbar and tab column take to slide in or out of focus mode, in seconds.
+const SLIDE: f64 = 0.18;
 const COLUMN_W: f64 = 220.0;
 const COLUMN_SMALL_W: f64 = 52.0;
 /// Between the two pages of split view. Dragging it changes their widths.
@@ -29,8 +31,14 @@ pub struct Modes {
     /// The tab list down the side, when tabs are vertical.
     column: Option<WebView>,
     pub focus: bool,
-    /// The toolbar is showing over the page in focus mode.
+    /// The toolbar is showing in focus mode, with the page moved down to make room.
     pub peek: bool,
+    /// How much of it is out: 0 is hidden, 1 is all of it.
+    reveal: f64,
+    pub(crate) slide: Option<(std::time::Instant, f64, f64)>,
+    /// Where the pointer is: on the toolbar, on the tab column.
+    over_bar: bool,
+    over_column: bool,
     pub name: String,
     pub split: Option<Split>,
     /// A link being glanced at: its tab, and the page it came from.
@@ -53,14 +61,25 @@ impl App {
         self.settings.b("vertical_tabs")
     }
 
-    /// The width of the tab column, 0 when it is not showing.
-    pub(crate) fn column_w(&self) -> f64 {
-        if !self.vertical() || self.fullscreen || self.modes.focus {
+    /// The width of the tab column when it is all there, 0 when tabs are along the top.
+    fn column_full_w(&self) -> f64 {
+        if !self.vertical() || self.fullscreen {
             0.0
         } else if self.settings.b("vertical_small") {
             COLUMN_SMALL_W
         } else {
             COLUMN_W
+        }
+    }
+
+    /// The room the tab column takes from the page. In focus mode it is a thin strip at the left
+    /// edge until the pointer reaches it or the toolbar.
+    pub(crate) fn column_w(&self) -> f64 {
+        let full = self.column_full_w();
+        if full > 0.0 && self.modes.focus {
+            FOCUS_H + (full - FOCUS_H) * self.modes.reveal
+        } else {
+            full
         }
     }
 
@@ -72,12 +91,12 @@ impl App {
         strip + bar + marks
     }
 
-    /// Where pages start. The toolbar that appears in focus mode floats over them.
+    /// Where pages start. In focus mode they move down as the toolbar slides in.
     pub(crate) fn page_top(&self) -> f64 {
         if self.fullscreen {
             0.0
         } else if self.modes.focus {
-            FOCUS_H
+            FOCUS_H + (self.bar_h() - FOCUS_H).max(0.0) * self.modes.reveal
         } else {
             self.bar_h()
         }
@@ -104,7 +123,9 @@ impl App {
         if width > 0.0 {
             let (_, h) = self.size();
             let (e, top) = (self.edge(), self.page_top());
-            let _ = v.set_bounds(rect(e + self.left_w(), e + top, width, h - 2.0 * e - top));
+            // Sliding: the column keeps its width and comes in from the left.
+            let full = if self.modes.focus && self.modes.reveal <= 0.0 { width } else { self.column_full_w() };
+            let _ = v.set_bounds(rect(e + self.left_w() - (full - width), e + top, full, h - 2.0 * e - top));
         }
         let _ = v.set_visible(width > 0.0);
     }
@@ -123,6 +144,10 @@ impl App {
         match v.get("cmd").and_then(Value::as_str).unwrap_or("") {
             // The names are in plain view here, so there are no hover cards.
             "tab-card" | "tab-card-end" => return,
+            "peek" => {
+                let on = v.get("on").and_then(Value::as_bool).unwrap_or(false);
+                return self.pointer_over(true, on);
+            }
             "vsmall" => {
                 let small = !self.settings.b("vertical_small");
                 self.change_setting("vertical_small", &json!(small));
@@ -149,6 +174,7 @@ impl App {
         self.leave_page_fullscreen();
         self.hide_overlay(false);
         (self.modes.focus, self.modes.peek) = (on, false);
+        (self.modes.reveal, self.modes.slide, self.modes.over_bar, self.modes.over_column) = (0.0, None, false, false);
         self.layout();
         self.last_state.clear();
         self.push_state();
@@ -159,11 +185,51 @@ impl App {
     }
 
     pub(crate) fn set_peek(&mut self, on: bool) {
-        if !self.modes.focus || self.modes.peek == on {
+        // A menu opened from the toolbar keeps it where it is.
+        if !self.modes.focus || self.modes.peek == on || !on && (self.mode != Mode::None || self.drawer_open.is_some()) {
             return;
         }
         self.modes.peek = on;
+        let to = if on { 1.0 } else { 0.0 };
+        if self.settings.b("animations") {
+            self.modes.slide = Some((std::time::Instant::now(), self.modes.reveal, to));
+        } else {
+            self.modes.reveal = to;
+        }
         self.layout();
+    }
+
+    /// The pointer came onto or left the toolbar or the tab column. Either one keeps both out.
+    pub(crate) fn pointer_over(&mut self, column: bool, on: bool) {
+        if column {
+            self.modes.over_column = on;
+        } else {
+            self.modes.over_bar = on;
+        }
+        self.set_peek(on || self.modes.over_bar || self.modes.over_column);
+    }
+
+    /// One frame of the slide.
+    pub(crate) fn step_focus(&mut self) {
+        let Some((start, from, to)) = self.modes.slide else { return };
+        let p = (start.elapsed().as_secs_f64() / SLIDE).min(1.0);
+        self.modes.reveal = from + (to - from) * (1.0 - (1.0 - p).powi(3));
+        if p >= 1.0 {
+            (self.modes.reveal, self.modes.slide) = (to, None);
+        }
+        self.layout();
+    }
+
+    /// Where the toolbar goes in focus mode: a thin line when hidden, else all of it, slid down as
+    /// far as the page has moved.
+    pub(crate) fn focus_bar(&self) -> Option<(f64, f64)> {
+        (self.modes.focus && !self.fullscreen).then(|| {
+            if self.modes.reveal <= 0.0 {
+                (0.0, FOCUS_H)
+            } else {
+                (self.page_top() - self.bar_h(), self.bar_h())
+            }
+        })
     }
 
     // ------------------------------------------------------------------ a name for the window

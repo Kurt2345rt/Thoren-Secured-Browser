@@ -51,6 +51,13 @@ pub const SCRIPT: &str = r#"
     return b;
   };
   const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+  // In full screen YouTube takes its top bar away. When it does not, the video starts below the bar
+  // and its controls fall off the bottom of the screen, so the bar and its space are taken away here.
+  if (youtube) try {
+    const whole = new CSSStyleSheet();
+    whole.replaceSync('html:fullscreen #masthead-container{display:none!important}html:fullscreen #page-manager{margin-top:0!important}');
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, whole];
+  } catch (e) {}
   if (youtube) setInterval(() => {
     const bar = document.querySelector('.ytp-right-controls');
     if (!bar || bar.querySelector('[data-thoren-cast-button]')) return;

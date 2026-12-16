@@ -855,7 +855,8 @@ impl App {
         // Tabs from other windows can be dropped this far down.
         tearoff::set_top(((self.edge() + self.top_h()) * self.window.scale_factor()) as i32);
         let (e, top) = (self.edge(), self.top_h());
-        let _ = self.chrome.set_bounds(rect(e, e, w - 2.0 * e, top));
+        let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
+        let _ = self.chrome.set_bounds(rect(e, e + y, w - 2.0 * e, tall));
         for t in &self.tabs {
             let _ = t.view.set_bounds(self.page_rect(t.id));
             let _ = t.view.set_visible(self.page_visible(t.id));
@@ -2998,7 +2999,7 @@ impl App {
                 self.push_state();
             }
             "zoom" => self.set_zoom(f("delta")),
-            "peek" if !from_drawer => self.set_peek(v.get("on").and_then(Value::as_bool).unwrap_or(false)),
+            "peek" if !from_drawer => self.pointer_over(false, v.get("on").and_then(Value::as_bool).unwrap_or(false)),
             "focus-leave" if !from_drawer => self.set_focus_mode(false),
             "win-name" if !from_drawer => self.ask_window_name(),
             "power" => self.power_menu(self.edge() + f("x"), self.edge() + f("y")),
@@ -4182,9 +4183,10 @@ fn main() {
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
         let tucking = app.tuck();
-        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
+        if app.drawer_anim.is_some() || app.modes.slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
+                app.step_focus();
                 app.step_side();
                 app.step_splash();
                 app.step_tuck();
