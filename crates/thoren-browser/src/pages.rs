@@ -197,7 +197,7 @@ fn palette(theme: &str) -> Palette {
     match theme {
         "midnight" => Palette { bg: "#000000", side: "#050506", panel: "#0d0d10", raised: "#17171c", hover: "#212128", line: "#2a2a32", line_soft: "#1b1b21", text: "#f2f2f6", sub: "#b9b9c4", muted: "#80808c", field: "#000000", deep: "#08080a", scheme: "dark" },
         "graphite" => Palette { bg: "#16171a", side: "#1b1c20", panel: "#232529", raised: "#2c2f34", hover: "#373b42", line: "#3b3f47", line_soft: "#2f3239", text: "#eceef2", sub: "#b9bdc7", muted: "#868b97", field: "#17181b", deep: "#1c1d21", scheme: "dark" },
-        "light" => Palette { bg: "#e7ebf3", side: "#f1f3f9", panel: "#ffffff", raised: "#f0f3f9", hover: "#e1e7f2", line: "#d1d9e8", line_soft: "#e3e8f1", text: "#131a2c", sub: "#3c4762", muted: "#6a7693", field: "#edf0f6", deep: "#f5f7fb", scheme: "light" },
+        "light" => Palette { bg: "#d9dee7", side: "#e3e7ee", panel: "#f3f4f7", raised: "#e9ecf1", hover: "#dce1ea", line: "#bcc4d2", line_soft: "#d3d8e2", text: "#1a2030", sub: "#363f55", muted: "#566079", field: "#e6e9ef", deep: "#eaedf2", scheme: "light" },
         _ => Palette { bg: "#070a13", side: "#0a0e1a", panel: "#10162a", raised: "#18213a", hover: "#1f2a48", line: "#222d4a", line_soft: "#1a2340", text: "#e9eef9", sub: "#b4bfd8", muted: "#7d89a8", field: "#070a13", deep: "#0b1020", scheme: "dark" },
     }
 }
@@ -227,7 +227,12 @@ fn mix(hex: &str, with: (u8, u8, u8), t: f64) -> String {
 /// The CSS variables every Thoren page uses (served as /theme.css).
 pub fn theme_css(theme: &str, accent: &str, animations: bool, tab_width: i64) -> String {
     let p = palette(theme);
-    let accent2 = if accent == "#3d7bff" { "#22c5eb".to_string() } else { mix(accent, (255, 255, 255), 0.38) };
+    // The second accent is used for words and icons, so on a light theme it is darker, not brighter.
+    let accent2 = match p.scheme {
+        "light" => mix(accent, (0, 0, 0), 0.34),
+        _ if accent == "#3d7bff" => "#22c5eb".to_string(),
+        _ => mix(accent, (255, 255, 255), 0.38),
+    };
     let on_accent = "#ffffff";
     format!(
         ":root{{--bg:{};--side:{};--panel:{};--raised:{};--hover:{};--line:{};--line-soft:{};--text:{};--sub:{};--muted:{};--field:{};--deep:{};\

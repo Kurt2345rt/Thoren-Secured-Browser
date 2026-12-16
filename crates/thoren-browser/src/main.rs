@@ -12,6 +12,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// The state sent to the toolbar is one long list.
+#![recursion_limit = "256"]
+
 mod appmenu;
 mod extensions;
 mod family;
@@ -82,7 +85,11 @@ mod pagetools;
 mod smart;
 mod chat;
 mod chats;
+mod levels;
+mod looks;
+mod mainbrowser;
 mod mind;
+mod protect;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -116,8 +123,6 @@ pub const PROFILES: &str = "https://thoren.profiles/";
 pub const ARCADE: &str = "https://thoren.arcade/";
 pub const TASKS: &str = "https://thoren.tasks/";
 const NEWTAB_PRIVATE: &str = "https://thoren.newtab/?private=1";
-const STRIP_H: f64 = 40.0;
-const TOOLBAR_H: f64 = 44.0;
 const BOOKMARKS_H: f64 = 32.0;
 /// Space left around the window so Windows can show its resize cursor on the edges.
 const EDGE: f64 = 4.0;
@@ -1034,6 +1039,7 @@ impl App {
             .with_initialization_script_for_main_only(gaming::keys::SCRIPT, false)
             .with_initialization_script_for_main_only(vault::SCRIPT, true)
             .with_initialization_script_for_main_only(linkcheck::SCRIPT, true)
+            .with_initialization_script_for_main_only(protect::SCRIPT, true)
             .with_initialization_script_for_main_only(pagemenu::SCRIPT, true)
             .with_initialization_script_for_main_only(dlguard::script(), false)
             .with_initialization_script_for_main_only(clarity::SCRIPT, true)
@@ -1424,7 +1430,7 @@ impl App {
             d.started_at = Some(Instant::now());
             if ok {
                 d.state = "scanning";
-                downloads::check(d.path.clone(), d.url.clone(), self.proxy.clone());
+                downloads::check(d.path.clone(), d.url.clone(), self.settings.b("defender_downloads"), self.proxy.clone());
             } else {
                 d.state = "failed";
             }
@@ -1439,7 +1445,7 @@ impl App {
         // The last tab closing the browser is asked about first, like pressing X. A tab handed to
         // another window leaves without asking.
         if self.tabs.len() == 1 && !self.handing_off {
-            return self.ask_close();
+            return self.ask_last_tab();
         }
         // Closing one half of split view leaves the other in front.
         let partner = self.partner_of(id);
@@ -1619,6 +1625,9 @@ impl App {
     }
 
     fn set_drawer(&mut self, name: Option<String>) {
+        if name.as_deref() == Some("ai") && !self.settings.ai_may("assistant") {
+            return;
+        }
         let was_open = self.drawer_open.is_some();
         let had_ai = self.drawer_open.as_deref() == Some("ai");
         self.drawer_open = if name.is_some() && name == self.drawer_open { None } else { name };
@@ -1917,7 +1926,12 @@ impl App {
 
     fn update_theme(&mut self) {
         let s = &self.settings;
-        *self.assets.theme.write().unwrap() = pages::theme_css(s.s("theme"), s.s("accent"), s.b("animations"), s.n("tab_width"));
+        let css = pages::theme_css(s.s("theme"), s.s("accent"), s.b("animations"), s.n("tab_width")) + &looks::css(s);
+        // Telling every page to load it again when nothing changed only makes them flicker.
+        if *self.assets.theme.read().unwrap() == css {
+            return;
+        }
+        *self.assets.theme.write().unwrap() = css;
         style_window(&self.window, s.s("theme"));
         let js = "window.__theme && __theme()";
         self.strip_script(js);
@@ -1954,12 +1968,18 @@ impl App {
         }
         if self.settings.set_any(key, value) {
             self.settings.hold_for_kid();
+            if matches!(key, "ai_block" | "ai_off" | "ai_allowed") {
+                self.ai_apply_block();
+            }
             if !self.settings.b("thoren_ai") && key == "thoren_ai" || key == "ai_engine" && matches!(self.settings.s(key), "basic" | "claude") {
                 ollama::not_wanted();
             }
             self.apply_settings();
             if key == "default_zoom" {
                 self.zoom_pages();
+            }
+            if key == "density" {
+                self.layout();
             }
             if matches!(key, "gx_apps" | "gx_mode" | "gx_apps_place" | "gx_icon_size" | "gx_tab_cap" | "gx_background" | "gx_auto_tune") {
                 self.refresh_pages(); // an open Gaming settings page shows the same choice
@@ -2034,6 +2054,7 @@ impl App {
                 Err(e) => say(self, &e),
             },
             "bg-choose" => self.choose_wallpaper(),
+            "check-update" if updates::from_store() => say(self, "The Microsoft Store keeps this copy up to date."),
             "check-update" => {
                 updates::check_now(self.proxy.clone());
                 say(self, "Checking for updates…");
@@ -2049,6 +2070,53 @@ impl App {
                 self.settings.redirect_block.retain(|x| *x != h);
                 self.settings.redirect_allow.retain(|x| *x != h);
                 self.apply_settings();
+            }
+            "allow-remove" => self.allow_remove(&v["kind"].as_str().unwrap_or("").to_string(), v["host"].as_str().unwrap_or("")),
+            "allow-clear" => self.allow_remove("", ""),
+            "cert-manager" => protect::open_certificate_manager(),
+            "default-open" => mainbrowser::open_windows_choice(),
+            "level-set" => {
+                // All the switches first, then applied once: one at a time, the pages were drawn
+                // again for each and flickered.
+                for (key, value) in levels::values(v["level"].as_str().unwrap_or("")).unwrap_or_default() {
+                    // A secure DNS provider you picked yourself is kept.
+                    if key == "secure_dns" && value != "off" && self.settings.s(key) != "off" {
+                        continue;
+                    }
+                    self.settings.set_any(key, &value);
+                }
+                self.settings.hold_for_kid();
+                self.apply_settings();
+                self.push_state();
+            }
+            "site-cert" => {
+                if let Some(id) = v["tab"].as_u64() {
+                    self.show_certificate(id as u32);
+                }
+            }
+            "look-save" => {
+                if looks::save_look(&mut self.settings, v["name"].as_str().unwrap_or("")) {
+                    self.apply_settings();
+                }
+            }
+            "look-apply" => {
+                if looks::apply_look(&mut self.settings, v["name"].as_str().unwrap_or("")) {
+                    self.apply_settings();
+                    self.layout();
+                }
+            }
+            "look-delete" => {
+                looks::delete_look(&mut self.settings, v["name"].as_str().unwrap_or(""));
+                self.apply_settings();
+            }
+            "look-reset" => {
+                looks::restore(&mut self.settings);
+                self.apply_settings();
+                self.layout();
+            }
+            "activity-clear" => {
+                protect::clear_activity();
+                self.push_state();
             }
             "remove-ads-site" => {
                 let h = s("host");
@@ -2090,6 +2158,7 @@ impl App {
         self.mode = mode;
         self.popup = "";
         self.overlay_at = [x, y, w, h, ww, wh];
+        self.layout_pal();
         let Some(o) = &self.overlay else { return };
         let _ = o.set_bounds(rect(x, y, w, h));
         round_corners(o, w, h, if mode == Mode::Splash { 0.0 } else { CORNER }, self.window.scale_factor());
@@ -2114,6 +2183,7 @@ impl App {
         self.forget_suggestions();
         self.mode = Mode::None;
         self.popup = "";
+        self.layout_pal();
         self.app_menu_open = false;
         if let Some(o) = &self.overlay {
             let _ = o.set_visible(false);
@@ -2984,6 +3054,7 @@ impl App {
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "forget-yes" | "forget-no" if self.mode == Mode::Notice => self.forget_answer(&s("cmd")),
+            "default-yes" | "default-never" if self.mode == Mode::Notice => self.main_browser_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
             "dl-open-now" | "dl-folder-now" if self.mode == Mode::Notice && self.dl_ready.is_some() => {
                 if let Some(p) = self.dl_ready.take() {
@@ -3007,6 +3078,7 @@ impl App {
             "update-now" | "update-notes" | "update-auto" if self.mode == Mode::Notice => self.update_command(&s("cmd"), b("value")),
             "safety-height" => self.fit_safety(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
             "devtools-ok" => self.accept_devtools(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
+            "close-newtab" => self.close_to_new_tab(),
             "close-ok" => self.close_confirmed(v.get("never").and_then(Value::as_bool).unwrap_or(false)),
             "safety-deep" => self.deep_scan(None),
             "site-shields" | "site-clear" => self.site_command(&s("cmd")),
@@ -3078,6 +3150,15 @@ impl App {
             "page-ready" => self.page_ready(id, page, &v),
             // A click on the page, so the companion's card closes even when the page already had the keyboard.
             "page-press" => self.pal_away(),
+            "scare-check" if store::is_web_url(page) => self.scare_check(id, page, &s("text")),
+            // The warning page asks whether to show its report button, and uses it.
+            "report-ask" if internal("warning") && self.settings.b("report_offer") => self.tab_script(id, "window.canReport && canReport()"),
+            "report-site" if internal("warning") => {
+                let u = s("url");
+                if store::is_web_url(&u) && self.settings.b("report_offer") {
+                    self.open_tab(&protect::report_address(&u), false);
+                }
+            }
             "block-element" => self.element_blocked(id, page, &v),
             // The Cast button on a video. It only opens the list of TVs.
             "cast-video" if id == self.active => self.open_cast(),
@@ -3298,6 +3379,9 @@ impl App {
             Ev::SearchIdeas(id, seq, items) => self.search_ideas(id, seq, items),
             Ev::Warn(id, url, reason, level) => {
                 thoren_core::log::write(format!("Thoren Browser: warned before opening {}", shields::host_of(&url)));
+                if self.tab_index(id).is_some_and(|i| !self.tabs[i].private) {
+                    protect::note("Dangerous or suspicious site stopped", &shields::host_of(&url));
+                }
                 self.load_in(id, &pages::warning_url(&url, &reason, level));
             }
             Ev::Insecure(id, http) => self.load_in(id, &pages::insecure_url(&http)),
@@ -3360,6 +3444,10 @@ impl App {
                     d.note = why;
                 }
                 self.save_downloads();
+                if state == "blocked" {
+                    let file = was_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                    protect::note("Harmful download blocked", &file);
+                }
                 if state != "done" && self.drawer_open.as_deref() != Some("downloads") && !self.fullscreen {
                     self.set_drawer(Some("downloads".into()));
                 } else if state == "done" {
@@ -3487,6 +3575,7 @@ impl App {
 
     fn tick(&mut self) {
         self.ai_auto_off();
+        self.offer_main_browser();
         self.ai_reminders();
         self.kid_tick();
         self.watch_foreground();
@@ -3580,7 +3669,7 @@ impl App {
             "zoom": active.map(|t| (t.zoom * 100.0).round()).unwrap_or(100.0),
             "drawer": self.drawer_open,
             "maximized": self.window.is_maximized(),
-            "settings": self.settings.to_json(),
+            "settings": self.settings.shown_json(),
             "recent": store::list_json(&self.recent),
             "siteIcons": self.newtab_icons(),
             "engineName": self.settings.engine_name(),
@@ -3611,6 +3700,7 @@ impl App {
             "version": updates::VERSION,
             "profile": self.profile_shown(),
             "downloadSites": self.download_sites_json(),
+            "protection": self.protection_json(),
             "battery": self.power.map(|p| json!({"percent": p.percent, "plugged": p.plugged, "minutes": p.minutes, "saving": self.power_saving})),
             "newVersion": self.new_version,
             // The shared screens show Windows-only options only when this is set.
@@ -3727,12 +3817,14 @@ fn main() {
     tearoff::listen(hwnd_of(&window), private_window, proxy.clone());
 
     let assets = Arc::new(Assets::new());
-    *assets.theme.write().unwrap() = pages::theme_css(settings.s("theme"), settings.s("accent"), settings.b("animations"), settings.n("tab_width"));
+    *assets.theme.write().unwrap() = pages::theme_css(settings.s("theme"), settings.s("accent"), settings.b("animations"), settings.n("tab_width")) + &looks::css(&settings);
     security::set_secure_dns(&profile, settings.s("secure_dns"));
+    pagemenu::ai_rows(&settings);
     let args = shields::browser_args(&settings);
     let mut ctx = WebContext::new(Some(profile));
     let (br, bg, bb) = pages::theme_bg(settings.s("theme"));
-    let top = STRIP_H + TOOLBAR_H + BOOKMARKS_H;
+    let (strip, bar) = looks::heights(settings.s("density"));
+    let top = strip + bar + BOOKMARKS_H;
     let chrome = {
         let (a1, a2) = (assets.clone(), proxy.clone());
         let built = WebViewBuilder::new_with_web_context(&mut ctx)

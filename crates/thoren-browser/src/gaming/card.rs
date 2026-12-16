@@ -39,7 +39,7 @@ impl App {
         let title = if t.title.is_empty() || t.title.starts_with("https://thoren.") { site.clone() } else { t.title.clone() };
         let state = if t.asleep { "Asleep" } else if super::playing_audio(t) { "Playing sound" } else { "" };
         let js = format!("showCard({})", json!({"title": title, "site": site, "state": state, "memory": memory}));
-        let (e, top) = (self.edge(), self.edge() + crate::STRIP_H + 1.0);
+        let (e, top) = (self.edge(), self.edge() + crate::looks::heights(self.settings.s("density")).0 + 1.0);
         self.show_overlay(Mode::Tip, e + x, top, WIDTH, HEIGHT, js);
     }
 

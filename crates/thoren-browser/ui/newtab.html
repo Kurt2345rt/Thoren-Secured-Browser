@@ -118,6 +118,28 @@ body.bg-live-bubbles #scene { background: repeating-linear-gradient(104deg, #000
 .bubbles b { background: radial-gradient(circle at 32% 30%, #ffffffcc, #9fdcff22 40%, #9fdcff0a); border: 1px solid #bfeaff88; box-shadow: none; }
 body.bg-live-rain #scene { background: linear-gradient(#0a0f1c, #17223a 55%, #2b3550); }
 .drops b { width: 1.5px !important; border-radius: 1px; background: linear-gradient(#0000, #cfe0ff); }
+/* Living scenes: the sky by the clock, a sunset, clouds and balloons. */
+.clouds { position: absolute; left: 0; width: 200%; will-change: transform; animation: wave 120s linear infinite; }
+#scene .clouds svg { position: static; display: block; width: 100%; height: auto; }
+.balloon { position: absolute; will-change: transform; animation: bob 7s ease-in-out infinite alternate; }
+#scene .balloon svg { position: static; display: block; width: 100%; height: auto; }
+@keyframes bob { from { transform: translate(-10px, -16px); } to { transform: translate(14px, 20px); } }
+.glint { animation: twinkle 2.6s ease-in-out infinite alternate; }
+/* The light theme: dark words, and the same scenes washed into daylight colours. */
+body.daylight.scenic { --text: #161d2e; --sub: #2c3650; --muted: #47516b; --panel: #ffffffd6; --raised: #fffffff2; --hover: #e4e9f3; --line: #0000002b; --line-soft: #00000017; --field: #ffffffe6; color-scheme: light; }
+body.daylight.scenic .clock, body.daylight.scenic .brand, body.daylight.scenic .tile span { text-shadow: 0 1px 2px #ffffffee, 0 0 14px #ffffffcc; }
+body.daylight.scenic .motto { color: var(--text); text-shadow: 0 1px 6px #fff; }
+body.daylight.scenic .brand h1 span { filter: none; }
+body.daylight #dim { background: #fff; }
+body.daylight.scenic:not(.art) #scene { background: linear-gradient(#c6dbf8, #e9f0fc 52%, #fbe8dd); }
+body.daylight.scenic:not(.art) #scene svg, body.daylight.scenic:not(.art) .ribbon { opacity: .42; }
+body.daylight.scenic:not(.art) .layer, body.daylight.scenic:not(.art) .shoot, body.daylight.scenic:not(.art) .milky { display: none; }
+body.daylight.scenic:not(.art) .snow b { background: #8ea6d6; }
+body.daylight.scenic:not(.art) .drops b { background: linear-gradient(#0000, #5f7fc0); }
+body.daylight.scenic.bg-live-petals #scene { background: linear-gradient(#f6d7e8, #fbeef4 55%, #f3dce6); }
+body.daylight.scenic.bg-live-waves #scene, body.daylight.scenic.bg-live-bubbles #scene { background: linear-gradient(#cfeaf8, #e8f7fd 55%, #bfe0f0); }
+body.daylight.scenic.bg-live-flies #scene { background: linear-gradient(#cfeedd, #eefaf2 55%, #d6ecd9); }
+body.daylight.scenic.bg-image #scene { background: #fff; }
 body.paused #scene * { animation-play-state: paused !important; }
 @media (prefers-reduced-motion: reduce) { #scene * { animation-play-state: paused !important; } }
 body.private #scene { background: radial-gradient(900px 520px at 15% -10%, #8b6cff33, transparent 60%), radial-gradient(800px 500px at 100% 110%, #5b3fd622, transparent 60%); }
@@ -462,6 +484,59 @@ const SCENES = {
   sunset: () => SVG('<circle cx="800" cy="560" r="105" fill="#ffd98a" opacity=".95"/><rect x="0" y="594" width="1600" height="306" fill="#1b1238" opacity=".92"/>' +
     [610, 634, 664, 704, 756].map((y, i) => '<rect x="' + (690 - i * 34) + '" y="' + y + '" width="' + (220 + i * 68) + '" height="' + (4 + i) + '" rx="3" fill="#ffb25e" opacity="' + (0.6 - i * 0.09).toFixed(2) + '"/>').join(''), 'xMidYMid slice'),
 };
+/* ---- the living scenes. The clock is this PC's own, so it is your time; nothing is asked online. */
+const ART = ['live-sky', 'live-sunset', 'live-clouds', 'live-balloons'];
+const blend = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+/* Hour, the sky from top to horizon, the far hills, the near ones. */
+const HOUR_SKY = [[0, '#030512', '#0b1440', '#1c2a5e', '#101a3c', '#070d22'], [5, '#0d1440', '#3a3470', '#b0628a', '#2a2550', '#141130'], [6.5, '#3d5a9e', '#e58a86', '#ffc98a', '#5b4a72', '#2b2444'],
+  [9, '#3f86cf', '#85bfee', '#d8efff', '#4f7d9c', '#2c5468'], [13, '#2a74c9', '#64abe9', '#c6e6ff', '#4a8a86', '#285a52'], [16.5, '#3f72b8', '#8fb0d8', '#ffe0a8', '#5c6f8a', '#324456'],
+  [18, '#3b3a86', '#d9628a', '#ffb25e', '#4d2f62', '#241638'], [19.5, '#141a4a', '#4a3580', '#a5588a', '#221c48', '#100d28'], [21, '#05081c', '#101a48', '#243266', '#121c40', '#080f26'], [24, '#030512', '#0b1440', '#1c2a5e', '#101a3c', '#070d22']];
+function skyAt(hour) {
+  const next = HOUR_SKY.findIndex((r) => r[0] > hour), a = HOUR_SKY[next - 1], b = HOUR_SKY[next];
+  const t = (hour - a[0]) / (b[0] - a[0]);
+  return a.slice(1).map((c, i) => blend(c, b[i + 1], t));
+}
+const hills = (far, near) => '<path fill="' + far + '" d="M0 690Q200 600 420 670T840 640T1240 680T1600 630V900H0Z"/><path fill="' + near + '" d="M0 790Q260 710 520 780T1040 750T1600 780V900H0Z"/>';
+const skyFill = (top, mid, low) => '<defs><linearGradient id="skyg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + top + '"/><stop offset=".55" stop-color="' + mid + '"/><stop offset=".82" stop-color="' + low + '"/></linearGradient></defs><rect width="1600" height="900" fill="url(#skyg)"/>';
+/* One band of clouds, drawn twice side by side so its drift has no seam. */
+function clouds(seed, count, fill, opacity, top, seconds) {
+  const rnd = random(seed);
+  let one = '';
+  for (let i = 0; i < count; i++) {
+    const x = (i + rnd() * 0.6) * (1600 / count), y = 70 + rnd() * 140, w = 60 + rnd() * 90;
+    one += '<g transform="translate(' + x.toFixed(0) + ' ' + y.toFixed(0) + ')"><ellipse rx="' + w.toFixed(0) + '" ry="' + (w * 0.3).toFixed(0) + '"/><circle cx="' + (-w * 0.25).toFixed(0) + '" cy="' + (-w * 0.22).toFixed(0) + '" r="' + (w * 0.34).toFixed(0) + '"/><circle cx="' + (w * 0.2).toFixed(0) + '" cy="' + (-w * 0.3).toFixed(0) + '" r="' + (w * 0.44).toFixed(0) + '"/></g>';
+  }
+  return '<div class="clouds" style="top:' + top + '%;opacity:' + opacity + ';animation-duration:' + seconds + 's"><svg viewBox="0 0 3200 300"><g fill="' + fill + '">' + one + '<g transform="translate(1600 0)">' + one + '</g></g></svg></div>';
+}
+const daylit = () => document.body.classList.contains('daylight');
+function liveSky() {
+  const now = new Date(), hour = now.getHours() + now.getMinutes() / 60, day = hour >= 6 && hour < 18;
+  let [top, mid, low, far, near] = skyAt(hour);
+  // In the light theme the dark hours stay a soft twilight.
+  if (daylit() && !day) [top, mid, low, far, near] = [top, mid, low, far, near].map((c) => blend(c, '#e8ecfb', 0.55));
+  const p = ((hour - (day ? 6 : 18) + 24) % 24) / 12, x = 150 + 1300 * p, y = 690 - Math.sin(Math.PI * p) * 520;
+  const low_sun = day && (p < 0.14 || p > 0.86);
+  const body = day ? '<circle cx="' + x + '" cy="' + y + '" r="120" fill="' + (low_sun ? '#ff9a4d' : '#fff3b0') + '" opacity=".22"/><circle cx="' + x + '" cy="' + y + '" r="54" fill="' + (low_sun ? '#ffb05c' : '#fff6c2') + '"/>'
+    : '<circle cx="' + x + '" cy="' + y + '" r="90" fill="#cdd8ff" opacity=".14"/><circle cx="' + x + '" cy="' + y + '" r="40" fill="#eef2ff"/><circle cx="' + (x + 14) + '" cy="' + (y - 8) + '" r="9" fill="#d3dbf3"/>';
+  const dark = hour < 5 || hour >= 20;
+  return SVG(skyFill(top, mid, low) + body, 'xMidYMid slice') + (dark && !daylit() ? layer(starLayer(61, 150, 0.9), 'animation-duration:4s') : '') +
+    clouds(71, 6, day ? '#ffffff' : blend(mid, '#ffffff', 0.25), day ? 0.8 : 0.35, 6, 150) + clouds(73, 4, day ? '#ffffff' : blend(low, '#ffffff', 0.2), day ? 0.55 : 0.25, 24, 95) + SVG(hills(far, near));
+}
+Object.assign(SCENES, {
+  'live-sky': liveSky,
+  'live-sunset': () => {
+    const shine = [0, 1, 2, 3, 4, 5, 6].map((i) => '<rect class="glint" style="animation-delay:-' + (i * 0.4).toFixed(1) + 's" x="' + (740 - i * 26) + '" y="' + (650 + i * 30) + '" width="' + (120 + i * 52) + '" height="' + (5 + i) + '" rx="4" fill="#ffc273"/>').join('');
+    return SVG(skyFill('#2f2163', '#c94f7c', '#ffb866') + '<circle cx="800" cy="630" r="200" fill="#ffd98a" opacity=".18"/><circle cx="800" cy="630" r="112" fill="#ffe0a0"/><rect y="640" width="1600" height="260" fill="#3a2355"/>' + shine) +
+      clouds(81, 5, '#ff9a9a', 0.5, 14, 170) + clouds(83, 4, '#7a3d7e', 0.55, 30, 120) + wave('#2b1a4a99', 20, 19, 'normal') + wave('#1d1136cc', 13, 12, 'reverse');
+  },
+  'live-clouds': () => SVG(skyFill('#3f86d6', '#8cc6f2', '#dff2ff') + '<circle cx="1280" cy="180" r="130" fill="#fff6c2" opacity=".25"/><circle cx="1280" cy="180" r="62" fill="#fff6c2"/>', 'xMidYMid slice') +
+    clouds(91, 6, '#ffffff', 0.95, 8, 140) + clouds(93, 5, '#ffffff', 0.7, 28, 90) + SVG(hills('#7cbf78', '#4f9d5d')),
+  'live-balloons': () => {
+    const one = (left, top, size, colour, stripe, seconds, delay) => '<div class="balloon" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;animation-duration:' + seconds + 's;animation-delay:' + delay + 's"><svg viewBox="0 0 100 150"><path fill="' + colour + '" d="M50 4C22 4 6 25 6 50c0 28 28 46 36 60h16c8-14 36-32 36-60C94 25 78 4 50 4z"/><path fill="' + stripe + '" d="M50 4c-12 6-19 24-19 46 0 25 9 46 14 60h10c5-14 14-35 14-60C69 28 62 10 50 4z"/><path stroke="#5a4632" stroke-width="1.5" fill="none" d="M43 110l2 18M57 110l-2 18"/><rect x="41" y="128" width="18" height="14" rx="3" fill="#7a5a3a"/></svg></div>';
+    return SVG(skyFill('#5f6fc0', '#e9a2a8', '#ffdca6'), 'xMidYMid slice') + clouds(97, 5, '#fff1ea', 0.6, 40, 160) +
+      one(10, 18, 110, '#ff6b6b', '#ffd23f', 8, 0) + one(78, 12, 84, '#4fb6e8', '#ffffff', 10, -3) + one(66, 46, 58, '#ffd23f', '#ff8fab', 7, -5) + one(22, 52, 44, '#8b6cff', '#d6c9ff', 9, -2) + SVG(hills('#6d4f7d', '#48325c'));
+  },
+});
 /* The same numbers every time, so a scene does not rearrange itself between visits. */
 const random = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 function starLayer(seed, count, size) {
@@ -743,7 +818,11 @@ function paintScene(cfg) {
   let name = PRIVATE ? 'private' : (S.gaming && gamingScene(cfg)) || cfg.newtab_background;
   if (name === 'image' && !S.wallpaper) name = 'live-night';
   const scenic = !!SCENES[name] || name === 'image';
-  const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : '');
+  const light = !PRIVATE && cfg.theme === 'light';
+  // The live sky is drawn again every five minutes, and any scene when the theme turns light or dark.
+  const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : name === 'live-sky' ? Math.floor(Date.now() / 300000) : '') + (light ? '|day' : '');
+  document.body.classList.toggle('daylight', light);
+  document.body.classList.toggle('art', ART.includes(name));
   if (key !== painted) {
     painted = key;
     for (const c of [...document.body.classList]) if (c.startsWith('bg-')) document.body.classList.remove(c);
@@ -756,6 +835,7 @@ function paintScene(cfg) {
   $('dim').style.opacity = scenic ? cfg.newtab_dim / 100 : 0;
   pace(cfg);
 }
+setInterval(() => { if (S && !document.hidden && painted.startsWith('live-sky')) paintScene(S.settings); }, 60000);
 /* Code rain is drawn column by column, so a window made wider needs more of them. */
 let redraw = 0;
 addEventListener('resize', () => {
@@ -826,7 +906,7 @@ window.takeSite = (url, title) => {
 };
 /* The background choices, in two groups. */
 const BACKGROUNDS = [
-  ['Animated', [['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
+  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
   ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
 ];
 const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +

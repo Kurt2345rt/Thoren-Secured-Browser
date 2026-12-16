@@ -425,3 +425,4 @@ body.kid .cchipbtn, body.private .cchipbtn { display: none; }
 .cccap { min-height: 16px; color: #ffb03a !important; font-size: 11px !important; }
 .ccbox .cbtns { justify-content: center; margin-top: 10px; }
 .ccbox .cbtns button { min-width: 110px; }
+.cnap { margin: 0 0 10px; color: #f0a23c; font-size: 12px; font-weight: 600; }

@@ -54,7 +54,7 @@ pub enum Kind {
 }
 
 /// New tab backgrounds. The "live-" ones move.
-pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain", "live-night"];
+pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain", "live-night", "live-sky", "live-sunset", "live-clouds", "live-balloons"];
 /// Apps the gaming sidebar can show, in the order they appear.
 pub const GAMING_APPS: &[&str] = &["messenger", "whatsapp", "discord", "telegram", "facebook", "instagram", "x", "twitch", "youtube", "spotify", "tiktok", "reddit", "steam"];
 /// New tab backgrounds for gaming mode; "image" is your own picture.
@@ -64,6 +64,10 @@ pub const NEWS: &[&str] = &["bbc", "aljazeera", "npr", "guardian", "verge", "ars
 pub const WIDGETS: &[&str] = &["weather", "calendar", "news"];
 pub const THEMES: &[&str] = &["thoren", "midnight", "graphite", "light"];
 pub const STARTUP: &[&str] = &["newtab", "continue", "page"];
+
+
+/// Every AI feature of the browser. A new one is added here, and gated with `Settings::ai_may`.
+pub const AI_FEATURES: &[&str] = &["assistant", "models", "web_answers", "translate", "picture_search"];
 
 /// key, kind, default (as text). The only settings the pages can change.
 pub const SCHEMA: &[(&str, Kind, &str)] = &[
@@ -208,6 +212,30 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("leak_check", Kind::Bool, "false"),
     ("new_site_warn", Kind::Bool, "false"),
     ("secure_dns", Kind::Choice(&["off", "quad9", "cloudflare", "family"]), "off"),
+    // AI Controls: the one switch for every AI feature, those blocked one by one, and those let through.
+    ("ai_block", Kind::Bool, "false"),
+    ("ai_off", Kind::List(AI_FEATURES), ""),
+    ("ai_allowed", Kind::List(AI_FEATURES), ""),
+    // Personalization Studio. An empty colour means the theme's own.
+    ("c_bg", Kind::Text(7), ""),
+    ("c_bar", Kind::Text(7), ""),
+    ("c_tab", Kind::Text(7), ""),
+    ("c_line", Kind::Text(7), ""),
+    ("c_text", Kind::Text(7), ""),
+    ("density", Kind::Choice(&["compact", "comfortable", "spacious"]), "comfortable"),
+    ("ui_font", Kind::Choice(&["segoe", "bahnschrift", "verdana", "georgia", "consolas"]), "segoe"),
+    ("tab_mark", Kind::Choice(&["none", "line", "underline", "glow"]), "none"),
+    ("high_contrast", Kind::Bool, "false"),
+    ("toolbar_order", Kind::Text(60), ""),
+    ("show_gaming_btn", Kind::Bool, "true"),
+    ("rgb_lights", Kind::Bool, "true"),
+    ("default_ask", Kind::Bool, "true"),
+    ("default_later", Kind::Text(8), ""),
+    ("show_profile_btn", Kind::Bool, "true"),
+    ("looks", Kind::Text(16000), ""),
+    ("scare_guard", Kind::Bool, "true"),
+    ("defender_downloads", Kind::Bool, "true"),
+    ("report_offer", Kind::Bool, "true"),
     // Thoren AI, the helper that runs on this PC (ai.rs).
     ("thoren_ai", Kind::Bool, "false"),
     // Yes was said to the AI in the welcome: the panel opens at the next start.
@@ -551,11 +579,49 @@ impl Settings {
         Value::Object(m)
     }
 
+    /// Whether an AI feature may run. With "Block AI Enhancements" on, only the ones you let through
+    /// by name; a feature added later is in no list, so it starts blocked.
+    pub fn ai_may(&self, feature: &str) -> bool {
+        let named = |key: &str| self.map.get(key).and_then(Value::as_str).is_some_and(|list| list.split(',').any(|f| f == feature));
+        if self.map.get("ai_block").and_then(Value::as_bool).unwrap_or(false) {
+            named("ai_allowed")
+        } else {
+            !named("ai_off")
+        }
+    }
+
+    /// The AI feature a setting belongs to. Blocked, the setting reads as off; what you chose is kept.
+    fn behind(key: &str) -> Option<&'static str> {
+        match key {
+            "thoren_ai" | "ai_setup_due" => Some("assistant"),
+            "ai_web" => Some("web_answers"),
+            "translate_offer" => Some("translate"),
+            "ai_engine" => Some("models"),
+            _ => None,
+        }
+    }
+
     pub fn b(&self, key: &str) -> bool {
+        if Self::behind(key).is_some_and(|f| !self.ai_may(f)) {
+            return false;
+        }
         self.map.get(key).and_then(Value::as_bool).unwrap_or(false)
     }
     pub fn s(&self, key: &str) -> &str {
+        if key == "ai_engine" && !self.ai_may("models") {
+            return "basic";
+        }
         self.map.get(key).and_then(Value::as_str).unwrap_or("")
+    }
+
+    /// The settings as the browser's own pages should show them.
+    pub fn shown_json(&self) -> Value {
+        let mut all = self.to_json();
+        for key in ["thoren_ai", "ai_setup_due", "ai_web", "translate_offer"] {
+            all[key] = json!(self.b(key));
+        }
+        all["ai_engine"] = json!(self.s("ai_engine"));
+        all
     }
     pub fn n(&self, key: &str) -> i64 {
         self.map.get(key).and_then(Value::as_i64).unwrap_or(0)
@@ -781,6 +847,24 @@ pub fn tunnel_allowed(host: &str) -> bool {
     v.get(host).and_then(Value::as_u64).is_some_and(|until| until == 0 || until > now_secs())
 }
 
+/// The tunnel addresses trusted right now.
+pub fn tunnels() -> Vec<String> {
+    let map = std::fs::read_to_string(tunnel_file()).ok().and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default();
+    map.keys().filter(|host| tunnel_allowed(host)).cloned().collect()
+}
+
+/// Stops trusting one tunnel address, or all of them.
+pub fn forget_tunnels(host: Option<&str>) {
+    let mut map = std::fs::read_to_string(tunnel_file()).ok().and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default();
+    match host {
+        Some(h) => {
+            map.remove(h);
+        }
+        None => map.clear(),
+    }
+    let _ = std::fs::write(tunnel_file(), Value::Object(map).to_string());
+}
+
 /// Remembers an address for `days` days, or for good when `days` is 0. Old entries are dropped.
 pub fn allow_tunnel(host: &str, days: u64) {
     let mut map = std::fs::read_to_string(tunnel_file()).ok().and_then(|t| serde_json::from_str::<serde_json::Map<String, Value>>(&t).ok()).unwrap_or_default();
@@ -971,6 +1055,24 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn one_switch_blocks_every_ai_feature() {
+        let mut s = Settings::default();
+        assert!(AI_FEATURES.iter().all(|f| s.ai_may(f)));
+        s.set_any("thoren_ai", &json!(true));
+        s.set_any("ai_engine", &json!("claude"));
+        s.set_any("ai_block", &json!(true));
+        assert!(AI_FEATURES.iter().all(|f| !s.ai_may(f)) && !s.ai_may("something_new"));
+        assert!(!s.b("thoren_ai") && !s.b("translate_offer") && s.s("ai_engine") == "basic");
+        // What was chosen is kept for when the switch goes off again.
+        assert_eq!(s.to_json()["thoren_ai"], json!(true));
+        s.set_any("ai_allowed", &json!("translate"));
+        assert!(s.ai_may("translate") && !s.ai_may("assistant"));
+        s.set_any("ai_block", &json!(false));
+        s.set_any("ai_off", &json!("models"));
+        assert!(s.ai_may("assistant") && !s.ai_may("models") && s.b("thoren_ai") && s.s("ai_engine") == "basic");
+    }
+
     #[test]
     fn companion_save_refuses_junk() {
         assert!(!save_companion("not json"));

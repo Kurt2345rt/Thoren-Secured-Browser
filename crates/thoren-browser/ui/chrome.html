@@ -111,8 +111,11 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #zoomchip.show { display: block; }
 #bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #bat:hover { background: var(--hover); }
-#who span { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
-#who img { width: 100%; height: 100%; object-fit: cover; }
+#who { padding: 0; }
+#who span { flex: none; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
+#who img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+/* A picture in the bars is part of its button: it cannot be picked up and dragged out. */
+#toolbar img, #strip img, #bookmarks img, #toolbar svg { -webkit-user-drag: none; user-select: none; }
 /* Another profile was picked: its window is on the way. */
 #who.going span { animation: going .5s ease-in-out infinite alternate; }
 @keyframes going { to { opacity: .25; } }
@@ -187,7 +190,13 @@ body.focusing #edge { display: block; }
 /* Tabs are down the side: the window buttons move into the toolbar. */
 body.vtabs #strip { display: none; }
 body.vtabs #wc { height: 32px; margin-right: -8px; }
-body.vtabs #movegrip { display: block; }
+body.vtabs #movegrip { display: block; width: 3px; }
+/* With no tab strip everything shares one row, so it is packed tight and the address bar gets the room. */
+body.vtabs #toolbar { gap: 1px; }
+body.vtabs #toolbar > .icon { width: 30px; }
+body.vtabs #toolbar > .sep { display: none; }
+body.vtabs #omni { margin: 0 2px 0 4px; }
+body.vtabs #toolbar > #wc button { width: 36px; }
 #movegrip { display: none; width: 36px; height: 100%; flex: none; }
 /* The column of tabs itself. */
 #collapse { display: none; }

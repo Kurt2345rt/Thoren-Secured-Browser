@@ -2,17 +2,17 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "The basic AI is much better: it follows on from what you just said (\"are you sure?\", \"why?\", \"turn it off\"), understands misspelling, plays games, writes little stories and knows more without going online. Still a small helper, not a big AI.",
-    "It can also set timers and keep notes, be taught your own answers, and remember past chats if you turn that on.",
-    "Stronger pop-up blocking, risky app links are blocked, and ad hiding no longer slows a page while it loads.",
-    "More on the right-click menu: define a word, read aloud, Google Lens for pictures, copy a clean address, save as PDF, night mode and more.",
-    "Your companion on websites: drag it to any corner, look after it right in its card, and hear it talk (you can mute it). Shake it if you dare.",
-    "Also: clearer forms for each animal, a nap gives 50 energy, energy drinks, its age, and the Cast button now stays on its video.",
+    "Privacy and security is one page with tabs and three protection levels: Less secured, Default and Highly secured. Fake virus pages are blocked, downloads get a Microsoft Defender check, and you can view a site's certificate.",
+    "AI Controls: one switch blocks every AI feature, or allow them one by one.",
+    "Personalization Studio: your own colours, Compact or Spacious, fonts, saved looks, and a toolbar you arrange by dragging. RGB lights can be switched off.",
+    "A softer light theme, and new living wallpapers: Live sky (follows your clock), Golden sunset, Sunny clouds and Balloons.",
+    "Search in Settings jumps to the setting. Closing your last tab offers a new one, and Thoren can ask to be your main browser.",
+    "Fixes: toolbar clipping, the close button with side tabs, a tighter toolbar, flicker, feeding a napping companion, and more.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.5";
+pub const FOR: &str = "2.0.0.6";
 
 #[cfg(test)]
 mod tests {

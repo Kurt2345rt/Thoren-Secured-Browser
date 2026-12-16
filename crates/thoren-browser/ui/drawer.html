@@ -342,7 +342,8 @@ function choose() {
     (have ? '<div class="two">' + (using === 'claude' ? '' : '<button class="btn primary" data-aiuse="claude">Use Claude</button>') + post1('Remove key', 'ai-forget-key') + '</div>' :
       '<input class="find" id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Paste your key (sk-ant-\u2026)" value="' + esc(keyDraft) + '"><div class="two"><button class="btn" id="aisave">Save key</button>' + post1('Get a key', 'ai-key-page') + '</div>' +
       '<p class="muted">The key is encrypted by Windows and kept on this PC.</p>') + '</div>';
-  return '<div class="aiwrap">' + head('Thoren AI', 'Choose what answers', '<button class="btn" data-aiview="chat">Back</button>') + '<div>' + freeCard(using) + claude +
+  const blocked = setup && setup.blocked;
+  return '<div class="aiwrap">' + head('Thoren AI', 'Choose what answers', '<button class="btn" data-aiview="chat">Back</button>') + '<div>' + (blocked ? '<div class="card"><p>Bigger AI models are blocked in AI Controls.</p></div>' : freeCard(using) + claude) +
     '<div class="card"><div class="pick"><b>Basic helper</b>' + tag('basic') + '</div><p>No model: short commands and page tools only.</p>' + (using === 'basic' ? '' : '<div class="two"><button class="btn" data-aiuse="basic">Use basic</button></div>') + '</div></div></div>';
 }
 
@@ -378,7 +379,7 @@ function ai() {  // Off until asked for: the panel says what it is and has the s
     else { wantChats(); if (chats && chats.length) memory = '<h4 class="pchats">Go back to a chat</h4>' + chats.slice(0, 3).map(chatRow).join(''); }
   }
   const empty = '<div class="aihello">' + face + '<h2>How can I help' + (S.profile && !/^Person \d+$/.test(S.profile.name) ? ', ' + esc(S.profile.name) : '') + '?</h2><p>' + (engine() === 'claude' ? 'Ask anything. Your questions are answered by Claude.' : engine() === 'local' ? 'Ask anything. It is answered on this PC.' : 'Ask in your own words. What you type stays on this PC.') + '</p>' +
-    (smart ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + memory + '<div class="ideas">' +
+    (smart || (setup && setup.blocked) ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + memory + '<div class="ideas">' +
     (smart ? AI_SMART : AI_IDEAS).map(([art, ask, note]) => '<button class="idea" data-ai="' + ask + '">' + AI_ART[art] + '<b>' + ask + '</b><span>' + note + '</span></button>').join('') + '</div></div>';
   const talk = AI.map((m, i) => m.me ? '<div class="msg me"><div class="say">' + esc(m.text) + '</div>' + (m.page ? '<small>with the page on ' + esc(m.page) + '</small>' : '') + '</div>' :
     '<div class="msg">' + face + '<div class="from"><div class="say md' + (m.failed ? ' failed' : '') + '" data-msg="' + i + '">' + (m.steps || []).map((s) => '<small class="muted did">' + esc(s) + '</small>').join('') + (m.live && !m.text ? '<span class="dots"><i></i><i></i><i></i></span>' + (m.thinking || m.waking ? '<small class="muted waking">' + (m.thinking ? 'Thinking' : 'Starting the model on your PC') + '\u2026</small>' : '') : md(m.text)) + '</div>' + (m.live ? '' : '<div class="acts">' +

@@ -59,3 +59,7 @@ You can clear history in Settings, delete a profile, and remove the AI from its 
 ## Changes and questions
 
 When this policy changes, the "What's new" screen says so after the update. Questions can be asked at github.com/Kurt2345rt/Thoren-Secured-Browser.
+
+## Security Center
+
+What Thoren stopped (the time, the kind of thing and the site's name, never the full address) is listed in a file on this PC, at most 100 entries, and you can clear it. Private tabs are not listed. Scare page detection runs on this PC. "View certificate" writes the site's public certificate to a temporary file and opens Windows' own viewer. "Report this site" opens Google's Safe Browsing report form with the address filled in; nothing is sent until you send it there. Downloaded programs can be checked by the Microsoft Defender already on your PC.

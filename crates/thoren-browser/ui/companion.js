@@ -1463,9 +1463,11 @@
     const fx = effectsOf(f), p = cur(), fav = p && f.id === p.fav && p.favSeen, dis = p && f.id === p.dis && p.disSeen;
     const eff = [['Mood', fx.joy], ['Full', fx.full], ['Water', fx.water], ['Energy', fx.energy], ['Health', fx.health], ['Clean', fx.clean], ['Sugar', fx.sugar]].filter((e) => Math.round(e[1]) !== 0)
       .map(([n, v]) => `<span class="${(n === 'Sugar' ? v > 20 : v < 0) ? 'dn' : 'up'}">${n} ${v > 0 ? '+' : ''}${Math.round(v)}</span>`).join('');
+    const asleep = !!p && isSleeping(p);
     return `<div class="cdetail dr${f.rar}"><div class="cd1"><div class="cdi">${foodIcon(f)}</div><div><b>${esc(f.name)}</b><small>${rarLabel(f)}${f.mix ? '' : ' · ' + esc(CATS.find((c) => c[0] === f.cat)[1])} · +${f.xp} growth${fav ? ' · favourite' : ''}${dis ? ' · dislikes it' : ''}</small></div></div>
       <div class="ctr">${traitChips(f)}</div><div class="ceff">${eff}</div><p class="ctip">${esc(tipOf(f))}</p>
-      ${mode === 'feed' ? `<div class="cbtns"><button class="cmain" data-do="feed">Feed ${esc(p.name)}</button><button data-do="kit">Use in Kitchen</button></div>` : ''}</div>`;
+      ${mode === 'feed' && asleep ? `<p class="cnap">${esc(p.name)} is napping and cannot eat. ${esc(careLeft(p, 'nap').txt)}.</p>` : ''}
+      ${mode === 'feed' ? `<div class="cbtns"><button class="cmain" data-do="${asleep ? 'wakefeed' : 'feed'}">${asleep ? 'Wake and feed' : 'Feed'} ${esc(p.name)}</button><button data-do="kit">Use in Kitchen</button></div>` : ''}</div>`;
   }
   const sortIds = (ids) => ids.sort((a, b) => food(b).rar - food(a).rar || food(a).name.localeCompare(food(b).name));
   function feedHTML() {
@@ -1710,6 +1712,8 @@
     if (d.pick) { sel = sel === d.pick ? '' : d.pick; return updBody(); }
     if (d.fcat) { feedCat = d.fcat; return updBody(); }
     if (d.do === 'feed') return feed(sel);
+    // Waking redraws the panel, so the food chosen is kept by hand.
+    if (d.do === 'wakefeed') { const id = sel; care('nap'); sel = id; return feed(id); }
     if (d.do === 'kit') { tab = 'kitchen'; slotA = slotB = ''; placeSlot(sel); renderTabs(); return updBody(); }
     if (d.do === 'fuse') return fuse();
     if (d.do === 'clear') { slotA = slotB = ''; note = ''; return updBody(); }

@@ -265,7 +265,10 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .po input { accent-color: var(--accent-2, #22c5eb); margin: 0; flex: none; }
 .po span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #ask .ntext { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
-.nfoot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--raised), #000 14%); }
+/* "Don't ask again" is a quiet link on the left, so the two real choices have room. */
+.nbtn.quiet { order: -1; margin-right: auto; min-width: 0; padding: 0 2px; border-color: transparent; background: transparent; color: var(--sub); font-weight: 500; }
+.nbtn.quiet:hover:enabled { background: transparent; color: var(--text); text-decoration: underline; }
+.nfoot { flex-wrap: wrap; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--raised), #000 14%); }
 .never { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-size: 12px; color: var(--sub); cursor: pointer; }
 .nin .never { margin-top: 12px; }
 .never input { width: 15px; height: 15px; margin: 0; accent-color: var(--gold); }
@@ -753,7 +756,7 @@ const note = (name, title, body, foot, sign) => '<div class="nt"><div class="nin
 window.showAsk = (o) => {
   mode = 'ask'; show('ask');
   $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>' + (o.pick || []).filter((p) => p.items.length).map((p) => '<div class="pk"><b>' + esc(p.label) + '</b>' + [''].concat(p.items).map((n, i) => '<label class="po" title="' + esc(n || 'Default') + '"><input type="radio" name="pick-' + p.key + '" value="' + esc(n) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(n || 'Default (set in Windows)') + '</span></label>').join('') + '</div>').join('') + (o.check ? '<label class="never"><input type="checkbox" id="askchk"> ' + esc(o.check) + '</label>' : ''),
-    o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
+    o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : /-never$/.test(b.cmd) ? ' quiet' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
   // The window is made as tall as the words need.
   post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
 };
@@ -836,13 +839,13 @@ window.showDevWarn = () => {
   $('devno').onclick = () => post({ cmd: 'close' });
   $('devyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'devtools-ok', never: $('devnever').checked }); };
 };
-// "Close the browser?", for X and Alt+F4.
-window.showClose = (tabs) => {
+// "Close the browser?", for X and Alt+F4. Closing the last tab offers a new one instead.
+window.showClose = (tabs, last) => {
   window.reset();
   mode = 'closeask'; show('closeask');
-  $('closeask').innerHTML = note('Thoren', 'Close Thoren Browser?', '<p class="ntext">' + (tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>',
-    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label><button id="closeyes" class="nbtn">Close</button><button id="stay" class="nbtn go">Keep browsing</button>');
-  $('stay').onclick = () => post({ cmd: 'close' });
+  $('closeask').innerHTML = note('Thoren', last ? 'That was your last tab' : 'Close Thoren Browser?', '<p class="ntext">' + (last ? 'Open a fresh one, or leave Thoren?' : tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>',
+    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label><button id="closeyes" class="nbtn">' + (last ? 'Exit Thoren' : 'Close') + '</button><button id="stay" class="nbtn go">' + (last ? 'Open a new tab' : 'Keep browsing') + '</button>');
+  $('stay').onclick = () => post({ cmd: last ? 'close-newtab' : 'close' });
   $('closeyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'close-ok', never: $('closenever').checked }); };
   setTimeout(() => { if (mode === 'closeask') $('stay').focus(); }, 30);
 };

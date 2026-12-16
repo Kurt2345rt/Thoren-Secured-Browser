@@ -76,6 +76,7 @@ impl App {
                 self.run_as_click(tab, &format!("(()=>{{{VIDEO}v.playbackRate={}}})()", rate.clamp(0.25, 4.0)));
             }
             "night" => self.tab_script(tab, NIGHT),
+            "lens" if !self.settings.ai_may("picture_search") => {}
             "lens" => {
                 let what: String = url::form_urlencoded::byte_serialize(arg.as_bytes()).collect();
                 self.open_tab_from(&format!("https://lens.google.com/uploadbyurl?url={what}"), private, false, true, None);

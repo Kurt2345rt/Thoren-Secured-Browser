@@ -7,7 +7,7 @@ use tao::event::{ElementState, MouseButton};
 use tao::window::CursorIcon;
 use wry::{Rect, WebView, WebViewExtWindows};
 
-use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB, BOOKMARKS_H, STRIP_H, TOOLBAR_H};
+use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB, BOOKMARKS_H};
 
 /// The strip left at the top in focus mode. Pointing at it brings the toolbar back.
 pub const FOCUS_H: f64 = 6.0;
@@ -64,9 +64,10 @@ impl App {
 
     /// The tab strip, toolbar and bookmarks bar when they are all showing.
     pub(crate) fn bar_h(&self) -> f64 {
-        let strip = if self.vertical() { 0.0 } else { STRIP_H };
+        let (tall, bar) = crate::looks::heights(self.settings.s("density"));
+        let strip = if self.vertical() { 0.0 } else { tall };
         let marks = if self.settings.b("show_bookmarks_bar") && !self.settings.bookmarks.is_empty() { BOOKMARKS_H } else { 0.0 };
-        strip + TOOLBAR_H + marks
+        strip + bar + marks
     }
 
     /// Where pages start. The toolbar that appears in focus mode floats over them.

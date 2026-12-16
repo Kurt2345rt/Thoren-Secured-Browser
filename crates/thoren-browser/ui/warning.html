@@ -37,6 +37,7 @@ body.t #tun { display: block; }
   </div>
   <div id="more"><p>If you are sure this site is safe, you can open it for this browsing session. Never enter a password or payment details on a site you were warned about.</p>
     <button class="btn link" id="go">Open the site anyway (not recommended)</button></div>
+  <div id="rep" style="display:none"><button class="btn link" id="report">Report this site as dangerous</button><p style="font-size:12px;color:var(--muted)">Opens Google's free Safe Browsing report form with this address filled in. Nothing is sent until you press send there.</p></div>
   <p class="by">Thoren Site Watch</p>
 </main>
 <script>
@@ -58,6 +59,9 @@ document.getElementById('tunbtn').onclick = () => {
   if (!document.getElementById('sure').checked) return;
   post({ cmd: 'proceed', url: u, days: +document.querySelector('input[name=how]:checked').value });
 };
+window.canReport = () => { document.getElementById('rep').style.display = ''; };
+document.getElementById('report').onclick = () => post({ cmd: 'report-site', url: u });
+post({ cmd: 'report-ask' });
 document.getElementById('adv').onclick = () => document.getElementById('more').classList.toggle('show');
 document.getElementById('go').onclick = () => post({ cmd: 'proceed', url: u });
 </script>

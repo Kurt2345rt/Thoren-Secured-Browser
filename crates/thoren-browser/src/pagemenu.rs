@@ -2,6 +2,7 @@
 //! copy, paste, spelling, inspect), and the features behind those rows: translating, QR codes,
 //! casting, blocking an element and pasting where a site forbids it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -141,6 +142,11 @@ fn as_address(text: &str) -> Option<String> {
     }
     let host = t.split(['/', '?', '#']).next()?;
     let (name, end) = host.rsplit_once('.')?;
+    // "mmsys.cpl" or "setup.exe" on their own are files on a PC, not websites.
+    const FILES: &[&str] = &["cpl", "msc", "exe", "dll", "msi", "ini", "sys", "bat", "cmd", "reg", "lnk", "txt", "log", "png", "jpg", "jpeg", "gif", "pdf", "doc", "docx", "xls", "xlsx", "json", "xml", "dat", "tmp", "scr", "vbs"];
+    if host.len() == t.len() && FILES.iter().any(|f| end.eq_ignore_ascii_case(f)) {
+        return None;
+    }
     (!name.is_empty() && !name.contains('@') && end.len() >= 2 && end.chars().all(|c| c.is_ascii_alphabetic())).then(|| format!("https://{t}"))
 }
 
@@ -150,6 +156,15 @@ fn short(text: &str, max: usize) -> String {
 }
 
 /// Adds our rows just above "Inspect".
+/// Which rows that AI Controls can block are shown. The menu is built where the settings are not.
+static PICTURE_SEARCH: AtomicBool = AtomicBool::new(true);
+static TRANSLATE: AtomicBool = AtomicBool::new(true);
+
+pub fn ai_rows(settings: &store::Settings) {
+    PICTURE_SEARCH.store(settings.ai_may("picture_search"), Ordering::Relaxed);
+    TRANSLATE.store(settings.ai_may("translate"), Ordering::Relaxed);
+}
+
 pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopProxy<Ev>) {
     let Ok(core11) = core.cast::<ICoreWebView2_11>() else { return };
     let Ok(env) = core.cast::<ICoreWebView2_2>().and_then(|c| unsafe { c.Environment() }).and_then(|e| e.cast::<ICoreWebView2Environment9>()) else { return };
@@ -213,16 +228,23 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
             }
             if on_picture && store::is_web_url(&source) {
                 rows.push(("", String::new(), String::new()));
-                rows.push(("lens", source.clone(), "Search this picture with Google Lens".into()));
+                if PICTURE_SEARCH.load(Ordering::Relaxed) {
+                    rows.push(("lens", source.clone(), "Search this picture with Google Lens".into()));
+                }
             }
             if editable {
                 rows.push(("forcepaste", String::new(), "Paste even if the site blocks it".into()));
             }
             if link.is_empty() && selection.is_empty() && !editable && web_page && !on_video {
                 rows.push(("deep", String::new(), "Deep scan this page with Thoren".into()));
+                if page.starts_with("https://") {
+                    rows.push(("cert", String::new(), "View this site's certificate".into()));
+                }
                 rows.push(("", String::new(), String::new()));
                 rows.push(("reader", String::new(), "Reader and read aloud".into()));
-                rows.push(("translate", page.clone(), format!("Translate page to {language}")));
+                if TRANSLATE.load(Ordering::Relaxed) {
+                    rows.push(("translate", page.clone(), format!("Translate page to {language}")));
+                }
                 rows.push(("later-page", page.clone(), "Read this page later".into()));
                 rows.push(("qr", page.clone(), "Create QR code for this page".into()));
                 rows.push(("cast", String::new(), "Cast to a TV or phone\u{2026}".into()));
@@ -481,6 +503,7 @@ impl App {
             "translate-text" => self.open_tab_from(&translate_text_url(arg, &to), private, false, true, None),
             "translate" => { self.translate_from.clear(); self.translate_here(tab, &to) }
             "deep" => self.deep_scan_page(tab),
+            "cert" => self.show_certificate(tab),
             "reader" => self.reader_view(tab),
             "ocr" => { self.ocr_direct = None; self.start_ocr() }
             "ocr-pic" => {
@@ -659,7 +682,7 @@ mod tests {
     fn highlighted_addresses_are_told_apart_from_words() {
         assert_eq!(as_address("example.com/page").as_deref(), Some("https://example.com/page"));
         assert_eq!(as_address(" https://a.test/ ").as_deref(), Some("https://a.test/"));
-        for words in ["hello world", "e.g", "me@example.com", "3.14"] {
+        for words in ["hello world", "e.g", "me@example.com", "3.14", "mmsys.cpl", "setup.exe", "notes.txt"] {
             assert_eq!(as_address(words), None, "{words}");
         }
     }

@@ -34,6 +34,23 @@ fn judge(path: &Path) -> (PathBuf, &'static str, String) {
     }
 }
 
+/// A program gets a second opinion from the Defender engine already on the PC. It only reports here;
+/// a file it names is put out of use the same way as one Thoren names.
+fn second_look(found: (PathBuf, &'static str, String)) -> (PathBuf, &'static str, String) {
+    let (path, state, why) = found;
+    let program = path.extension().is_some_and(|e| PROGRAMS.iter().any(|p| e.eq_ignore_ascii_case(p)));
+    if state == "blocked" || !program || !thoren_core::defender::available() {
+        return (path, state, why);
+    }
+    if !thoren_core::defender::scan_file(&path).0 {
+        return (path, state, why);
+    }
+    match defang(&path) {
+        Ok(moved) => (moved, "blocked", "Microsoft Defender says this file is a threat.".into()),
+        Err(_) => (path, "warning", "Microsoft Defender says this file is a threat. Delete it and do not open it.".into()),
+    }
+}
+
 /// Files that can run or change things when opened.
 const PROGRAMS: &[&str] = &["exe", "msi", "msix", "appx", "bat", "cmd", "ps1", "vbs", "js", "jar", "scr", "com", "lnk", "reg", "hta", "iso", "img"];
 
@@ -57,7 +74,7 @@ fn wait_until_readable(path: &Path) -> bool {
 }
 
 /// Runs in the background; the result arrives as `Ev::Scanned`.
-pub fn check(path: PathBuf, url: String, proxy: EventLoopProxy<Ev>) {
+pub fn check(path: PathBuf, url: String, defender: bool, proxy: EventLoopProxy<Ev>) {
     static SIGNATURES: Once = Once::new();
     std::thread::spawn(move || {
         let scan_path = path.clone();
@@ -70,7 +87,8 @@ pub fn check(path: PathBuf, url: String, proxy: EventLoopProxy<Ev>) {
                     "Download finished, but the file was still busy during scanning. Verify it before opening.".to_string(),
                 );
             }
-            judge(&scan_path)
+            let found = judge(&scan_path);
+            if defender { second_look(found) } else { found }
         }));
 
         let (now, mut state, mut why) = match outcome {

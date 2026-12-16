@@ -132,6 +132,47 @@ mark { background: var(--accent-soft); color: var(--accent-2); border-radius: 3p
 }
 .row .t span.secret { font-family: Consolas, monospace; letter-spacing: .5px; color: var(--text); user-select: text; overflow-wrap: anywhere; }
 .row .t span.also { color: #ffb547; }
+input[data-colour] { width: 40px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); opacity: 1; cursor: pointer; flex: none; }
+.val { white-space: nowrap; }
+input[data-colour] ~ .val { width: auto; }
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 900px) { .levels { grid-template-columns: 1fr; } }
+.level { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel); border: 2px solid var(--line-soft); color: var(--text); transition: border-color var(--dur), transform var(--dur); }
+.level:hover { border-color: var(--line); }
+.level.on { border-color: var(--accent); background: var(--accent-soft); }
+.level b { font-size: 14.5px; }
+.level span { color: var(--sub); font-size: 12px; line-height: 1.45; }
+.level ul { margin: 2px 0; padding-left: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+.level em { margin-top: auto; font-style: normal; font-weight: 600; font-size: 12px; color: var(--accent-2); }
+.sec.jump { animation: jumpin calc(var(--dur) * 2.2) cubic-bezier(.2,.8,.2,1) both; }
+@keyframes jumpin { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+.u.flash { animation: flash 1.8s ease-out 1; }
+.card > .u.flash { margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
+.card > .u.flash:first-child { border-radius: 10px 10px 0 0; }
+.card > .u.flash:last-child { border-radius: 0 0 10px 10px; }
+@keyframes flash { 0%, 45% { background: var(--accent-soft); } 100% { background: transparent; } }
+[data-sec] .u { cursor: pointer; }
+input[data-colour]::-webkit-color-swatch-wrapper { padding: 2px; }
+input[data-colour]::-webkit-color-swatch { border: 1px solid #8886; border-radius: 6px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; border-bottom: 1px solid var(--line-soft); }
+.subtabs button { height: 38px; padding: 0 14px; color: var(--sub); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.tbhint { margin: 12px 0 8px; color: var(--muted); }
+.tbmock { display: flex; align-items: center; gap: 3px; height: 44px; padding: 0 8px; border-radius: 10px; background: var(--deep); border: 1px solid var(--line-soft); overflow: hidden; }
+.tbmock.compact { height: 38px; }
+.tbmock.spacious { height: 50px; }
+.tbmock svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tbfix { width: 28px; flex: none; display: flex; justify-content: center; color: var(--muted); }
+.tbomni { flex: 1; min-width: 40px; height: 28px; margin: 0 6px; padding: 0 12px; border-radius: 15px; background: var(--field); display: flex; align-items: center; gap: 8px; color: var(--sub); white-space: nowrap; overflow: hidden; }
+.tbomni img { width: 14px; height: 14px; }
+.tbmove { position: relative; display: flex; gap: 6px; flex: none; }
+.tbbtn { width: 32px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; border-radius: 9px; border: 1px dashed var(--line); color: var(--sub); cursor: grab; touch-action: none; }
+.tbbtn:hover { background: var(--hover); color: var(--text); }
+.tbbtn.lift { position: relative; z-index: 2; cursor: grabbing; border: 1px solid var(--accent); background: var(--raised); color: var(--text); box-shadow: 0 6px 16px #0008; }
+.tbshow { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
+.tbchip { display: inline-flex; align-items: center; gap: 10px; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--field); }
+.btn:disabled { opacity: .4; cursor: default; }
 </style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
 <body>
@@ -150,14 +191,20 @@ mark { background: var(--accent-soft); color: var(--accent-2); border-radius: 3p
 <script>
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
+window.__theme = () => {
+  const old = $('themecss'), next = old.cloneNode();
+  next.href = '/theme.css?' + Date.now();
+  next.onload = () => old.remove();
+  old.removeAttribute('id');
+  old.after(next);
+};
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
 const SECTIONS = [
   ['start', 'Get started', ic('<path d="M13 3L4 14h7l-1 7 9-11h-7z"/>')],
   ['appearance', 'Appearance', ic('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>')],
-  ['shields', 'Shields', ic('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>')],
   ['privacy', 'Privacy and security', ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')],
+  ['ai', 'AI Controls', ic('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M4 20L20 4"/>')],
   ['passwords', 'Passwords', ic('<circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/>')],
   ['languages', 'Translate', ic('<path d="M4 5h9M8.5 3v2M11 5c-1 4-4 7-7 8.5M6 9c1.5 2.5 3.5 4 6 5M12 21l4.5-10L21 21M13.7 17.5h5.6"/>')],
   ['extensions', 'Extensions', ic('<path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/>')],
@@ -247,7 +294,7 @@ const LANGUAGES = [['en', 'English'], ['tl', 'Filipino'], ['es', 'Spanish'], ['f
 const sw = (k) => '<div class="sw' + (S.settings[k] ? ' on' : '') + '" data-sw="' + k + '"></div>';
 /* The background choices, in two groups. */
 const BACKGROUNDS = [
-  ['Animated', [['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
+  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
   ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
 ];
 const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
@@ -265,7 +312,44 @@ const seg = (k, opts) => '<div class="seg">' + opts.map(([v, l]) => '<button dat
 const card = (...r) => '<div class="card">' + r.join('') + '</div>';
 const head = (t, lead) => '<h1>' + t + '</h1><p class="lead">' + lead + '</p>';
 
+/* One press sets the protection switches together. */
+const LEVELS = [
+  ['less', 'Less secured', 'Fewer things get in the way. Harmful sites and downloads are still checked, and ads still blocked.', ['Harmful site and download checks', 'Ad and pop-up blocking']],
+  ['default', 'Default', 'The balance Thoren comes with. Right for most people.', ['Everything in Less secured', 'HTTPS first and tracker protection', 'Warnings for risky links and addresses']],
+  ['high', 'Highly secured', 'The most careful. Some sites and video calls may need a switch turned back.', ['Everything in Default', 'Camera, location and autoplay blocked', 'Secure DNS (after a restart)', 'Looks up how new a site is at rdap.org']],
+];
+const levelCards = (now) => '<div class=\"levels u\" data-kw=\"protection level preset less secured default highly strict security\">' + LEVELS.map(([id, name, lead, has]) =>
+  '<button class=\"level' + (now === id ? ' on' : '') + '\" data-level=\"' + id + '\" aria-pressed=\"' + (now === id) + '\"><b>' + name + '</b><span>' + lead + '</span><ul>' + has.map((h) => '<li>' + h + '</li>').join('') + '</ul><em>' + (now === id ? 'In use' : 'Use this') + '</em></button>').join('') +
+  '</div>' + (now === 'custom' ? '<p class=\"lead\">You have changed some switches yourself, so none of these is marked. Pick one to set them all again.</p>' : '');
+const buttonOrder = () => [...new Set((S.settings.toolbar_order || '').split(',').concat(['shields', 'gx', 'bmk', 'dl', 'who']))].filter((b) => ['shields', 'gx', 'bmk', 'dl', 'who'].includes(b));
+/* Two big pages keep their parts under tabs; older links still land on the right one. */
+const TABS = { appearance: [['themes', 'Themes'], ['studio', 'Personalization Studio'], ['newtab', 'New tab page']],
+  privacy: [['security', 'Security'], ['shields', 'Shields'], ['privacy', 'Privacy'], ['sites', 'Site permissions']] };
+const ALIAS = { shields: ['privacy', 'shields'], security: ['privacy', 'security'], studio: ['appearance', 'studio'] };
+const sub = { appearance: 'themes', privacy: 'security' };
+/* A page's parts by their headings, so they can be put on different tabs. */
+function blocks(html) {
+  const root = document.createElement('div');
+  root.innerHTML = html;
+  const out = [['', '']];
+  for (const el of [...root.children]) {
+    if (el.matches('h1, .lead')) continue;
+    if (el.tagName === 'H2') out.push([el.textContent.trim(), el.outerHTML]);
+    else out[out.length - 1][1] += el.outerHTML;
+  }
+  return out;
+}
+const pick = (list, titles) => titles.map((t) => list.filter(([title]) => title === t).map((b) => b[1]).join('')).join('');
+function tabbed(id, title, lead, shelves) {
+  // A search looks through every tab.
+  if (query) return head(title, lead) + Object.entries(shelves).map(([k, html]) => '<div data-shelf="' + k + '">' + html + '</div>').join('');
+  return head(title, lead) + '<div class="subtabs" role="tablist">' + TABS[id].map(([k, n]) => '<button role="tab" aria-selected="' + (sub[id] === k) + '" data-sub="' + k + '" class="' + (sub[id] === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' + shelves[sub[id]];
+}
 const PAGES = {
+  ai() {
+    const thoren = S.settings.ai_block && !(S.settings.ai_allowed || '').split(',').includes('assistant') ? '' : pick(blocks(PAGES.privacyAll()), ['Thoren AI']);
+    return PAGES.aiAll() + thoren;
+  },
   start() {
     const sh = S.shields;
     return head('Get started', 'Your private browser. The wolf never sleeps.') +
@@ -277,7 +361,7 @@ const PAGES = {
         row('Choose your search engine', esc(S.engineName) + ' is used right now', '<button class="btn" data-go="search">Change</button>'),
         row('Tune performance', 'Hardware acceleration, memory saver and smooth scrolling', '<button class="btn" data-go="performance">Open</button>'));
   },
-  appearance() {
+  appearanceAll() {
     const s = S.settings;
     return head('Appearance', 'Colours, tabs and the parts of the window you want to see.') +
       '<h2>Theme</h2><div class="card"><div class="themes u" data-kw="theme dark light midnight graphite colour color mode look">' + THEMES.map(([id, n, bg, pn, ac]) =>
@@ -311,9 +395,53 @@ const PAGES = {
           : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
         row('Moving background frame rate', 'Smoothest follows your screen. A lower number gives the graphics card less to do', seg('wallpaper_fps', [['15', '15'], ['30', '30'], ['60', '60'], ['max', 'Smoothest']])),
         row('Your own picture', 'A JPG, PNG, WebP, GIF or BMP from this PC', '<button class="btn" data-act="bg-choose">Choose picture</button>'),
-        slider('newtab_dim', 'Darken the background', 'Makes the text easier to read on scenes and pictures', 0, 80, 5, '%'));
+        slider('newtab_dim', 'Soften the background', 'Darkens it in dark themes and lightens it in the light one, so text stays easy to read', 0, 80, 5, '%'));
   },
-  shields() {
+  studioAll() {
+    const s = S.settings;
+    const themed = { c_bg: '--bg', c_bar: '--panel', c_tab: '--panel', c_line: '--line', c_text: '--text' };
+    const inUse = (k) => { const v = getComputedStyle(document.documentElement).getPropertyValue(themed[k]).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : '#202124'; };
+    const colour = (k, title, text) => row(title, text, '<input type="color" data-colour="' + k + '" aria-label="' + title + ' colour" value="' + (s[k] || inUse(k)) + '">' + (s[k] ? '<button class="btn" data-clear="' + k + '">Reset</button>' : '<span class="val">Default</span>'));
+    const names = { shields: 'Shields', gx: 'Gaming mode', bmk: 'Bookmarks', dl: 'Downloads', who: 'Profiles' };
+    const flags = { shields: 'show_shields_btn', gx: 'show_gaming_btn', bmk: 'show_bookmarks_btn', dl: 'show_downloads_btn', who: 'show_profile_btn' };
+    const art = (d) => '<svg viewBox="0 0 24 24">' + d + '</svg>';
+    const icons = {
+      shields: art('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+      gx: art('<path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/>'),
+      bmk: art('<path d="M6 3h12v18l-6-4-6 4z"/>'),
+      dl: art('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+      who: art('<circle cx="12" cy="9" r="3.500"/><path d="M5 20c1.2-3.6 4-5 7-5s5.800 1.400 7 5"/>'),
+    };
+    const still = (d) => '<span class="tbfix">' + art(d) + '</span>';
+    const bar = '<div class="tbmock ' + s.density + '">' + still('<path d="M19 12H5M11 18l-6-6 6-6"/>') + still('<path d="M5 12h14M13 6l6 6-6 6"/>') + still('<path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/>') +
+      (s.show_home ? still('<path d="M4 11.500L12 5l8 6.500"/><path d="M6 10v9h4v-5h4v5h4v-9"/>') : '') + '<span class="tbomni"><img src="/logo.png" alt="">thoren://settings</span><span class="tbmove" id="tbmove">' +
+      buttonOrder().filter((b) => s[flags[b]]).map((b) => '<button class="tbbtn" data-tb="' + b + '" title="' + names[b] + '" aria-label="' + names[b] + ', drag or use the arrow keys to move">' + icons[b] + '</button>').join('') +
+      '</span>' + still('<path d="M4 7h16M4 12h16M4 17h16"/>') + '</div>';
+    const shows = '<div class="tbshow">' + buttonOrder().map((b) => '<span class="tbchip">' + names[b] + sw(flags[b]) + '</span>').join('') + '<span class="tbchip">Home' + sw('show_home') + '</span></div>';
+    const editor = '<div class="u" data-kw="toolbar buttons order move hide show drag shields gaming bookmarks downloads profiles home"><p class="tbhint">Drag the outlined buttons left or right. Use the switches to show or hide them.</p>' + bar + shows + '</div>';
+    let looks = [];
+    try { looks = JSON.parse(s.looks || '[]'); } catch (e) {}
+    return head('Personalization Studio', 'Changes show on this page and the toolbar as you make them.') +
+      '<h2>Your colours</h2>' + card(
+        colour('c_bg', 'Background', 'Behind the tabs and on Thoren\'s own pages'),
+        colour('c_bar', 'Toolbar', 'The toolbar and address bar'),
+        colour('c_tab', 'Tab in front', ''),
+        colour('c_line', 'Borders', ''),
+        colour('c_text', 'Text', 'Keep it easy to read against your background')) +
+      '<h2>Comfort</h2>' + card(
+        row('Density', 'How tall the tab strip and toolbar are', seg('density', [['compact', 'Compact'], ['comfortable', 'Comfortable'], ['spacious', 'Spacious']])),
+        row('Font', 'For the browser\'s own buttons and pages', seg('ui_font', [['segoe', 'Segoe'], ['bahnschrift', 'Bahnschrift'], ['verdana', 'Verdana'], ['georgia', 'Georgia'], ['consolas', 'Consolas']])),
+        row('Mark on the tab in front', '', seg('tab_mark', [['none', 'None'], ['line', 'Top line'], ['underline', 'Underline'], ['glow', 'Outline']])),
+        tog('high_contrast', 'High contrast', 'Pure black and white with clear edges. It replaces your colours while it is on'),
+        tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects of gaming mode')) +
+      '<h2>Toolbar editor</h2>' + card(editor) +
+      '<h2>Saved looks</h2>' + card(
+        row('Save this look', 'Colours, density, tabs, toolbar and new tab background', '<input class="inp" id="lookName" maxlength="30" placeholder="Name"><button class="btn primary" data-act="look-save-now">Save</button>'),
+        ...looks.map((l) => row(esc(l.name), '', '<button class="btn" data-look="look-apply" data-name="' + esc(l.name) + '">Use</button><button class="btn danger" data-look="look-delete" data-name="' + esc(l.name) + '">Delete</button>')),
+        row('Restore default look', 'Your saved looks are kept', '<button class="btn" data-look="look-reset">Restore</button>')) +
+      '<p class="lead">Themes, accent colour, tab shape, motion and the new tab page are under Appearance.</p>';
+  },
+  shieldsAll() {
     const off = S.settings.shields_off || [], adsOk = S.settings.ads_ok || [];
     const redirs = (S.settings.redirect_block || []).map((h) => [h, 'blocked']).concat((S.settings.redirect_allow || []).map((h) => [h, 'allowed']));
     return head('Shields', 'Everything Thoren blocks on the websites you visit.') + card(
@@ -334,7 +462,7 @@ const PAGES = {
       '<h2>Sites where ads are allowed</h2><div class="card"><div class="u" data-kw="allow ads sites support youtube">' + (adsOk.length ? '<div class="chips">' + adsOk.map((h) => '<span class="chip">' + esc(h) + '<button data-rmads="' + esc(h) + '" title="Block its ads again">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields button next to the address bar to allow ads on a site.</div>') + '</div></div>' +
       '<h2>Sites with Shields turned off</h2><div class="card"><div class="u" data-kw="shields off sites exceptions allow list">' + (off.length ?'<div class="chips">' + off.map((h) => '<span class="chip">' + esc(h) + '<button data-rmsite="' + esc(h) + '" title="Turn Shields back on">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">Shields are on everywhere.</div>') + '</div></div>';
   },
-  privacy() {
+  privacyAll() {
     return head('Privacy and security', 'You decide what sites can see and what stays on this computer.') +
       (S.win ? safetyCheck() : '') +
       (S.win ? '<h2>Extra protection</h2>' + card(
@@ -345,8 +473,7 @@ const PAGES = {
         row('Secure DNS', 'Off by default. Hides which sites you look up from your Wi-Fi owner and blocks known bad ones. Needs a restart. If pages stop loading, turn it off', seg('secure_dns', [['off', 'Off'], ['quad9', 'Quad9'], ['cloudflare', 'Cloudflare']]))) +
       '<h2>Site permissions check-up</h2>' + permissions() +
       '<h2>Thoren AI</h2>' + card(
-        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key') + tog('ai_memory', 'Remember AI chats', 'Past chats stay on this PC so you can go back to them. Delete them in the AI panel. A chat used with a private tab in front is not saved')) : '') +
-        (S.settings.thoren_ai ? tog('ai_web', 'Let Thoren AI look things up on the web', 'When you ask a question it cannot answer itself, it sends only that question to DuckDuckGo and Wikipedia, reads a few pages and answers from them. Never on a kids profile. Off: it searches in a tab instead') : '') +
+        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key') + tog('ai_memory', 'Remember AI chats', 'Past chats stay on this PC so you can go back to them. Delete them in the AI panel. A chat used with a private tab in front is not saved'), S.settings.thoren_ai ? tog('ai_web', 'Let Thoren AI look things up on the web', 'When you ask a question it cannot answer itself, it sends only that question to DuckDuckGo and Wikipedia, reads a few pages and answers from them. Never on a kids profile. Off: it searches in a tab instead') : '') : '') +
       '<h2>Protection</h2>' + card(
         tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
         tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),
@@ -378,6 +505,64 @@ const PAGES = {
       '<h2>Browsing data</h2>' + card(row('Browsing history', 'See, search and remove the pages you visited (Ctrl+H)', '<button class="btn" data-act="open-history">Open</button>'),
         row('Delete history', 'Only the list of pages you visited', '<button class="btn" data-act="clear-history">Delete</button>'),
         row('Clear browsing data', 'History, cookies, cache, site storage and saved logins for all sites', '<button class="btn danger" data-act="clear-data">Clear now</button>'));
+  },
+  securityAll() {
+    const p = S.protection || { allowed: [], activity: [], secureTabs: [] }, s = S.settings;
+    const state = (on, title, text, page) => row('<i class="dot' + (on ? '' : ' warn') + '"></i>' + title, text + (on ? '' : ' (off)'), page ? '<button class="btn" data-go="' + page + '">Change</button>' : '');
+    const when = (at) => new Date(at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return head('Security Center', 'What protects you, what was stopped, and what you have let through. All of it is free and runs on this PC.') +
+      '<h2>Protection level</h2>' + levelCards(p.level) +
+      '<h2>Protections</h2>' + card(
+        state(s.site_watch, 'Harmful site blocking', 'Known phishing and malware addresses, and look-alike names', 'shields'),
+        state(s.https_only, 'Encrypted connections first', 'Tries HTTPS, and tells you when a page is not encrypted. Certificates are always checked', 'shields'),
+        state(s.block_ads, 'Ad and tracker blocking', 'Also stops pop-ups and advert redirects', 'shields'),
+        state(s.secure_dns !== 'off', 'Secure DNS', 'Encrypted address look-ups, never falling back to plain ones. Set it below', '')) +
+      '<h2>Extra guards</h2>' + card(
+        tog('scare_guard', 'Block fake virus warnings', 'Recognises scare pages that tell you to call a number or install a cleaner. Checked on this PC'),
+        tog('defender_downloads', 'Ask Microsoft Defender about downloaded programs', 'A second look by the antivirus already in Windows, after Thoren\'s own check'),
+        tog('report_offer', 'Offer to report dangerous sites', 'A button on the warning page opens Google\'s report form. Only the address is in it, and you press send')) +
+      '<h2>Certificates</h2>' + card(
+        ...(p.secureTabs.length ? p.secureTabs.slice(0, 8).map((t) => row(esc(t.site), 'Who the certificate was issued to, by whom and until when', '<button class="btn" data-cert="' + t.id + '">View certificate</button>')) : [row('No encrypted page is open', 'Open a website, then come back to see its certificate', '')]),
+        row('Certificates this PC trusts', 'Windows\' own certificate manager', '<button class="btn" data-act="cert-manager">Open</button>')) +
+      '<h2>Sites you let through</h2>' + card(
+        ...(p.allowed.length ? p.allowed.map((a) => row(esc(a.host), esc(a.label), '<button class="btn" data-allow="' + a.kind + '" data-host="' + esc(a.host) + '">Remove</button>')).concat([row('Start over', 'Take every one of these back', '<button class="btn danger" data-act="allow-clear">Remove all</button>')]) : [row('None', 'Sites you open after a warning, or turn protection off for, are listed here', '')])) +
+      '<h2>Recently stopped</h2>' + card(
+        ...(p.activity.length ? p.activity.slice(0, 20).map((a) => row(esc(a.site), esc(a.what) + ' \u00b7 ' + when(a.at), '')).concat([row('Kept on this PC only', 'Private tabs are never listed', '<button class="btn" data-act="activity-clear">Clear list</button>')]) : [row('Nothing yet', 'Blocked sites and harmful downloads show up here', '')]));
+  },
+  appearance() {
+    const a = blocks(PAGES.appearanceAll());
+    return tabbed('appearance', 'Appearance', 'How Thoren looks, and what is on the toolbar.', {
+      themes: pick(a, ['Theme', 'Accent colour', 'Tabs and toolbar', 'Motion']),
+      studio: blocks(PAGES.studioAll()).map((b) => b[1]).join(''),
+      newtab: pick(a, ['New tab page']),
+    });
+  },
+  privacy() {
+    const p = blocks(PAGES.privacyAll()), s = blocks(PAGES.securityAll());
+    const sites = ['Site permissions', 'Site permissions check-up', 'Sites you answered for downloads'], extra = ['Extra protection'];
+    return tabbed('privacy', 'Privacy and security', 'What protects you, what sites can see and what stays on this computer.', {
+      security: pick(s, ['Protection level', 'Protections', 'Extra guards']) + pick(p, extra) + pick(s, ['Certificates', 'Recently stopped']),
+      shields: blocks(PAGES.shieldsAll()).map((b) => b[1]).join(''),
+      privacy: p.filter(([title]) => !sites.concat(extra, 'Thoren AI').includes(title)).map((b) => b[1]).join(''),
+      sites: pick(p, sites) + pick(s, ['Sites you let through']),
+    });
+  },
+  aiAll() {
+    const s = S.settings, listed = (key, id) => (s[key] || '').split(',').includes(id);
+    const one = (id, name, text) => {
+      const on = s.ai_block ? listed('ai_allowed', id) : !listed('ai_off', id);
+      const state = on ? (s.ai_block ? 'Let through' : 'Allowed') : 'Blocked';
+      return row(name, text + ' \u00b7 <b>' + state + '</b>', '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + name + '" data-ai="' + id + '"></button>');
+    };
+    return head('AI Controls', 'You decide which AI features of Thoren may run. This covers Thoren\'s own features, not AI that websites or extensions run themselves.') +
+      card(tog('ai_block', 'Block AI Enhancements', 'One switch for all of it: hides the features, stops their requests and model downloads, and stays on after updates. Anything added later starts blocked')) +
+      '<h2>' + (s.ai_block ? 'Let one through' : 'Each feature') + '</h2>' + card(
+        one('assistant', 'Thoren AI assistant', 'The side panel helper: chat, page summaries and answers. Off until you turn it on'),
+        one('models', 'Bigger AI models', 'A free model on this PC or Claude with your own key, and their downloads'),
+        one('web_answers', 'Answers from the web', 'The helper reads a few pages to answer a question'),
+        one('translate', 'Page translation', 'Translating pages with the free MyMemory service'),
+        one('picture_search', 'Picture search', 'The Google Lens row on a picture\'s right-click menu')) +
+      '<p class="lead">Harmful site blocking, scare page detection and download checks are security rules, not AI features, so they stay on.</p>';
   },
   passwords() {
     const list = (PW && PW.logins) || [], never = (PW && PW.never) || [], locked = !PW || PW.locked, count = (PW && PW.count) || 0;
@@ -434,7 +619,10 @@ const PAGES = {
   },
   startup() {
     const s = S.settings;
+    const main = !!(S.protection && S.protection.mainBrowser);
     return head('On startup', 'What Thoren Browser shows when it opens.') + card(
+      row('Main browser', main ? 'Thoren opens your web links' : 'Another browser opens your web links. Windows asks you to confirm the change', main ? '<span class="val">Default</span>' : '<button class="btn primary" data-act="default-open">Make Thoren my browser</button>'),
+      tog('default_ask', 'Remind me if it is not my main browser', 'A small card at most once every three days')) + card(
       row('When Thoren starts', 'Pick one', seg('startup', [['newtab', 'New tab'], ['continue', 'Continue where I left off'], ['page', 'Open a page']]))) +
       (s.startup === 'page' ? card('<div class="row u"><div class="t"><b>Home page</b><span>Also used by the home button</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="homePage" value="' + esc(s.home_page || '') + '" placeholder="https://example.com"></div>') : '');
   },
@@ -480,7 +668,8 @@ const PAGES = {
       '<h2>Tabs</h2><div class="card' + (on ? '' : ' locked') + '">' +
         tog('gx_tab_cap', 'Limit open tabs', 'While the RAM or CPU limiter is on, only as many tabs can be opened as those limits can carry' + (on && S.tabCap ? '. Right now: ' + S.tabCap + ' tabs' : '')) + '</div>' +
       '<h2>Typing sounds</h2><div class="card' + (on ? '' : ' locked') + '">' +
-        tog('gx_keys', 'Sound while I type', 'A key sound while you type in a text box, only in gaming mode') +
+        tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects'),
+      tog('gx_keys', 'Sound while I type', 'A key sound while you type in a text box, only in gaming mode') +
         row('Sound', 'Made by Thoren', seg('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
         (S.win ? tog('gx_clicks', 'Sound when I click', 'A soft mouse click on web pages') : '') + '</div>' +
       '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
@@ -552,12 +741,27 @@ function renderSearch() {
     total += hits;
     root.querySelectorAll('.card').forEach((c) => { if (!c.querySelector('.u')) c.remove(); });
     root.querySelectorAll('h2').forEach((h) => { const n = h.nextElementSibling; if (!n || !n.classList.contains('card')) h.remove(); });
-    html += '<h2 class="grp">' + esc(name) + '<a data-go="' + id + '">Open section</a></h2>' + root.innerHTML;
+    html += '<div data-sec="' + id + '"><h2 class="grp">' + esc(name) + '<a data-go="' + id + '">Open section</a></h2>' + root.innerHTML + '</div>';
   }
-  $('page').innerHTML = '<div class="sec" style="animation:none">' + (total ? '<div class="count">' + total + ' result' + (total === 1 ? '' : 's') + '</div>' + html : '<div class="empty" style="text-align:center;padding:60px 0">No settings match "' + esc(query) + '".<br>Try a different word, like "dark", "privacy" or "speed".</div>') + '</div>';
+  $('page').innerHTML = '<div class="sec"' + ($('page').querySelector('[data-sec]') ? ' style="animation:none"' : '') + '>' + (total ? '<div class="count">' + total + ' result' + (total === 1 ? '' : 's') + '</div>' + html : '<div class="empty" style="text-align:center;padding:60px 0">No settings match "' + esc(query) + '".<br>Try a different word, like "dark", "privacy" or "speed".</div>') + '</div>';
   $('restart').className = 'banner' + (S.restartNeeded ? ' show' : '');
 }
 function setQuery(v) { query = v.trim(); $('sb').classList.toggle('has', v.length > 0); if (query) { renderNav(); renderSearch(); } else { renderNav(); renderPage(true); } }
+/* From a search result to the setting itself: its page and tab slide in, and it lights up. */
+const titleOf = (u) => (u.querySelector('b') || u).textContent.trim().slice(0, 60);
+function jumpTo(found) {
+  const id = found.closest('[data-sec]').dataset.sec, shelf = found.closest('[data-shelf]'), title = titleOf(found);
+  if (shelf) sub[id] = shelf.dataset.shelf;
+  go(id);
+  const page = $('page').querySelector('.sec');
+  if (page) page.classList.add('jump');
+  setTimeout(() => {
+    const there = [...$('page').querySelectorAll('.u')].find((u) => titleOf(u) === title);
+    if (!there) return;
+    there.scrollIntoView({ behavior: S.settings.animations === false ? 'auto' : 'smooth', block: 'center' });
+    there.classList.add('flash');
+  }, 80);
+}
 function renderNav() {
   $('nav').innerHTML = '<div class="brand"><img src="/logo.png">Settings</div>' + SECTIONS.filter(([id]) => shown(id)).map(([id, n, i]) => '<a data-nav="' + id + '" title="' + n + '" class="' + (id === cur && !query ? 'on' : '') + (id === 'gaming' && !(S && S.gaming) ? ' dim' : '') + '">' + i + n + '</a>').join('');
 }
@@ -569,7 +773,7 @@ function renderPage(anim) {
   document.scrollingElement.scrollTop = anim ? 0 : y;
   $('restart').className = 'banner' + (S.restartNeeded ? ' show' : '');
 }
-function go(id) { if (!PAGES[id]) id = 'start'; if (id !== 'passwords' && PW && !PW.locked) { post({ cmd: 'pw-lock' }); PW = null; SHOWN = {}; } cur = id; query = ''; $('q').value = ''; $('sb').classList.remove('has'); history.replaceState(null, '', '#' + id); renderNav(); renderPage(true); ask(); }
+function go(id) { if (ALIAS[id]) { sub[ALIAS[id][0]] = ALIAS[id][1]; id = ALIAS[id][0]; } if (!TABS[id] && !SECTIONS.some((s) => s[0] === id)) id = 'start'; if (id !== 'passwords' && PW && !PW.locked) { post({ cmd: 'pw-lock' }); PW = null; SHOWN = {}; } cur = id; query = ''; $('q').value = ''; $('sb').classList.remove('has'); history.replaceState(null, '', '#' + id); renderNav(); renderPage(true); ask(); }
 async function load(anim) {
   try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
   renderNav(); renderPage(anim);
@@ -582,9 +786,73 @@ const askGaming = (show) => { $('ask').classList.toggle('show', show && !!S && !
 $('askNo').onclick = () => askGaming(false);
 $('askYes').onclick = () => { askGaming(false); post({ cmd: 'gaming-on' }); setTimeout(() => load(false), 300); };
 $('ask').addEventListener('click', (e) => { if (e.target === $('ask')) askGaming(false); });
+/* Dragging on the toolbar copy. The neighbours move, never the button you hold, and slide into place. */
+let tbDrag = null;
+const tbGlide = () => (S && S.settings.animations === false ? 0 : 180);
+function tbShift(box, change, skip) {
+  const before = new Map([...box.children].map((el) => [el, el.getBoundingClientRect().left]));
+  change();
+  for (const el of box.children) {
+    const by = before.get(el) - el.getBoundingClientRect().left;
+    if (el !== skip && by) el.animate([{ transform: 'translateX(' + by + 'px)' }, { transform: 'none' }], { duration: tbGlide(), easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+}
+/* Keeps the hidden buttons where they were among the others. */
+function tbSave() {
+  const seen = [...$('tbmove').children].map((b) => b.dataset.tb);
+  let at = 0;
+  setv('toolbar_order', buttonOrder().map((b) => (seen.includes(b) ? seen[at++] : b)).join(','));
+}
+document.addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('.tbbtn');
+  if (!b || e.button) return;
+  tbDrag = { b, x: e.clientX, left: b.offsetLeft };
+  b.setPointerCapture(e.pointerId);
+  b.classList.add('lift');
+  e.preventDefault();
+});
+document.addEventListener('pointermove', (e) => {
+  if (!tbDrag) return;
+  const b = tbDrag.b, box = b.parentNode, want = tbDrag.left + e.clientX - tbDrag.x;
+  const prev = b.previousElementSibling, next = b.nextElementSibling;
+  if (prev && want < prev.offsetLeft + prev.offsetWidth / 2) tbShift(box, () => box.insertBefore(prev, b.nextSibling), b);
+  else if (next && want + b.offsetWidth > next.offsetLeft + next.offsetWidth / 2) tbShift(box, () => box.insertBefore(next, b), b);
+  b.style.transform = 'translateX(' + (want - b.offsetLeft) + 'px) scale(1.08)';
+});
+const tbDrop = () => {
+  if (!tbDrag) return;
+  const b = tbDrag.b, from = b.style.transform || 'none';
+  tbDrag = null;
+  b.style.transform = '';
+  b.classList.remove('lift');
+  b.animate([{ transform: from }, { transform: 'none' }], { duration: tbGlide(), easing: 'cubic-bezier(.2,.8,.2,1)' });
+  if (b.isConnected) tbSave();
+};
+document.addEventListener('pointerup', tbDrop);
+document.addEventListener('pointercancel', tbDrop);
+document.addEventListener('keydown', (e) => {
+  const b = e.target.closest && e.target.closest('.tbbtn');
+  if (!b || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const other = e.key === 'ArrowLeft' ? b.previousElementSibling : b.nextElementSibling;
+  if (!other) return;
+  tbShift(b.parentNode, () => b.parentNode.insertBefore(other, e.key === 'ArrowLeft' ? b.nextSibling : b), null);
+  tbSave();
+});
+document.addEventListener('change', (e) => {
+  const c = e.target.dataset && e.target.dataset.colour;
+  if (c) { setv(c, e.target.value); setTimeout(() => load(false), 150); }
+});
 document.addEventListener('click', (e) => {
   const q = (s) => e.target.closest(s); let el;
   if (q('#ask')) return;
+  if (query) {
+    // A click on a result, or on "Open section", goes there. Switches and buttons still work in place.
+    const link = q('[data-sec] a[data-go]');
+    const found = link ? link.closest('[data-sec]').querySelector('.u') : !q('button, input, select, label, a, .th, .swatch, .sw, .seg, .chip') && q('[data-sec] .u');
+    if (found) { jumpTo(found); return; }
+  }
+  if ((el = q('[data-sub]'))) { sub[cur] = el.dataset.sub; renderPage(true); return; }
   if ((el = q('[data-pw="pw-hide"]'))) { delete SHOWN[el.dataset.origin + '\n' + el.dataset.user]; renderPage(false); }
   else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id }); }
   else if ((el = q('[data-perm]'))) { if (e.isTrusted) post({ cmd: el.dataset.perm, origin: el.dataset.origin, kind: +el.dataset.kind }); }
@@ -596,12 +864,31 @@ document.addEventListener('click', (e) => {
     }
     renderPage(false);
   }
+  else if ((el = q('[data-ai]'))) {
+    const key = S.settings.ai_block ? 'ai_allowed' : 'ai_off', id = el.dataset.ai, list = (S.settings[key] || '').split(',').filter(Boolean);
+    setv(key, (list.includes(id) ? list.filter((f) => f !== id) : list.concat(id)).join(','));
+    renderPage(false); setTimeout(() => load(false), 250);
+  }
+  else if ((el = q('[data-move]'))) {
+    const order = buttonOrder(), at = order.indexOf(el.dataset.move), to = at + +el.dataset.by;
+    if (to >= 0 && to < order.length) { [order[at], order[to]] = [order[to], order[at]]; setv('toolbar_order', order.join(',')); renderPage(false); }
+  }
+  else if ((el = q('[data-clear]'))) { setv(el.dataset.clear, ''); renderPage(false); }
+  else if ((el = q('[data-look]'))) { post({ cmd: el.dataset.look, name: el.dataset.name }); setTimeout(() => load(false), 300); }
+  else if (q('[data-act="look-save-now"]')) { post({ cmd: 'look-save', name: $('lookName').value }); setTimeout(() => load(false), 300); }
+  else if ((el = q('[data-level]'))) {
+    // Mark the one pressed at once; the switches below are redrawn when the browser has set them.
+    for (const c of document.querySelectorAll('[data-level]')) { const on = c === el; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.querySelector('em').textContent = on ? 'In use' : 'Use this'; }
+    post({ cmd: 'level-set', level: el.dataset.level }); setTimeout(() => load(false), 400);
+  }
+  else if ((el = q('[data-cert]'))) post({ cmd: 'site-cert', tab: +el.dataset.cert });
+  else if ((el = q('[data-allow]'))) { post({ cmd: 'allow-remove', kind: el.dataset.allow, host: el.dataset.host }); setTimeout(() => load(false), 250); }
   else if ((el = q('[data-noalways]'))) { setv('translate_always', S.settings.translate_always.split(',').filter((c) => c !== el.dataset.noalways).join(',')); renderPage(false); }
   else if ((el = q('[data-nav]'))) { go(el.dataset.nav); if (el.dataset.nav === 'gaming') askGaming(true); }
   else if (q('[data-askgx], .card.locked')) askGaming(true);
   else if ((el = q('[data-go]'))) go(el.dataset.go);
   else if ((el = q('[data-sw="password_lock"]'))) { if (e.isTrusted) post({ cmd: 'set', key: 'password_lock', value: !S.settings.password_lock }); }
-  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check') renderPage(false); if (k === 'password_health') setTimeout(ask, 250); if (cur === 'appearance' || k === 'show_home') {} }
+  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check') renderPage(false); if (k === 'ai_block') { renderPage(false); setTimeout(() => load(false), 250); } if (k === 'password_health') setTimeout(ask, 250); if (/^show_(home|.*_btn)$/.test(k)) renderPage(false); }
   else if ((el = q('[data-gxapp]'))) { if (S.gaming) { el.classList.toggle('on'); post({ cmd: 'gx-app', id: el.dataset.gxapp }); } }
   else if ((el = q('[data-theme]'))) { setv('theme', el.dataset.theme); setTimeout(() => load(false), 120); }
   else if ((el = q('[data-accent]'))) { setv('accent', el.dataset.accent); setTimeout(() => load(false), 120); }
@@ -655,7 +942,7 @@ window.__refresh = () => { if (!document.activeElement || document.activeElement
 window.addEventListener('hashchange', () => go(location.hash.slice(1)));
 window.addEventListener('focus', () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') load(false); });
 const h0 = location.hash.slice(1);
-cur = PAGES[h0] ? h0 : 'start';
+if (ALIAS[h0]) { sub[ALIAS[h0][0]] = ALIAS[h0][1]; cur = ALIAS[h0][0]; } else cur = SECTIONS.some((s) => s[0] === h0) ? h0 : 'start';
 load(true).then(() => { if (h0.startsWith('q=')) { const v = decodeURIComponent(h0.slice(2)); $('q').value = v; setQuery(v); } });
 </script>
 <script src="legal.js"></script>

@@ -261,7 +261,7 @@ let me = { name: '', colour: '#3d7bff', url: '', bytes: null }, theme = 'graphit
 const face = (p, size, as) => '<' + (as || 'span') + ' class="face" style="--c:' + esc(p.colour) + ';--size:' + size + 'px"' + (as ? ' data-picture title="Choose a picture"' : '') + '>' +
   (p.url ? '<img alt="" src="' + esc(p.url) + '">' : esc((p.name || '?').trim().charAt(0).toUpperCase() || '?')) + (as ? '<em>Picture</em>' : '') + '</' + (as || 'span') + '>';
 const dots = (colours, on, key) => '<div class="dots">' + colours.map((c) => '<button class="dot' + (c === on ? ' on' : '') + '" style="--c:' + c + '" data-' + key + '="' + c + '" title="Colour"></button>').join('') + '</div>';
-const editor = (p) => '<div>' + face(p, 116, 'button') + '<input class="name" id="name" maxlength="30" spellcheck="false" placeholder="Your name" value="' + esc(p.name) + '">' + dots(S.colours, p.colour, 'colour') +
+const editor = (p) => '<div>' + face(p, 116, 'button') + '<input class="name" id="name" maxlength="30" spellcheck="false" placeholder="Your name" value="' + esc(p.name) + '">' +
   '<div class="row"><button class="soft" data-picture>Choose your own</button>' + (p.url ? '<button class="soft" data-nopicture>Remove picture</button>' : '') + '</div>' + ready(p) + '</div>';
 const words = (t, glow) => t.split(' ').map((w, i) => '<span class="word' + (glow && glow.includes(i) ? ' glow' : '') + '" style="animation-delay:' + (i * .09) + 's">' + esc(w) + '</span>').join(' ');
 

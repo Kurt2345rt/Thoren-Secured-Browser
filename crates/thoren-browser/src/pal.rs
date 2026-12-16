@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+use crate::Mode;
 use windows::core::HSTRING;
 use wry::{WebView, WebViewExtWindows};
 
@@ -201,7 +202,7 @@ impl App {
     /// Puts it in its corner of the page (or where you are dragging it), cut to its outline.
     pub(crate) fn layout_pal(&self) {
         let Some(v) = &self.pal.view else { return };
-        let show = self.pal.shaped && self.pal_site().is_some();
+        let show = self.pal.shaped && self.pal_site().is_some() && !self.pal_covered();
         if show {
             let area = self.content_area();
             let (pw, ph) = self.pal.size;
@@ -217,10 +218,15 @@ impl App {
         let _ = v.set_visible(show);
     }
 
+    /// A panel or menu of the browser is open: it would be hidden behind the companion.
+    fn pal_covered(&self) -> bool {
+        !matches!(self.mode, Mode::None | Mode::Tip | Mode::LinkTip | Mode::Notice)
+    }
+
     /// A click on the page lifts the page's view above everything; put the companion back on top.
     pub(crate) fn raise_pal(&self) {
         if let Some(v) = &self.pal.view {
-            if self.pal.shaped && self.pal_site().is_some() {
+            if self.pal.shaped && self.pal_site().is_some() && !self.pal_covered() {
                 bring_to_front(v);
             }
         }

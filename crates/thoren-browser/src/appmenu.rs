@@ -131,7 +131,7 @@ impl App {
             row("find", item("find", "", "Find on page", "Ctrl+F")),
             row("reader", item_x("reader", "", "Reader and read aloud", "F9", false, tab.is_none())),
             // Always clickable: while it is off, its panel is where it is switched on.
-            row("spark", item("ai", "", "Thoren AI", if self.settings.b("thoren_ai") { "" } else { "Off" })),
+            row("spark", item("ai", "", "Thoren AI", if !self.settings.ai_may("assistant") { "Blocked" } else if self.settings.b("thoren_ai") { "" } else { "Off" })),
             row("video", item_x("popout", "", "Pop out video", "", false, tab.is_none())),
             row("game", item("arcade", "", "Mini games", "")),
             sub("split", "window", "Window and tabs", window),

@@ -659,7 +659,8 @@ impl App {
     /// and what pressing it asks.
     fn ai_answer(&self, text: &str, offer: &[(&str, &str)]) {
         if let Some(d) = &self.drawer {
-            let buttons: Vec<Value> = offer.iter().map(|(label, ask)| json!({"label": label, "ask": ask})).collect();
+            let promo = |ask: &str| ask == "get the smarter ai" && !self.settings.ai_may("models");
+            let buttons: Vec<Value> = offer.iter().filter(|(_, ask)| !promo(ask)).map(|(label, ask)| json!({"label": label, "ask": ask})).collect();
             let _ = d.evaluate_script(&format!("window.aiReply && aiReply({}, {})", json!(text), Value::Array(buttons)));
         }
     }
@@ -744,8 +745,34 @@ impl App {
     }
 
     /// What the panel asks of us. Only the panel's own page can send these.
+    /// AI Controls changed: whatever is now blocked stops at once, downloads and all.
+    pub(crate) fn ai_apply_block(&mut self) {
+        crate::pagemenu::ai_rows(&self.settings);
+        if !self.settings.ai_may("assistant") || !self.settings.ai_may("models") {
+            self.ai_stop();
+            if let Some(fetch) = self.ai.fetch.take() {
+                fetch.stop.store(true, Ordering::Relaxed);
+            }
+            if let Some(fetch) = self.ai.engine.take() {
+                fetch.stop.store(true, Ordering::Relaxed);
+            }
+            crate::ollama::not_wanted();
+        }
+        if !self.settings.ai_may("assistant") && self.drawer_open.as_deref() == Some("ai") {
+            self.set_drawer(None);
+        }
+        self.ai_setup(None);
+    }
+
     pub(crate) fn ai_command(&mut self, cmd: &str, v: &Value) {
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        if !self.settings.ai_may("assistant") {
+            return;
+        }
+        // Nothing that fetches or connects a model while models are blocked. Removing one still works.
+        if matches!(cmd, "ai-pull" | "ai-engine-get" | "ai-key" | "ai-engine" | "ai-key-page") && !self.settings.ai_may("models") {
+            return;
+        }
         match cmd {
             "ai-ask" => {
                 let history = v.get("history").and_then(Value::as_array).cloned().unwrap_or_default();
@@ -846,7 +873,7 @@ impl App {
         let size = if size >= 1_000_000_000 { format!("{:.1} GB", size as f64 / 1e9) } else { format!("{} MB", (size as f64 / 1e6).round().max(1.0)) };
         let engine = json!({"size": size, "here": crate::engine::program().is_some(), "fetch": self.ai.engine.as_ref().map(|f| json!({"got": f.got.0, "all": f.got.1}))});
         // Until something is chosen, the panel shows what there is to choose from.
-        let mut told = json!({"hasKey": brain::has_key(), "catalog": catalog, "best": brain::best(memory), "engine": engine, "pull": pull, "ask": self.settings.s("ai_engine") == "auto"});
+        let mut told = json!({"hasKey": brain::has_key(), "catalog": catalog, "best": brain::best(memory), "engine": engine, "pull": pull, "ask": self.settings.s("ai_engine") == "auto", "blocked": !self.settings.ai_may("models")});
         if let Some(models) = models {
             told["running"] = json!(true);
             told["models"] = json!(models);

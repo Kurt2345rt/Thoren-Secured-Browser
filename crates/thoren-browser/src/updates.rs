@@ -14,7 +14,7 @@ use thoren_core::{fileio, log, updater};
 use crate::{store, App, Ev, Mode};
 
 /// This browser's version, as on the Releases page. Raise it with every release.
-pub const VERSION: &str = "2.0.0.5";
+pub const VERSION: &str = "2.0.0.6";
 
 const LATEST: &str = "https://api.github.com/repos/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 pub const PAGE: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
@@ -137,8 +137,20 @@ fn latest() -> Result<Option<Release>, String> {
     }
 }
 
+/// A copy from the Microsoft Store: the Store updates it, so Thoren must not update itself.
+pub fn from_store() -> bool {
+    std::env::current_exe().is_ok_and(|exe| in_store_folder(&exe))
+}
+
+fn in_store_folder(exe: &Path) -> bool {
+    exe.components().any(|part| part.as_os_str().eq_ignore_ascii_case("WindowsApps"))
+}
+
 /// Looks at the start, then a few times a day until there is news.
 pub fn check(proxy: EventLoopProxy<Ev>) {
+    if from_store() {
+        return;
+    }
     std::thread::spawn(move || loop {
         if let Ok(Some(release)) = latest() {
             let _ = proxy.send_event(Ev::NewVersion(release));
@@ -327,6 +339,12 @@ mod tests {
     fn release(tag: &str, assets: &[(&str, &str)]) -> Vec<u8> {
         let assets: Vec<Value> = assets.iter().map(|(name, url)| json!({"name": name, "browser_download_url": url})).collect();
         json!({"tag_name": tag, "assets": assets}).to_string().into_bytes()
+    }
+
+    #[test]
+    fn a_store_copy_is_known_by_its_folder() {
+        assert!(super::in_store_folder(std::path::Path::new(r"C:\Program Files\WindowsApps\Thoren_2.0.5.0_x64__abc\ThorenBrowser.exe")));
+        assert!(!super::in_store_folder(std::path::Path::new(r"C:\Users\a\AppData\Local\Programs\ThorenBrowser\ThorenBrowser.exe")));
     }
 
     #[test]

@@ -117,6 +117,9 @@ pub fn pieces(text: &str) -> Vec<String> {
 impl App {
     /// The page is turned into the chosen language, in place.
     pub(crate) fn translate_here(&mut self, tab: u32, to: &str) {
+        if !self.settings.ai_may("translate") {
+            return;
+        }
         let name = pagemenu::language_name_of(to).unwrap_or("English");
         let js = PAGE_JS.replace("__TO__", to).replace("__NAME__", name);
         self.tab_script(tab, &js);
@@ -124,6 +127,9 @@ impl App {
 
     /// The page sent its words (`tr-go`). Worked on away from the window.
     pub(crate) fn translate_words(&mut self, tab: u32, v: &Value) {
+        if !self.settings.ai_may("translate") {
+            return;
+        }
         let to = v.get("to").and_then(Value::as_str).unwrap_or("en").to_string();
         let Some(list) = v.get("texts").and_then(Value::as_array) else { return };
         let mut texts: Vec<(usize, String)> = Vec::new();
