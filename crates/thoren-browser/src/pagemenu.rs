@@ -23,6 +23,15 @@ pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
   addEventListener('contextmenu', (e) => { window.__thorenCtx = e.composedPath()[0]; }, true);
+  // Alt+click on a link: a glance at it, instead of the engine's download.
+  addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.altKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    const a = e.composedPath().find((n) => n.tagName === 'A' && typeof n.href === 'string' && /^https?:/.test(n.href));
+    if (!a) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    try { window.ipc.postMessage(JSON.stringify({ cmd: 'glance', url: a.href })); } catch (error) {}
+  }, true);
   // The companion on websites closes its card when you click the page.
   addEventListener('pointerdown', (e) => { if (e.isTrusted) try { window.ipc.postMessage('{"cmd":"page-press"}'); } catch (error) {} }, { capture: true, passive: true });
   // A Cast button on videos: in YouTube's own control bar, and floating over other players.

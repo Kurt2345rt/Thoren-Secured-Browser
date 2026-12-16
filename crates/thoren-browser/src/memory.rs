@@ -128,6 +128,13 @@ impl Page {
     pub fn loaded(&self) -> bool {
         self.own.is_some()
     }
+    /// Above the other pages: a glance sits on the page it came from.
+    pub fn on_top(&self) {
+        if let Some(v) = self.get() {
+            crate::bring_to_front(v);
+        }
+    }
+
     pub fn webview(&self) -> Option<ICoreWebView2> {
         self.get().map(|v| v.webview())
     }

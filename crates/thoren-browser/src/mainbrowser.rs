@@ -25,7 +25,10 @@ pub fn is_main() -> bool {
 
 pub fn open_windows_choice() {
     // Goes straight to Thoren's own entry where Windows knows it, else to the list of default apps.
-    let _ = std::process::Command::new("explorer.exe").arg("ms-settings:defaultapps?registeredAppUser=ThorenBrowser").spawn();
+    // Through "start", which hands a settings link to Settings; explorer.exe opened a folder for it.
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::process::Command::new("cmd").args(["/C", "start", "", "ms-settings:defaultapps?registeredAppUser=ThorenBrowser"]).creation_flags(NO_WINDOW).spawn();
 }
 
 /// `later` is the day, counted from 1970, before which it is not asked again.

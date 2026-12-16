@@ -3,26 +3,27 @@
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 html, body { overflow: auto; }
-body { background: radial-gradient(90% 50% at 50% 0%, var(--accent-soft), transparent 70%) fixed, var(--bg); }
+body { background: var(--bg); }
 main { max-width: 820px; margin: 0 auto; padding: 38px 24px 60px; animation: fadeUp var(--dur) var(--ease); }
 header { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
-header .badge { width: 46px; height: 46px; flex: none; border-radius: 15px; display: flex; align-items: center; justify-content: center; background: var(--grad); color: #fff; }
-header .badge svg { width: 22px; height: 22px; }
+header .badge { flex: none; display: flex; color: var(--sub); }
+header .badge svg { width: 26px; height: 26px; stroke-width: 1.6; }
 header div { flex: 1; min-width: 0; }
 h1 { margin: 0; font-size: 22px; letter-spacing: -.3px; }
 .note { color: var(--muted); font-size: 12px; }
-.btn { height: 34px; padding: 0 16px; border-radius: 17px; background: var(--raised); border: 1px solid var(--line); font-weight: 600; }
+.btn { height: 34px; min-width: 140px; padding: 0 16px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-weight: 600; font-size: 13px; }
 .btn:hover { background: var(--hover); }
-.btn.danger { color: #ff7d8c; border-color: #f0475a55; }
+.btn.danger { background: transparent; color: #ff7d8c; }
+.btn.danger:hover { background: #f0475a14; border-color: #f0475a80; }
 .btn.danger.sure { background: var(--red); color: #fff; }
 /* Painted exactly like the page behind it, so no box shows, and rows still pass under it. */
-.search { position: sticky; top: 0; z-index: 2; padding: 10px 0; background: radial-gradient(90% 50% at 50% 0%, var(--accent-soft), transparent 70%) fixed, var(--bg); }
-.box { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 23px; background: var(--panel); border: 1px solid var(--line); }
-.box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search { position: sticky; top: 0; z-index: 2; padding: 10px 0; background: var(--bg); }
+.box { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 18px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); }
+.box:focus-within { border-color: var(--accent); }
 .box svg { width: 16px; height: 16px; color: var(--muted); }
 #q { flex: 1; height: 100%; border: 0; background: transparent; outline: 0; user-select: text; font-size: 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.chips button { height: 30px; padding: 0 14px; border-radius: 15px; background: var(--panel); border: 1px solid var(--line-soft); color: var(--sub); font-size: 12.5px; font-weight: 600; }
+.chips button { height: 30px; padding: 0 14px; border-radius: 8px; background: var(--panel); border: 1px solid var(--line-soft); color: var(--sub); font-size: 12.5px; font-weight: 600; }
 .chips button:hover { color: var(--text); }
 .chips button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 h2 { margin: 20px 6px 8px; font-size: 12px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--accent-2); }
@@ -46,7 +47,7 @@ body.kid #clear, body.kid [data-rm] { display: none; }
 <body>
 <main>
   <header>
-    <span class="badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.500l3 1.800"/></svg></span>
+    <span class="badge"><svg viewBox="0 0 24 24"><path d="M3.500 12a8.500 8.500 0 1 0 2.600-6.100L3.500 8.300"/><path d="M3.500 3.500v4.800h4.800"/><path d="M12 7.500V12l3 1.800"/></svg></span>
     <div><h1>History</h1><span class="note" id="note">Saved only on this PC. Private tabs are never recorded.</span></div>
     <button class="btn danger" id="clear">Delete all history</button>
   </header>

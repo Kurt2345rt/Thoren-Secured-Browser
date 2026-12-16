@@ -7,10 +7,14 @@ body { background: var(--panel); border-left: 1px solid var(--line-soft); displa
 #grip::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--dur); }
 #grip:hover::after, #grip.on::after { opacity: .8; }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 12px 10px 18px; }
-header h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; }
+header h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+header h1 img { width: 24px; height: 24px; flex: none; }
 main { flex: 1; overflow-y: auto; padding: 0 14px 18px; }
 .card { background: var(--raised); border: 1px solid var(--line-soft); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
-.hero { background: radial-gradient(120% 140% at 0% 0%, var(--accent-soft), transparent 60%), var(--raised); }
+.hero { background: var(--raised); }
+.state { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.state i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.state.off i { background: var(--amber); }
 .big { font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .sub { color: var(--sub); font-size: 12.5px; }
 .muted { color: var(--muted); font-size: 12px; }
@@ -49,7 +53,12 @@ main { flex: 1; overflow-y: auto; padding: 0 14px 18px; }
 .dl:hover { border-color: var(--line); }
 .dl.bad { border-color: #f0475a55; }
 .dl .top { display: flex; align-items: center; gap: 12px; }
-.ext { width: 42px; height: 42px; flex: none; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; letter-spacing: .3px; color: var(--c); background: color-mix(in srgb, var(--c) 18%, transparent); }
+.ext { width: 34px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; }
+.ext svg { width: 34px; height: 40px; stroke-width: 1.2; stroke-linecap: butt; stroke-linejoin: miter; }
+.ext svg .page { fill: var(--field); stroke: var(--muted); }
+.ext svg .fold { fill: none; stroke: var(--muted); }
+.ext svg .label { stroke: none; }
+.ext svg text { fill: #fff; stroke: none; font: 700 8px 'Segoe UI', sans-serif; letter-spacing: .3px; text-anchor: middle; }
 .dl .t { flex: 1; min-width: 0; }
 .dl .t b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
@@ -78,8 +87,8 @@ main { flex: 1; overflow-y: auto; padding: 0 14px 18px; }
 .bm .icon { width: 30px; height: 30px; opacity: 0; }
 .bm .icon svg { width: 15px; height: 15px; }
 .bm:hover .icon, .bm .icon:focus-visible { opacity: 1; }
-.seg { display: flex; gap: 4px; padding: 4px; margin-bottom: 10px; border-radius: 20px; background: var(--deep); }
-.seg button { flex: 1; height: 32px; border-radius: 16px; color: var(--sub); font-weight: 600; font-size: 12.5px; }
+.seg { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 10px; background: var(--deep); }
+.seg button { flex: 1; height: 32px; border-radius: 8px; color: var(--sub); font-weight: 600; font-size: 12.5px; }
 .seg button.on { background: var(--raised); color: var(--text); }
 .seg button i { font-style: normal; margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
 .head { margin: 14px 4px 6px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
@@ -109,7 +118,8 @@ h4.pchats { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: l
 .aihello .two { justify-content: center; margin-bottom: 12px; }
 .aiwrap { min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
 .aiwrap svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.face { width: 30px; height: 30px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--grad); box-shadow: 0 4px 14px #0004; }
+.face { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; }
+.face img { width: 100%; height: 100%; object-fit: contain; }
 .face svg { width: 18px; height: 18px; }
 .aihead { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; background: var(--panel); border-bottom: 1px solid var(--line-soft); }
 .aihead div { flex: 1; min-width: 0; }
@@ -226,6 +236,7 @@ const I = {
   check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg>',
   file: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"/></svg>',
   folder: '<svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
   x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -268,7 +279,7 @@ const AI_ART = {
 };
 const AI_IDEAS = [['page', 'Summarize this page', 'The main points in seconds'], ['speak', 'Read this page aloud', 'With a voice on your PC'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why'], ['key', 'Make a strong password', 'Made and copied for you']];
 const AI_SMART = [['page', 'Summarize this page', 'The main points in seconds'], ['bulb', 'Explain this page simply', 'In plain words'], ['pen', 'Help me write a message', 'Say who to and what about'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why']];
-const face = '<span class="face">' + AI_ART.spark + '</span>';
+const face = '<span class="face"><img src="/logo.png" alt="" draggable="false"></span>';
 
 /* The answer's Markdown, made into safe HTML: everything is escaped before anything is added. */
 const inline = (t) => t.split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? '<code>' + esc(p.slice(1, -1)) + '</code>' :
@@ -561,7 +572,7 @@ function shields() {
   if (sh.webPage) {
     h += '<div class="card hero"><div class="site"><div class="h">' + esc(sh.host) + '</div>' +
       '<div class="sw' + (sh.on ? ' on' : '') + '" id="siteSw" title="Shields for this site"></div></div>' +
-      '<div style="margin-top:6px">' + (sh.on ? '<span class="chip">' + I.shield.replace('<svg', '<svg style="width:13px;height:13px"') + 'Shields up</span>' : '<span class="chip off">' + (sh.trust === 'once' ? 'Trusted until you leave' : sh.trust === 'always' ? 'Always trusted' : 'Shields down for this site') + '</span>') + '</div>' +
+      '<div style="margin-top:6px">' + (sh.on ? '<span class="state"><i></i>Shields up</span>' : '<span class="state off"><i></i>' + (sh.trust === 'once' ? 'Trusted until you leave' : sh.trust === 'always' ? 'Always trusted' : 'Shields down for this site') + '</span>') + '</div>' +
       (asking ? warning(sh) : trustButtons(sh)) +
       '<div style="margin-top:14px" class="big">' + sh.blocked + '</div><div class="sub">ads, trackers and fingerprinting scripts blocked on this page</div>' +
       (sh.hosts.length ? '<div class="list">' + sh.hosts.map((x) => '<div>' + esc(x) + '</div>').join('') + '</div>' : '') + '</div>';
@@ -594,9 +605,27 @@ function shields() {
 }
 const size = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
 const left = (s) => s < 60 ? Math.ceil(s) + ' s left' : s < 3600 ? Math.ceil(s / 60) + ' min left' : (s / 3600).toFixed(1) + ' h left';
-const KINDS = [['png jpg jpeg gif webp svg bmp ico heic', '#a78bfa'], ['mp4 mkv webm mov avi', '#f472b6'], ['mp3 wav ogg flac m4a', '#fb923c'], ['pdf doc docx xls xlsx ppt pptx txt csv', '#60a5fa'], ['zip rar 7z gz tar iso', '#facc15'], ['exe msi apk bat cmd ps1 jar scr', '#2dd4bf']];
+/* A file is a sheet of paper with its type on a label; the label's colour says what sort it is. */
+const KINDS = [
+  ['png jpg jpeg gif webp svg bmp ico heic avif tif tiff', '#0f766e'],
+  ['mp4 mkv webm mov avi wmv m4v', '#9d174d'],
+  ['mp3 wav ogg flac m4a aac opus', '#a16207'],
+  ['pdf', '#b91c1c'],
+  ['doc docx odt rtf txt md epub', '#1d4ed8'],
+  ['xls xlsx ods csv', '#15803d'],
+  ['ppt pptx odp', '#c2410c'],
+  ['zip rar 7z gz tar xz bz2 cab', '#854d0e'],
+  ['exe msi msix msixbundle appx appxbundle apk jar scr com', '#334155'],
+  ['bat cmd ps1 vbs js py sh html htm css json xml reg', '#4338ca'],
+  ['iso img vhd vhdx dmg', '#6d28d9'],
+];
 const extension = (name) => (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
-const colour = (ext) => (KINDS.find(([list]) => list.split(' ').includes(ext)) || ['', '#94a3b8'])[1];
+function fileIcon(ext) {
+  const colour = (KINDS.find(([list]) => list.split(' ').includes(ext)) || ['', '#64748b'])[1];
+  const label = esc(ext.slice(0, 4).toUpperCase() || 'FILE');
+  return '<div class="ext" title="' + esc(ext ? ext.toUpperCase() + ' file' : 'File') + '"><svg viewBox="0 0 34 40" aria-hidden="true"><path class="page" d="M6 1.500h17l8.500 8.500v27a1.500 1.500 0 0 1-1.500 1.500H6a1.500 1.500 0 0 1-1.500-1.500V3A1.500 1.500 0 0 1 6 1.500z"/><path class="fold" d="M23 1.500V10h8.500"/>' +
+    '<rect class="label" x="0.500" y="21" width="27" height="12" rx="1.500" fill="' + colour + '"/><text x="14" y="30">' + label + '</text></svg></div>';
+}
 const percent = (d) => d.total ? Math.min(100, Math.floor(d.got * 100 / d.total)) : 0;
 function status(d) {
   if (d.state === 'downloading') {
@@ -629,10 +658,11 @@ function downloads() {
       const ext = extension(d.name), b = bar(d), ready = d.state === 'done' || d.state === 'warning';
       let acts = '';
       if (d.state === 'downloading' && S.win) acts += (d.paused ? act('Resume', 'data-resume', d.path, '', 'primary') : act('Pause', 'data-pause', d.path)) + act('Cancel', 'data-cancel', d.path, '', 'danger');
-      if (ready) acts += act(/\.(exe|msi|msix|msixbundle|appx|appxbundle)$/i.test(d.name) ? 'Install' : 'Open', 'data-open', d.path, I.file, 'primary') + act('Folder', 'data-show', d.path, I.folder);
+      const installs = /\.(exe|msi|msix|msixbundle|appx|appxbundle)$/i.test(d.name);
+      if (ready) acts += act(installs ? 'Install' : 'Open', 'data-open', d.path, installs ? I.dl : I.open, 'primary') + act('Folder', 'data-show', d.path, I.folder);
       if (d.state === 'blocked' || d.state === 'warning') acts += act('Delete file', 'data-del', d.path, I.trash, 'danger');
       if (S.win && d.state !== 'downloading' && d.state !== 'scanning') acts += act('Remove', 'data-gone', d.path, I.x);
-      return '<div class="dl' + (d.state === 'blocked' || d.state === 'failed' ? ' bad' : '') + '" data-i="' + i + '"><div class="top"><div class="ext" style="--c:' + colour(ext) + '">' + esc(ext.slice(0, 4).toUpperCase() || 'FILE') + '</div>' +
+      return '<div class="dl' + (d.state === 'blocked' || d.state === 'failed' ? ' bad' : '') + '" data-i="' + i + '"><div class="top">' + fileIcon(ext) +
         '<div class="t"' + (d.state === 'done' ? ' data-open="' + esc(d.path) + '" style="cursor:pointer"' : '') + '><b title="' + esc(d.name) + (d.state === 'done' ? ' (click to open)' : '') + '">' + esc(d.name) + '</b><span class="st">' + esc(status(d)) + '</span></div></div>' +
         (b ? '<div class="prog ' + b[0] + '" role="progressbar" aria-valuenow="' + b[1] + '"><i style="width:' + b[1] + '%"></i></div>' : '') +
         (d.note ? '<div class="why' + (d.state === 'blocked' ? ' bad' : '') + '">' + esc(d.note) + '</div>' : '') +
@@ -710,6 +740,7 @@ function settings() {
 function render() {
   if (!S || !S.drawer) return;
   $('title').textContent = TITLES[S.drawer] || '';
+  if (S.drawer === 'shields') $('title').insertAdjacentHTML('afterbegin', '<img src="/logo.png" alt="" draggable="false">');
   const f = { shields, downloads, bookmarks, reading, settings, ai }[S.drawer];
   const html = f ? f() : '';
   // Rebuilding an unchanged panel would swallow a click in progress and close an open list.

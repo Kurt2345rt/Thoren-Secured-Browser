@@ -128,6 +128,12 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #redir svg { width: 13px; height: 13px; }
 #redir.show { display: inline-flex; animation: pop var(--dur) var(--ease); }
 @media (max-width: 760px) { #redir span { display: none; } }
+.gchip, #copied { display: none; flex: none; align-items: center; height: 22px; padding: 0 10px; border-radius: 6px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.gchip { background: var(--hover); color: var(--text); }
+.gchip:hover { background: var(--accent); color: var(--on-accent); }
+#copied { color: var(--accent-2); }
+body.glancing .gchip { display: inline-flex; }
+#copied.show { display: inline-flex; }
 #upd { display: none; flex: none; align-items: center; height: 22px; padding: 0 10px; border-radius: 6px; background: #eeb42b; color: #1c1400; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 /* The smallest window keeps its room for the address (zoom stays in the menu). */
 @media (max-width: 640px) { #zoomchip.show, .sep { display: none; } #omni { margin: 0 2px; } body.gaming #home { display: none !important; } }
@@ -265,7 +271,9 @@ document.addEventListener('load', (e) => {
     <button id="lock" type="button"></button>
     <input id="addr" spellcheck="false" autocomplete="off">
     <button id="redir" title="Thoren stopped a pop-up or redirect. Click to see it"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 6.5l11 11"/></svg><span></span></button>
-    <button id="upd">Update</button>
+    <button id="gkeep" class="gchip">Keep as tab</button><button id="gclose" class="gchip">Close glance</button>
+<button id="upd">Update</button>
+<span id="copied">Address copied</span>
     <button id="zoomchip" title="Reset zoom"></button>
     <button id="pwkey" class="icon" title="Fill your saved password" style="display:none"><svg viewBox="0 0 24 24"><circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/></svg></button>
     <button id="mic" class="icon" title="Speak instead of typing (Windows voice typing, Win+H)" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
@@ -553,6 +561,7 @@ function render() {
   $('gxside').className = 'icon' + (S.gxPanel ? ' active' : '');
   const side = !!(S.win && S.vertical);
   document.body.classList.toggle('vtabs', side && !COLUMN);
+  document.body.classList.toggle('glancing', !!S.glance);
   document.body.classList.toggle('small', COLUMN && !!S.settings.vertical_small);
   document.body.classList.toggle('focusing', !!S.focusMode && !COLUMN);
   // The window buttons live on the tab strip, or on the toolbar when there is no strip.
@@ -845,6 +854,10 @@ $('home').onclick = () => post({ cmd: 'home' });
 $('star').onclick = () => { const r = $('star').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'star', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('zoomchip').onclick = () => post({ cmd: 'zoom', delta: 0 });
 $('upd').onclick = () => post({ cmd: 'update-get' });
+$('gkeep').onclick = () => post({ cmd: 'glance-keep' });
+$('gclose').onclick = () => post({ cmd: 'glance-close' });
+let copiedT = 0;
+window.flashCopied = () => { $('copied').classList.add('show'); clearTimeout(copiedT); copiedT = setTimeout(() => $('copied').classList.remove('show'), 1600); };
 $('redir').onclick = () => { const r = $('redir').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'redirect', x: r.left, y: r.bottom + 6 }); };
 $('shields').onclick = () => post({ cmd: 'drawer', name: 'shields' });
 $('lock').onclick = () => post({ cmd: 'site-info' });

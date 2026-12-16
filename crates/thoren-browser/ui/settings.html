@@ -75,6 +75,16 @@ input[type=color]::-webkit-color-swatch { border: 2px dashed var(--muted); borde
 .seg { display: inline-flex; background: var(--field); border-radius: 10px; padding: 3px; gap: 2px; }
 .seg button { height: 30px; padding: 0 14px; border-radius: 8px; color: var(--sub); font-weight: 500; }
 .seg button.on { background: var(--accent); color: var(--on-accent); }
+.seg { flex-wrap: wrap; max-width: 100%; }
+.seg button { height: auto; min-height: 30px; min-width: 0; padding: 5px 10px; line-height: 1.25; }
+.row > .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); flex: 0 1 360px; min-width: 0; }
+.row > .seg:has(> button:nth-child(4)) { flex-basis: 460px; }
+.row > .seg:has(> button:nth-child(5)) { flex-basis: 540px; }
+.row > .seg:has(> button:nth-child(6)) { flex-basis: 100%; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.row.key { min-height: 0; padding: 11px 0; }
+.kbs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.row.key .t { flex-basis: 150px; }
+.row > .btn { flex: none; justify-content: center; min-width: 148px; }
 .engines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; }
 .eng { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--line-soft); border-radius: 12px; cursor: pointer; transition: border-color var(--dur); }
 .eng:hover { border-color: var(--line); }
@@ -104,7 +114,7 @@ input[type=color]::-webkit-color-swatch { border: 2px dashed var(--muted); borde
 .kb { display: grid; grid-template-columns: 1fr auto; gap: 0 20px; padding: 6px 0; }
 .kb div { padding: 8px 0; border-top: 1px solid var(--line-soft); }
 .kb div:nth-child(-n+2) { border-top: 0; }
-.kb kbd { font: 12px Consolas, monospace; background: var(--hover); padding: 2px 8px; border-radius: 6px; }
+.kbs kbd, .kb kbd { font: 12px Consolas, monospace; background: var(--hover); padding: 2px 8px; border-radius: 6px; }
 .searchbar { position: sticky; top: 0; z-index: 10; margin: 0 0 18px; padding: 4px 0 10px; background: linear-gradient(var(--bg) 75%, transparent); }
 .searchbar .in { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: 23px; background: var(--panel); border: 1px solid var(--line); transition: border-color var(--dur), box-shadow var(--dur); }
 .searchbar .in:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
@@ -621,9 +631,9 @@ const PAGES = {
     const s = S.settings;
     const main = !!(S.protection && S.protection.mainBrowser);
     return head('On startup', 'What Thoren Browser shows when it opens.') + card(
-      row('Main browser', main ? 'Thoren opens your web links' : 'Another browser opens your web links. Windows asks you to confirm the change', main ? '<span class="val">Default</span>' : '<button class="btn primary" data-act="default-open">Make Thoren my browser</button>'),
+      row('Main browser', main ? 'Thoren opens your web links' : 'Another browser opens your web links. Windows asks you to confirm the change', main ? '<span class="val">Default</span>' : '<button class="btn primary" data-act="default-open">Set as default</button>'),
       tog('default_ask', 'Remind me if it is not my main browser', 'A small card at most once every three days')) + card(
-      row('When Thoren starts', 'Pick one', seg('startup', [['newtab', 'New tab'], ['continue', 'Continue where I left off'], ['page', 'Open a page']]))) +
+      row('When Thoren starts', 'Pick one', seg('startup', [['newtab', 'New tab'], ['continue', 'Where I left off'], ['page', 'Open a page']]))) +
       (s.startup === 'page' ? card('<div class="row u"><div class="t"><b>Home page</b><span>Also used by the home button</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="homePage" value="' + esc(s.home_page || '') + '" placeholder="https://example.com"></div>') : '');
   },
   downloads() {
@@ -687,8 +697,16 @@ const PAGES = {
       S.win ? row('Move through pages with a text cursor', 'Press F7 on a page (caret browsing)', '<div></div>') : '');
   },
   shortcuts() {
-    const k = [['New tab', 'Ctrl+T'], ['New window', 'Ctrl+N'], ['New private window', 'Ctrl+Shift+N'], ['Full screen', 'F11'], ['Zoom in / out / reset', 'Ctrl + / Ctrl - / Ctrl 0'], ['Open link in a background tab', 'Ctrl+click'],['Print', 'Ctrl+P'], ['Delete browsing data', 'Ctrl+Shift+Delete'], ['Close tab', 'Ctrl+W'], ['Reopen closed tab', 'Ctrl+Shift+T'], ['Next / previous tab', 'Ctrl+Tab / Ctrl+Shift+Tab'], ['Go to tab 1-8 / last', 'Ctrl+1-9'], ['Address bar', 'Ctrl+L'], ['Bookmark page', 'Ctrl+D'], ['Find on page', 'Ctrl+F'], ['Gaming mode', 'Ctrl+Shift+G'], ['Focus mode', 'Ctrl+Shift+F'], ['Search tabs', 'Ctrl+Shift+A'], ['Downloads', 'Ctrl+J'], ['History', 'Ctrl+H'], ['Settings', 'Ctrl+,'], ['Reload', 'F5'], ['Back / forward', 'Alt+Left / Alt+Right'], ['Developer tools', 'F12']];
-    return head('Shortcuts', 'Move around without the mouse.') + '<div class="card"><div class="kb">' + k.map(([a, b]) => '<div>' + a + '</div><div><kbd>' + b + '</kbd></div>').join('') + '</div></div>';
+    const ocr = 'Ctrl+Shift+' + (S.settings.ocr_key || 'X');
+    const groups = [
+      ['Tabs and windows', [['New tab', 'Ctrl+T'], ['New window', 'Ctrl+N'], ['New private window', 'Ctrl+Shift+N'], ['Close tab', 'Ctrl+W', 'Middle-click'], ['Reopen closed tab', 'Ctrl+Shift+T'], ['Next tab', 'Ctrl+Tab'], ['Previous tab', 'Ctrl+Shift+Tab'], ['Go to tab 1 to 8', 'Ctrl+1 to 8'], ['Go to the last tab', 'Ctrl+9'], ['Search open tabs', 'Ctrl+Shift+A'], ['Close the window', 'Alt+F4']]],
+      ['Getting around', [['Address bar', 'Ctrl+L', 'Alt+D', 'F6'], ['Back', 'Alt+Left'], ['Forward', 'Alt+Right'], ['Reload', 'F5', 'Ctrl+R'], ['Reload without the cache', 'Ctrl+F5'], ['Bookmark this page', 'Ctrl+D'], ['History', 'Ctrl+H'], ['Downloads', 'Ctrl+J'], ['Settings', 'Ctrl+,'], ['Search in Settings or History', '/']]],
+      ['On the page', [['Find on page', 'Ctrl+F'], ['Zoom in', 'Ctrl +', 'Ctrl+scroll'], ['Zoom out', 'Ctrl -'], ['Normal size', 'Ctrl 0'], ['Print', 'Ctrl+P'], ['Save the page', 'Ctrl+S'], ['Open a picture, video or song', 'Ctrl+O'], ['Copy the address', 'Ctrl+Shift+U'], ['Screenshot to text', ocr], ['Reader view', 'F9']]],
+      ['Links', [['Open in a background tab', 'Ctrl+click'], ['Open in a new tab', 'Middle-click'], ['Glance at a link', 'Alt+click']]],
+      ['Window and modes', [['Full screen', 'F11'], ['Focus mode', 'Ctrl+Shift+F'], ['Gaming mode', 'Ctrl+Shift+G'], ['Delete browsing data', 'Ctrl+Shift+Delete'], ['Developer tools', 'F12', 'Ctrl+Shift+I']]],
+    ];
+    const line = ([what, ...keys]) => '<div class="row key u" data-kw="shortcut keyboard ' + keys.join(' ').toLowerCase() + '"><div class="t"><b>' + what + '</b></div><div class="kbs">' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</div></div>';
+    return head('Shortcuts', 'Move around without the mouse.') + groups.map(([title, list]) => '<h2>' + title + '</h2>' + card(...list.map(line))).join('');
   },
   reset() {
     return head('Reset settings', 'Put everything back the way it was when you installed Thoren.') + card(

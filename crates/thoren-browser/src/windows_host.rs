@@ -133,6 +133,7 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
         ('O', false) => Some("openfile"),
         ('F', false) => Some("find"),
         ('F', true) => Some("focusmode"),
+        ('U', true) => Some("copyurl"),
         ('G', true) => Some("gaming"),
         ('A', true) => Some("tabsearch"),
         // The ways into developer tools, so the warning comes first.
@@ -155,6 +156,11 @@ pub fn shortcut(key: u32, ctrl: bool, shift: bool, alt: bool) -> Option<&'static
 /// True while Ctrl (without Shift) is held: a link opened now should stay behind the current page.
 pub fn wants_background() -> bool {
     unsafe { GetAsyncKeyState(VK_CONTROL.0 as i32) < 0 && GetAsyncKeyState(VK_SHIFT.0 as i32) >= 0 }
+}
+
+/// True while Alt is held: the click was a person asking for a glance.
+pub fn alt_held() -> bool {
+    unsafe { GetAsyncKeyState(VK_MENU.0 as i32) < 0 }
 }
 
 /// What a page does by itself: Ctrl+scroll zoom, a video taking the whole screen, window.close().

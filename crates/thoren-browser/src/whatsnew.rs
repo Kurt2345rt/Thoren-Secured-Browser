@@ -2,17 +2,15 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Privacy and security is one page with tabs and three protection levels: Less secured, Default and Highly secured. Fake virus pages are blocked, downloads get a Microsoft Defender check, and you can view a site's certificate.",
-    "AI Controls: one switch blocks every AI feature, or allow them one by one.",
-    "Personalization Studio: your own colours, Compact or Spacious, fonts, saved looks, and a toolbar you arrange by dragging. RGB lights can be switched off.",
-    "A softer light theme, and new living wallpapers: Live sky (follows your clock), Golden sunset, Sunny clouds and Balloons.",
-    "Search in Settings jumps to the setting. Closing your last tab offers a new one, and Thoren can ask to be your main browser.",
-    "Fixes: toolbar clipping, the close button with side tabs, a tighter toolbar, flicker, feeding a napping companion, and more.",
+    "Glance: Alt+click a link to preview it on top of the page. Close it, or keep it as a tab.",
+    "Ctrl+Shift+U copies the address of the page, without tracking tags.",
+    "Neater buttons and file icons, a cleaner History page, the wolf on Thoren AI and Shields, and every shortcut listed in Settings.",
+    "Fixed: the main browser button opened File Explorer instead of Windows Settings.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.6";
+pub const FOR: &str = "2.0.0.7";
 
 #[cfg(test)]
 mod tests {

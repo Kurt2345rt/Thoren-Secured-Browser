@@ -33,6 +33,8 @@ pub struct Modes {
     pub peek: bool,
     pub name: String,
     pub split: Option<Split>,
+    /// A link being glanced at: its tab, and the page it came from.
+    pub glance: Option<(u32, u32)>,
     /// The divider is being dragged, and where the pointer last was.
     dragging: bool,
     pointer: (f64, f64),
@@ -199,11 +201,14 @@ impl App {
     }
 
     pub(crate) fn page_visible(&self, id: u32) -> bool {
-        id == self.active || self.split_shown().is_some_and(|s| s.left == id || s.right == id)
+        id == self.active || self.split_shown().is_some_and(|s| s.left == id || s.right == id) || self.glance_shown().is_some_and(|(_, behind)| behind == id)
     }
 
     pub(crate) fn page_rect(&self, id: u32) -> Rect {
         let (x, y, w, h) = self.content_area();
+        if self.glance_shown().is_some_and(|(g, _)| g == id) {
+            return self.glance_rect();
+        }
         match self.split_shown() {
             Some(s) if s.left == id => rect(x, y, halves(w, s.at).0, h),
             Some(s) if s.right == id => {

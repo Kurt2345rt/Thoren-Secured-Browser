@@ -85,6 +85,7 @@ mod pagetools;
 mod smart;
 mod chat;
 mod chats;
+mod glance;
 mod levels;
 mod looks;
 mod mainbrowser;
@@ -859,6 +860,11 @@ impl App {
             let _ = t.view.set_bounds(self.page_rect(t.id));
             let _ = t.view.set_visible(self.page_visible(t.id));
         }
+        if let Some((g, _)) = self.glance_shown() {
+            if let Some(i) = self.tab_index(g) {
+                self.tabs[i].view.on_top();
+            }
+        }
         self.layout_column();
         self.layout_drawer();
         self.layout_side();
@@ -1199,6 +1205,7 @@ impl App {
         self.keep_side_panel();
         let before = self.active;
         self.active = id;
+        self.drop_glance(id);
         // The family password does not stay given once you have looked away.
         if before != id && self.lobby_session.unlocked {
             self.lobby_session = Default::default();
@@ -1452,6 +1459,12 @@ impl App {
         if partner.is_some() {
             self.modes.split = None;
         }
+        // Closing a glance goes back to the page behind it.
+        let behind = self.modes.glance.filter(|(g, _)| *g == id).map(|(_, o)| o);
+        if behind.is_some() || self.modes.glance.is_some_and(|(_, o)| o == id) {
+            self.modes.glance = None;
+        }
+        let partner = partner.or(behind);
         let t = self.tabs.remove(i);
         self.nav.tabs.forget(id);
         self.forget_if_closed(&t.url, t.private);
@@ -1804,6 +1817,12 @@ impl App {
             "ocr" => { self.ocr_direct = None; self.start_ocr() }
             "gaming" => self.toggle_gaming(),
             "focusmode" => self.set_focus_mode(!self.modes.focus),
+            "copyurl" => {
+                if let Some(url) = self.active_tab().map(|t| t.url.clone()).filter(|u| store::is_web_url(u) && !pages::is_internal(u)) {
+                    pagemenu::set_clipboard(&tabtools::clean_link(&url));
+                    self.strip_script("window.flashCopied && flashCopied()");
+                }
+            }
             k if k.starts_with("tab") => {
                 if let Ok(n) = k[3..].parse::<usize>() {
                     let idx = if n == 9 { self.tabs.len().saturating_sub(1) } else { n.saturating_sub(1) };
@@ -2732,6 +2751,8 @@ impl App {
             "newprivate" => self.open_tab(NEWTAB_PRIVATE, true),
             "select" => self.select(id),
             "update-get" if !from_drawer => self.show_update(),
+            "glance-keep" if !from_drawer => self.keep_glance(),
+            "glance-close" if !from_drawer => self.close_glance(),
             "tab-mute-click" if !from_drawer => self.toggle_mute(id),
             "close" if !from_drawer => self.close_tab(id),
             "close" => self.set_drawer(None),
@@ -3150,6 +3171,7 @@ impl App {
             "page-ready" => self.page_ready(id, page, &v),
             // A click on the page, so the companion's card closes even when the page already had the keyboard.
             "page-press" => self.pal_away(),
+            "glance" => self.open_glance(id, &s("url")),
             "scare-check" if store::is_web_url(page) => self.scare_check(id, page, &s("text")),
             // The warning page asks whether to show its report button, and uses it.
             "report-ask" if internal("warning") && self.settings.b("report_offer") => self.tab_script(id, "window.canReport && canReport()"),
@@ -3321,6 +3343,10 @@ impl App {
                 self.pal_away();
             }
             Ev::PageFocused(id) => {
+                // A click on the page around a glance puts the glance away.
+                if self.glance_shown().is_some_and(|(_, behind)| behind == id) {
+                    self.close_glance();
+                }
                 self.split_focused(id);
                 if id == self.active {
                     self.hide_suggestions();
@@ -3706,7 +3732,7 @@ impl App {
             // The shared screens show Windows-only options only when this is set.
             "win": true,
             "kid": self.kid_shown(),
-            "vertical": self.vertical(), "focusMode": self.modes.focus, "windowName": self.modes.name, "casting": self.casting(),
+            "vertical": self.vertical(), "focusMode": self.modes.focus, "glance": self.glance_shown().is_some(), "windowName": self.modes.name, "casting": self.casting(),
             "gaming": self.gaming_on(), "sideOn": self.side_active(), "gxPanel": self.side_panel_open(),
             "tabCap": self.tab_cap().map(|(cap, _)| cap), "tabFull": !self.room_for_tab(),
         })
