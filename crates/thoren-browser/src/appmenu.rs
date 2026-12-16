@@ -86,7 +86,7 @@ impl App {
             item_x("ocr", "", "Screenshot to text", "Ctrl+Shift+X", false, tab.is_none()),
             item_x("star-quick", "", if quick { "Remove from new tab page" } else { "Add to new tab page" }, "", false, !page),
         ];
-        let tools = vec![item("open-file", "", "Open a picture, video or song…", "Ctrl+O"), item("devtools", "", "Developer tools", "F12"), item("fullscreen", "", "Full screen", "F11"), item("win-restart", "", "Restart browser", "")];
+        let tools = vec![item("open-file", "", "Open a file…", "Ctrl+O"), item("devtools", "", "Developer tools", "F12"), item("fullscreen", "", "Full screen", "F11"), item("win-restart", "", "Restart browser", "")];
         let split = self.partner_of(self.active).is_some();
         let window = vec![
             item(if split { "split-end" } else { "split-new" }, "", if split { "Close split view" } else { "Split view (two pages)" }, ""),

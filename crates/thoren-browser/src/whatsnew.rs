@@ -2,16 +2,14 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Glance: Alt+click a link to preview it on top of the page. Close it, or keep it as a tab.",
-    "Ctrl+Shift+U copies the address of the page, without tracking tags.",
-    "Neater buttons and file icons, a cleaner History page, the wolf on Thoren AI and Shields, and every shortcut listed in Settings.",
-    "Fixed: the main browser button opened File Explorer instead of Windows Settings.",
-    "The Search button on the new tab page is round again.",
+    "Drop a file on Thoren to see it: pictures, videos, music, text, code and PDF.",
+    "A better video player: full screen, skip 10 seconds and speed control.",
+    "Other files show their name and size, with buttons to open them or find them.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.8";
+pub const FOR: &str = "2.0.0.9";
 
 #[cfg(test)]
 mod tests {

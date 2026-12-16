@@ -1,9 +1,10 @@
-//! Pictures, videos and music from this PC, shown in Thoren's own player (ui/player.html).
+//! Files from this PC, shown in Thoren's own viewer (ui/player.html).
 //!
-//! Drop a file on a page, or open one, and it plays here instead of in the engine's plain viewer.
-//! The player page reads the file from `https://thoren.player/file/<secret>`: a secret made when you
-//! chose the file, for that file only. Nothing but the files you chose can be read this way, a page
-//! on the web cannot guess a secret, and only picture, video and audio types are ever served.
+//! Drop a file on a page, or open one, and it shows here: pictures, videos, music, text and code.
+//! PDF files and web pages are left to the engine's own viewer. Anything else gets a card with its
+//! name and size. The page reads a file from `https://thoren.player/file/<secret>`: a secret made
+//! when you chose the file, for that file only. Nothing but the files you chose can be read this
+//! way, a page on the web cannot guess a secret, and nothing served this way can run.
 
 use std::collections::HashMap;
 use std::io::{Read, Seek, SeekFrom};
@@ -43,8 +44,73 @@ pub fn kind_of(path: &Path) -> Option<(&'static str, &'static str)> {
         "webp" => ("image", "image/webp"),
         "bmp" => ("image", "image/bmp"),
         "avif" => ("image", "image/avif"),
+        "svg" => ("image", "image/svg+xml"),
+        "ico" => ("image", "image/x-icon"),
+        "jfif" => ("image", "image/jpeg"),
+        // The engine plays few of these; the viewer says so and offers the app that does.
+        "avi" => ("video", "video/x-msvideo"),
+        "wmv" => ("video", "video/x-ms-wmv"),
         _ => return None,
     })
+}
+
+/// Shown by the engine itself: its PDF viewer, or a web page as any browser would.
+const ENGINE: &[&str] = &["pdf", "html", "htm", "xhtml", "shtml", "mht", "mhtml"];
+/// Read as words. A script is only shown, never run.
+const TEXT: &[&str] = &[
+    "txt", "md", "markdown", "log", "csv", "tsv", "json", "jsonl", "xml", "yaml", "yml", "toml", "ini", "cfg", "conf", "properties", "env", "rs", "py", "js", "mjs", "cjs", "ts", "jsx", "tsx", "css", "scss", "c", "h", "cpp",
+    "hpp", "cc", "cs", "java", "kt", "go", "rb", "php", "swift", "dart", "lua", "luau", "sh", "bat", "cmd", "ps1", "vbs", "sql", "srt", "vtt", "gitignore", "diff", "patch", "reg", "nfo",
+];
+/// Files another app may be asked to open from the viewer. No programs and no scripts.
+const APPS: &[&str] = &[
+    "doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub", "zip", "7z", "rar", "psd", "tif", "tiff", "heic", "mp4", "m4v", "webm", "mkv", "mov", "ogv", "avi", "wmv", "flv", "mp3", "wav", "ogg", "oga", "opus",
+    "flac", "m4a", "aac", "wma", "mid",
+];
+
+/// How a file is shown.
+#[derive(Debug, PartialEq)]
+pub enum View {
+    /// Picture, video or song: (kind, type it is sent as).
+    Media(&'static str, &'static str),
+    Text,
+    /// The engine's own viewer.
+    Engine,
+    /// A card: name, size, and where it is.
+    Card,
+}
+
+fn extension(path: &Path) -> String {
+    path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase()
+}
+
+/// Do these first bytes read as text? A file with no telling name is looked at, not guessed.
+fn reads_as_text(start: &[u8]) -> bool {
+    !start.contains(&0)
+        && match std::str::from_utf8(start) {
+            Ok(_) => true,
+            // Cut in the middle of a letter at the end of the piece that was read.
+            Err(e) => e.error_len().is_none() && e.valid_up_to() + 4 > start.len(),
+        }
+}
+
+pub fn view_of(path: &Path) -> View {
+    if let Some((kind, mime)) = kind_of(path) {
+        return View::Media(kind, mime);
+    }
+    let ext = extension(path);
+    if ENGINE.contains(&ext.as_str()) {
+        View::Engine
+    } else if TEXT.contains(&ext.as_str()) {
+        View::Text
+    } else if APPS.contains(&ext.as_str()) {
+        View::Card
+    } else {
+        let mut start = Vec::new();
+        match std::fs::File::open(path).and_then(|f| f.take(4096).read_to_end(&mut start)) {
+            Ok(_) if reads_as_text(&start) => View::Text,
+            _ => View::Card,
+        }
+    }
 }
 
 /// The part of a file a `Range` header asks for, as (first, last) byte, limited to one chunk.
@@ -73,12 +139,17 @@ pub fn parse_range(header: &str, len: u64) -> Option<(u64, u64)> {
 pub struct Files(RwLock<HashMap<String, PathBuf>>);
 
 impl Files {
-    /// Makes a secret for a file and remembers it. None if it is not a media file or not there.
+    /// Makes a secret for a file and remembers it. None if it is not there, or the engine shows it.
     fn add(&self, path: &Path) -> Option<(String, &'static str)> {
-        let (kind, _) = kind_of(path)?;
         if !path.is_file() {
             return None;
         }
+        let kind = match view_of(path) {
+            View::Media(kind, _) => kind,
+            View::Text => "text",
+            View::Card => "other",
+            View::Engine => return None,
+        };
         use std::hash::{BuildHasher, Hasher};
         let part = || std::collections::hash_map::RandomState::new().build_hasher().finish();
         let token = format!("{:016x}{:016x}", part(), part());
@@ -103,7 +174,12 @@ fn plain(status: u16, text: &'static str) -> Response<std::borrow::Cow<'static, 
 pub fn serve(req: &Request<Vec<u8>>, files: &Files, token: &str) -> Response<std::borrow::Cow<'static, [u8]>> {
     let token = token.split(['?', '#']).next().unwrap_or("");
     let Some(path) = files.get(token) else { return plain(404, "Not found") };
-    let Some((kind, mime)) = kind_of(&path) else { return plain(404, "Not found") };
+    let (kind, mime) = match view_of(&path) {
+        View::Media(kind, mime) => (kind, mime),
+        // Always as plain words, whatever is in it.
+        View::Text => ("text", "text/plain; charset=utf-8"),
+        View::Engine | View::Card => return plain(404, "Not found"),
+    };
     let Ok(mut file) = std::fs::File::open(&path) else { return plain(404, "That file is gone") };
     let Ok(len) = file.metadata().map(|m| m.len()) else { return plain(404, "Not found") };
     let asked = req.headers().get("range").and_then(|v| v.to_str().ok()).and_then(|v| parse_range(v, len));
@@ -127,20 +203,32 @@ pub fn serve(req: &Request<Vec<u8>>, files: &Files, token: &str) -> Response<std
     r
 }
 
-/// The file an address of the form `file:///C:/Users/me/a.mp4` names, when it is one the player shows.
-pub fn media_path(url: &str) -> Option<PathBuf> {
-    let path = url::Url::parse(url).ok().filter(|u| u.scheme() == "file")?.to_file_path().ok()?;
-    kind_of(&path).map(|_| path)
+/// The file a `file:` address names.
+pub fn file_of(url: &str) -> Option<PathBuf> {
+    url::Url::parse(url).ok().filter(|u| u.scheme() == "file")?.to_file_path().ok()
+}
+
+/// The same, when it is one our viewer shows and not the engine.
+pub fn viewer_path(url: &str) -> Option<PathBuf> {
+    let path = file_of(url)?;
+    (kind_of(&path).is_some() || path.is_file() && view_of(&path) != View::Engine).then_some(path)
 }
 
 impl App {
-    /// Shows files in the player, in the tab that asked. Several make a playlist.
+    /// Shows files in the tab that asked. Several make a playlist.
     pub(crate) fn open_media(&mut self, tab: u32, paths: Vec<PathBuf>) {
+        if let Some(first) = paths.first().filter(|p| p.is_file() && view_of(p) == View::Engine) {
+            if let Ok(url) = url::Url::from_file_path(first) {
+                self.load_in(tab, url.as_str());
+            }
+            return;
+        }
         let list: Vec<serde_json::Value> = paths
             .iter()
             .filter_map(|p| {
                 let (token, kind) = self.assets.media.add(p)?;
-                Some(json!({"t": token, "n": p.file_name()?.to_string_lossy(), "k": kind}))
+                let size = p.metadata().map(|m| m.len()).unwrap_or(0);
+                Some(json!({"t": token, "n": p.file_name()?.to_string_lossy(), "k": kind, "s": size, "o": APPS.contains(&extension(p).as_str())}))
             })
             .collect();
         if list.is_empty() {
@@ -150,14 +238,29 @@ impl App {
         self.load_in(tab, &url);
     }
 
-    /// "Open file…": choose pictures, videos or music from this PC.
+    /// The viewer's "Show in folder" and "Open in its app", for a file you gave it.
+    pub(crate) fn viewer_file(&mut self, open: bool, token: &str) {
+        let Some(path) = self.assets.media.get(token).filter(|p| p.is_file()) else { return };
+        let mut explorer = std::process::Command::new("explorer.exe");
+        if !open {
+            explorer.arg(format!("/select,{}", path.display()));
+        } else if APPS.contains(&extension(&path).as_str()) {
+            explorer.arg(&path);
+        } else {
+            return;
+        }
+        crate::limits::spawn_outside(&mut explorer);
+    }
+
+    /// "Open file…": choose files from this PC.
     pub(crate) fn pick_media(&mut self) {
         let proxy = self.proxy.clone();
         let tab = self.active;
         std::thread::spawn(move || {
             let picked = rfd::FileDialog::new()
-                .set_title("Open a picture, video or song")
-                .add_filter("Pictures, videos and music", &["mp4", "m4v", "webm", "mkv", "mov", "ogv", "mp3", "wav", "ogg", "oga", "opus", "flac", "m4a", "aac", "png", "jpg", "jpeg", "gif", "webp", "bmp", "avif"])
+                .set_title("Open a file")
+                .add_filter("All files", &["*"])
+                .add_filter("Pictures, videos and music", &["mp4", "m4v", "webm", "mkv", "mov", "ogv", "mp3", "wav", "ogg", "oga", "opus", "flac", "m4a", "aac", "png", "jpg", "jpeg", "gif", "webp", "bmp", "avif", "svg"])
                 .pick_files();
             if let Some(paths) = picked {
                 let _ = proxy.send_event(Ev::OpenFile(tab, paths));
@@ -175,7 +278,7 @@ mod tests {
         assert_eq!(kind_of(Path::new("C:\\a\\Holiday.MP4")), Some(("video", "video/mp4")));
         assert_eq!(kind_of(Path::new("song.flac")).map(|k| k.0), Some("audio"));
         assert_eq!(kind_of(Path::new("photo.JPG")).map(|k| k.0), Some("image"));
-        for no in ["page.html", "logo.svg", "tool.exe", "notes.txt", "noextension", "a.mp4.exe"] {
+        for no in ["page.html", "tool.exe", "notes.txt", "noextension", "a.mp4.exe"] {
             assert_eq!(kind_of(Path::new(no)), None, "{no}");
         }
     }
@@ -195,10 +298,41 @@ mod tests {
     }
 
     #[test]
-    fn a_file_address_names_a_media_file_or_nothing() {
-        assert!(media_path("https://example.com/a.mp4").is_none());
-        assert!(media_path("file:///C:/Users/me/Videos/a.mp4").is_some());
-        assert!(media_path("file:///C:/Users/me/Documents/a.html").is_none());
+    fn a_file_address_names_a_file_for_the_viewer_or_nothing() {
+        assert!(viewer_path("https://example.com/a.mp4").is_none());
+        assert!(viewer_path("file:///C:/Users/me/Videos/a.mp4").is_some());
+        assert!(viewer_path("file:///C:/Users/me/Documents/a.html").is_none());
+        assert!(viewer_path("file:///C:/nothing/here.txt").is_none(), "no such file");
+    }
+
+    #[test]
+    fn each_file_gets_the_right_view() {
+        let folder = std::env::temp_dir().join(format!("thoren-view-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let p = folder.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p
+        };
+        assert_eq!(view_of(&file("a.pdf", b"%PDF-1.7")), View::Engine);
+        assert_eq!(view_of(&file("a.html", b"<p>hi</p>")), View::Engine);
+        assert_eq!(view_of(&file("run.bat", b"echo hi")), View::Text);
+        assert_eq!(view_of(&file("README", "Read me \u{2014} first".as_bytes())), View::Text);
+        assert_eq!(view_of(&file("setup.exe", b"MZ\0\0")), View::Card);
+        assert_eq!(view_of(&file("report.docx", b"PK\x03\x04")), View::Card);
+        // A script is served as words, and a program is not served at all.
+        let files = Files::default();
+        let ask = |token: &str| serve(&Request::builder().uri("https://thoren.player/file/x").body(Vec::new()).unwrap(), &files, token);
+        let (token, kind) = files.add(&folder.join("run.bat")).unwrap();
+        assert_eq!(kind, "text");
+        assert_eq!(ask(&token).headers()["content-type"], "text/plain; charset=utf-8");
+        let (token, kind) = files.add(&folder.join("setup.exe")).unwrap();
+        assert_eq!(kind, "other");
+        assert_eq!(ask(&token).status().as_u16(), 404);
+        for program in ["exe", "msi", "bat", "cmd", "ps1", "vbs", "js", "lnk", "scr", "reg", "html"] {
+            assert!(!APPS.contains(&program), "{program}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]

@@ -700,9 +700,9 @@ fn nav_decide(id: u32, u: &str, nav: &NavShared, proxy: &EventLoopProxy<Ev>) -> 
         return true;
     }
     let lower = u.to_ascii_lowercase();
-    // A picture, video or song from this PC (dropped on the page, or opened) plays in our own player.
+    // A file from this PC (dropped on the page, or opened) shows in our own viewer.
     if lower.starts_with("file:") {
-        if let Some(path) = media::media_path(u) {
+        if let Some(path) = media::viewer_path(u) {
             let _ = proxy.send_event(Ev::OpenFile(id, vec![path]));
             return false;
         }
@@ -1065,6 +1065,12 @@ impl App {
                 let _ = p1.send_event(Ev::Content(id, uri, req.into_body()));
             })
             .with_new_window_req_handler(move |u, features| {
+                // A file dropped on the page arrives as a new window. A website cannot open one of
+                // these itself: the engine refuses it a file: address.
+                if let Some(path) = media::file_of(&u) {
+                    let _ = p3.send_event(Ev::OpenFile(id, vec![path]));
+                    return NewWindowResponse::Deny;
+                }
                 let how = guard::Move { new_window: true, sized: features.size.is_some(), clicked: nav_w.tabs.was_clicked(id, &u), just_opened: false };
                 nav_w.tabs.opening(id);
                 if shared_w.stops(&nav_w.tabs.source(id), &u, how) {
@@ -3151,6 +3157,7 @@ impl App {
             return;
         }
         match cmd.as_str() {
+            "file-show" | "file-open" if internal("player") => self.viewer_file(cmd == "file-open", &s("t")),
             // These may come from any page. Each is checked where it is handled.
             "pw-offer" => self.password_typed(id, page, &v),
             "pw-watch" => self.password_watch(id, page, &v),
