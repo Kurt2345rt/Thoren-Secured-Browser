@@ -84,6 +84,9 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("companion_overlay", Kind::Bool, "false"),
     ("companion_overlay_fs", Kind::Bool, "true"),
     ("companion_overlay_left", Kind::Bool, "false"),
+    ("companion_overlay_top", Kind::Bool, "false"),
+    // Thoren AI keeps past chats on this PC, so you can go back to them.
+    ("ai_memory", Kind::Bool, "false"),
     ("companion_overlay_hidden", Kind::Text(2000), ""),
     ("drawer_width", Kind::Num(300, 640), "372"),
     ("tab_style", Kind::Choice(&["rounded", "square"]), "rounded"),
@@ -185,6 +188,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("memory_saver", Kind::Bool, "false"),
     ("search_suggestions", Kind::Bool, "false"),
     ("smooth_scroll", Kind::Bool, "true"),
+    // The next page on a site starts loading while you point at its link.
+    ("preload_links", Kind::Bool, "true"),
     ("force_dark_sites", Kind::Bool, "false"),
     ("autoplay_block", Kind::Bool, "false"),
     ("block_popups", Kind::Bool, "false"),

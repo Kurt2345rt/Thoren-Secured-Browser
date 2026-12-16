@@ -30,6 +30,8 @@ pub const REDIRECT_NETWORKS: &[&str] = &[
     "popads.net", "popcash.net", "popmyads.com", "propellerads.com", "propellerclick.com", "monetag.com", "onclickads.net",
     "onclickalgo.com", "adsterra.com", "hilltopads.net", "clickadu.com", "admaven.com", "ad-maven.com", "adcash.com",
     "exoclick.com", "exosrv.com", "juicyads.com", "trafficstars.com", "trafficjunky.net",
+    "evadav.com", "clickaine.com", "galaksion.com", "pushub.net", "highperformanceformat.com", "profitablecpmratenetwork.com", "effectiveratecpm.com",
+    "bidvertiser.com", "yllix.com", "popunder.net", "adsco.re",
 ];
 
 pub fn is_redirect_network(host: &str) -> bool {
@@ -68,6 +70,14 @@ fn is_sign_in(to: &str, host: &str) -> bool {
 /// Is the address one that is there to advertise?
 fn is_ad_destination(from: &str, to: &str, host: &str) -> bool {
     is_redirect_network(host) || filters::is_popup_host(host) || filters::blocks(to, from, "document")
+}
+
+/// Marks that only advertising puts in an address. A window with one is stopped even from a click:
+/// the click was most likely on a fake button.
+fn has_ad_marks(to: &str) -> bool {
+    let Ok(u) = url::Url::parse(to) else { return false };
+    let rest = format!("{}?{}", u.path(), u.query().unwrap_or("")).to_ascii_lowercase();
+    ["zoneid=", "zone_id=", "popunder", "/afu.php", "/apu.php", "smartlink"].iter().any(|m| rest.contains(m))
 }
 
 /// Marks of ad tracking in an address, and endings that advertisers buy by the thousand.
@@ -141,6 +151,11 @@ impl Guard {
             return true;
         }
         let sign_in = is_sign_in(to, &there);
+        // A new window is also checked against the lists' pop-up rules and for marks of advertising,
+        // even after a click: a fake play or download button is how most of them are opened.
+        if popups && !sign_in && (has_ad_marks(to) || filters::is_popup(to, from)) {
+            return true;
+        }
         if self.guards(&here) {
             // A site the user chose lets nothing out; one we noticed may still sign you in.
             return !sign_in || self.always.read().unwrap().contains(&here);
@@ -549,13 +564,14 @@ const PAGE_JS: &str = r#"
     const t = find(e.target);
     if (t) { stop(); remove(t); eating = Date.now() + 700; }
   };
-  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'touchstart', 'touchend']) addEventListener(type, first, { capture: true, passive: false });
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'touchstart', 'touchend']) addEventListener(type, first, { capture: true, passive: type === 'touchstart' });
 
   // Most traps are removed before they are ever clicked. Two sightings in a row are needed, so a
   // dialog that is still fading in is left alone.
-  let last = new Set();
+  let last = new Set(), scrolled = 0;
+  addEventListener('scroll', () => { scrolled = Date.now(); }, { capture: true, passive: true });
   setInterval(() => {
-    if (document.hidden) return;
+    if (document.hidden || Date.now() - scrolled < 500) return;
     const now = new Set();
     for (const [x, y] of [[0.5, 0.5], [0.15, 0.2], [0.85, 0.8]]) {
       const t = find(document.elementFromPoint(innerWidth * x, innerHeight * y));
@@ -680,15 +696,25 @@ const PAGE_JS: &str = r#"
     }, 400);
   }
   // Hide what the block lists say: report the class names and ids in use, get the rules back.
+  // All the looking is done while the page is idle, a few milliseconds at a time, so building and
+  // scrolling a page is not held up by it. The rules go into one style sheet, one rule at a time.
   if (window.top !== window) return;
-  window.__thorenHide = hide;
-  const seen = new Set(), classes = [], ids = [];
-  let first = true, timer = 0;
-  const add = (list, key, name) => { if (seen.size < 20000 && !seen.has(key)) { seen.add(key); list.push(name); } };
+  let sheet = null;
+  window.__thorenHide = (css) => {
+    try {
+      if (!sheet) sheet = new CSSStyleSheet();
+      if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      for (const line of css.split('\n')) if (line) try { sheet.insertRule(line, sheet.cssRules.length); } catch (e) {}
+    } catch (e) {}
+  };
+  const seen = new Set(), classes = [], ids = [], queue = [];
+  let first = true, timer = 0, waiting = false, head = 0, list = null, at = 0, watch = null;
+  const add = (to, key, name) => { if (seen.size < 20000 && !seen.has(key)) { seen.add(key); to.push(name); } };
   const take = (el) => {
-    const id = el.getAttribute('id');
-    if (id) add(ids, '#' + id, id);
-    for (const c of el.classList) add(classes, '.' + c, c);
+    const id = el.id;
+    if (id && typeof id === 'string') add(ids, '#' + id, id);
+    const c = el.classList;
+    if (c) for (let i = 0; i < c.length; i++) add(classes, '.' + c[i], c[i]);
   };
   const flush = () => {
     timer = 0;
@@ -698,13 +724,36 @@ const PAGE_JS: &str = r#"
     if (classes.length || ids.length) later();
   };
   const later = () => { if (!timer) timer = setTimeout(flush, 300); };
-  new MutationObserver((changes) => {
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 600 }) : (f) => setTimeout(f, 60);
+  const work = () => {
+    waiting = false;
+    const end = performance.now() + 4;
+    for (let n = 0; ; n++) {
+      if ((n & 63) === 63 && performance.now() > end) break;
+      if (list && at < list.length) { take(list[at++]); continue; }
+      list = null;
+      if (head >= queue.length) break;
+      const node = queue[head++];
+      if (!node.isConnected) continue;
+      take(node);
+      if (node.firstElementChild) { list = node.getElementsByTagName('*'); at = 0; }
+    }
+    if (head > 1000) { queue.splice(0, head); head = 0; }
+    if (list || head < queue.length) soon();
+    if (classes.length || ids.length) later();
+    if (seen.size >= 20000 && watch) { watch.disconnect(); watch = null; queue.length = 0; }
+  };
+  const soon = () => { if (!waiting) { waiting = true; idle(work); } };
+  watch = new MutationObserver((changes) => {
     for (const m of changes) {
       if (m.type === 'attributes') take(m.target);
-      else for (const n of m.addedNodes) if (n.nodeType === 1) { take(n); n.querySelectorAll('[class], [id]').forEach(take); }
+      else for (const n of m.addedNodes) if (n.nodeType === 1) queue.push(n);
     }
-    later();
-  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+    soon();
+    if (classes.length || ids.length) later();
+  });
+  watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+  if (document.documentElement) { queue.push(document.documentElement); soon(); }
   later();
 })();
 "#;
@@ -900,6 +949,11 @@ mod tests {
         assert!(!g.stops(from, "about:blank", Move { sized: true, ..WINDOW }));
         assert!(!g.stops(from, "blob:https://news.test/1234", WINDOW));
         assert!(!g.stops(from, "https://other.test/", CLICKED));
+        // A fake button that leads to advertising is stopped even though it was clicked.
+        assert!(g.stops(from, "https://offer.test/?zoneid=42", CLICKED));
+        assert!(g.stops(from, "https://click.test/popunder/go", CLICKED));
+        // An ordinary link that happens to end in an ad-like name still opens when you click it.
+        assert!(!g.stops(from, "https://shop.xyz/item", CLICKED));
         assert!(!g.stops(from, "https://news.test/b", WINDOW));
         for ok in ["https://accounts.google.com/x", "https://www.paypal.com/pay", "https://id.shop.test/oauth/start", "https://twitter.com/intent/tweet"] {
             assert!(!g.stops(from, ok, WINDOW), "{ok}");

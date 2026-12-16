@@ -2,17 +2,17 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Companions, much bigger: adopt up to five (wolf, fox, panda, rabbit, dragon; the first is free). Each grows slowly through 32 forms over about a year, with a bar for the next form.",
-    "Your companion can now come along on websites, standing in a corner of the page. It says hi and gives tips. Right-click it to hide it on a site, for an hour or on full-screen videos. Off until you turn it on.",
-    "Real food traits, a Kitchen with 176 recipes, care (bath, brush, play ball, walks, naps) with bars that show when you can do it again, games, tricks and daily quests.",
-    "Illness and a Pharmacy: too much sugar for 10 days gives diabetes, and there are 15 medicines. Nothing is ever fatal.",
-    "Buying asks first and lets you choose how many, never more than you can afford. A daily gift and Feed all hungry make five companions easy to look after.",
-    "Everything is drawn: no emoji. A crate of food is found every 100 blocked ads and trackers. All of it is kept on this PC only.",
+    "The basic AI is much better: it follows on from what you just said (\"are you sure?\", \"why?\", \"turn it off\"), understands misspelling, plays games, writes little stories and knows more without going online. Still a small helper, not a big AI.",
+    "It can also set timers and keep notes, be taught your own answers, and remember past chats if you turn that on.",
+    "Stronger pop-up blocking, risky app links are blocked, and ad hiding no longer slows a page while it loads.",
+    "More on the right-click menu: define a word, read aloud, Google Lens for pictures, copy a clean address, save as PDF, night mode and more.",
+    "Your companion on websites: drag it to any corner, look after it right in its card, and hear it talk (you can mute it). Shake it if you dare.",
+    "Also: clearer forms for each animal, a nap gives 50 energy, energy drinks, its age, and the Cast button now stays on its video.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.4";
+pub const FOR: &str = "2.0.0.5";
 
 #[cfg(test)]
 mod tests {

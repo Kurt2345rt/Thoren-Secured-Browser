@@ -130,6 +130,7 @@
     smoothie: (a) => `<path d="M7 7h18l-4 21H11z" fill="${a}"/><path d="M7 7h18l-.9 4.5H7.9z" fill="#fff" opacity=".35"/><path d="M19 8l4-6" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="8" cy="8" r="4" fill="#f2d34d"/><path d="M8 4v8M4 8h8" stroke="#fff3a8" stroke-width="1"/>`,
     iced: (a) => `<path d="M8 5h16l-2.2 22H10.2z" fill="#dfe8f5" opacity=".3"/><path d="M8.7 11h14.6l-1.5 16H10.2z" fill="${a}" opacity=".8"/><rect x="11" y="13" width="5.5" height="5.5" rx="1.2" transform="rotate(14 13.7 15.7)" fill="#fff" opacity=".9"/><rect x="16" y="17" width="5.5" height="5.5" rx="1.2" transform="rotate(-10 18.7 19.7)" fill="#fff" opacity=".85"/><path d="M8 5h16l-2.2 22H10.2z" fill="none" stroke="#e9eef7" stroke-width="1.4"/>`,
     nectar: (a) => `<rect x="12.5" y="2" width="7" height="3" rx="1" fill="#e9eef7"/><path d="M13 4h6v4l5 4v14a3 3 0 0 1-3 3H11a3 3 0 0 1-3-3V12l5-4z" fill="#c9b8ff" opacity=".45"/><path d="M8.5 16h15v10a2.5 2.5 0 0 1-2.5 2.5H11A2.5 2.5 0 0 1 8.5 26z" fill="${a}"/><path d="M16 17.5l1.4 2.8 3 .4-2.2 2.1.6 3-2.8-1.5-2.8 1.5.6-3-2.2-2.1 3-.4z" fill="#fff"/>`,
+    can: (a, b) => `<rect x="9" y="4" width="14" height="25" rx="3.5" fill="${a}"/><rect x="10.5" y="3" width="11" height="2.6" rx="1.3" fill="#dfe6f2"/><rect x="10.5" y="27.5" width="11" height="2" rx="1" fill="#aab4c6"/><path d="M18 9l-6 9h4l-2 7 7-10h-4z" fill="${b}"/><path d="M11.5 7v18" stroke="#fff" stroke-width="1.4" opacity=".35"/>`,
     kibble: (a) => P.bowl(a),
   };
 
@@ -176,6 +177,8 @@
     ['tea', 'Green tea', 'drink', 0, 'hot bitter', ['cup', '#9bc46a']], ['coffee', 'Coffee', 'drink', 1, 'hot bitter', ['cup', '#6b3f22']],
     ['boba', 'Boba tea', 'drink', 1, 'sweet creamy', ['boba', '#d9b48a']], ['smoothie', 'Tropical smoothie', 'drink', 1, 'cold sweet', ['smoothie', '#ff8a65']],
     ['iced', 'Iced drink', 'drink', 1, 'cold', ['iced', '#9fd8ff']], ['nectar', 'Star nectar', 'drink', 3, 'fancy sweet', ['nectar', '#ffd34d']],
+    ['sports', 'Sports drink', 'drink', 0, 'cold salty', ['can', '#ff8a3d', '#ffffff']], ['energy', 'Energy drink', 'drink', 1, 'fizzy sweet', ['can', '#2fae55', '#ffd34d']],
+    ['bolt', 'Lightning rush', 'drink', 2, 'fizzy sour', ['can', '#4a5be0', '#ffe14d']], ['cocoa', 'Hot cocoa', 'drink', 1, 'hot sweet creamy', ['cup', '#8a5a3a']],
     ['kibble', 'Pet kibble', 'meal', 0, 'crunchy', ['kibble', '#c98a4a']],
   ];
   /* Traits, as in real life: p protein, c carbs, s sugar, f fat, v vitamins, w water, h heat (spice), e energy (0 to 3). */
@@ -189,15 +192,17 @@
     apple: 'v2 w2 s1', banana: 'v2 c2 s1 e1', watermelon: 'w3 v1 s1', strawberry: 'v3 w2 s1', grapes: 'v2 w2 s2', lemon: 'v3 w1', carrot: 'v3 w1', corn: 'c2 v1 s1', peach: 'v2 w2 s1', mango: 'v3 w2 s2',
     pineapple: 'v3 w2 s2', cherries: 'v2 s2 w1', kiwi: 'v3 w2', avocado: 'f3 v2', coconut: 'w2 f2 v1',
     water: 'w3', milk: 'w3 p1 f1', juice: 'w2 s2 v1', soda: 'w2 s3', tea: 'w3 v1', coffee: 'w1 e3', boba: 'w2 s3 f1', smoothie: 'w3 s2 v2', iced: 'w3', nectar: 'w3 s2 v2 e1',
-    kibble: 'p2 c2 v1',
+    kibble: 'p2 c2 v1', sports: 'w3 v1 e1', energy: 'w2 s2 e3', bolt: 'w2 s2 e3 v1', cocoa: 'w2 s2 f1 e1',
   };
+  /* Extra lift to the mood, on top of the joy any food gives. */
+  const BOOST = { energy: 18, bolt: 28, sports: 8, cocoa: 14, smoothie: 10, boba: 10, nectar: 30, coffee: 6, soda: 6, icecream: 8, chocolate: 8 };
   const TRAITS = { p: ['Protein', 'builds strength', '#c9663a'], c: ['Carbs', 'gives energy', '#d8a84a'], s: ['Sugar', 'a treat; too much makes it ill', '#e86fa0'], f: ['Fat', 'filling, heavy in big amounts', '#e8c76a'],
     v: ['Vitamins', 'keeps it healthy', '#6cc26a'], w: ['Water', 'keeps it hydrated', '#4fa8e8'], h: ['Heat', 'spicy, makes it thirsty', '#e0453d'], e: ['Energy', 'wakes it up', '#a98bff'] };
   const parseTraits = (s) => { const t = {}; for (const part of String(s).split(' ')) if (part) t[part[0]] = +part.slice(1) || 0; return t; };
   const FOOD = {};
   for (const [id, name, cat, rar, tastes, icon] of LIST) {
     const staple = id === 'kibble';
-    FOOD[id] = { id, name, cat, rar, icon, staple, tastes: tastes.split(' '), t: parseTraits(TRAIT_OF[id] || TRAIT_DEF[cat]),
+    FOOD[id] = { id, name, cat, rar, icon, staple, boost: BOOST[id] || 0, tastes: tastes.split(' '), t: parseTraits(TRAIT_OF[id] || TRAIT_DEF[cat]),
       price: staple ? 8 : PRICE[rar] + (cat === 'meat' ? 10 : cat === 'drink' ? -8 : 0), fill: staple ? 30 : FILL[cat] + rar * 2, xp: staple ? 3 : XPR[rar] };
   }
   const BY_RARITY = [0, 1, 2, 3].map((r) => LIST.filter((f) => f[3] === r && f[0] !== 'kibble').map((f) => f[0]));
@@ -239,6 +244,7 @@
     ['carrot', 'corn', 'Veggie medley'], ['cherries', 'lemon', 'Cherry lemon'], ['honey', 'tea', 'Honey tea'], ['lemon', 'tea', 'Lemon tea'], ['milk', 'tea', 'Milk tea'], ['boba', 'tea', 'Bubble tea'], ['coffee', 'milk', 'Latte'],
     ['chocolate', 'coffee', 'Mocha'], ['juice', 'soda', 'Fizzy punch'], ['juice', 'smoothie', 'Juice blend'], ['lemon', 'water', 'Lemon water'], ['water', 'watermelon', 'Melon water'], ['iced', 'lemon', 'Iced lemonade'], ['iced', 'tea', 'Iced tea'],
     ['banana', 'smoothie', 'Banana smoothie'], ['smoothie', 'strawberry', 'Berry smoothie'], ['honey', 'milk', 'Honey milk'], ['milk', 'strawberry', 'Strawberry milk'], ['coconut', 'water', 'Coconut water'],
+    ['energy', 'strawberry', 'Berry rush'], ['lemon', 'sports', 'Lemon sports drink'], ['cocoa', 'milk', 'Creamy cocoa'], ['cocoa', 'cookie', 'Cocoa and cookies'], ['bolt', 'mango', 'Mango lightning'],
     ['mooncake', 'tea', 'Mooncake and tea'], ['dango', 'tea', 'Dango and tea'], ['dango', 'honey', 'Honey dango'], ['nectar', 'honey', 'Star honey'],
     ['kibble', 'chicken', 'Chicken kibble'], ['kibble', 'fish', 'Fish kibble'], ['kibble', 'carrot', 'Garden kibble'], ['kibble', 'milk', 'Kibble porridge']].forEach(([a, b, n]) => { RECIPES[fuseKey(a, b)] = n; });
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -249,7 +255,7 @@
     for (const k of Object.keys(TRAITS)) { const v = Math.max(A.t[k] || 0, B.t[k] || 0); if (v) t[k] = Math.min(3, v); }
     const rar = Math.min(3, Math.max(A.rar, B.rar) + 1);
     return { id: 'fx_' + key.replace(/[^a-z0-9+_]/gi, ''), name: rec || (a === b ? 'Double ' + A.name.toLowerCase() : cap(shortName(A.name)) + ' and ' + shortName(B.name).toLowerCase() + ' surprise'), cat: 'mix', rar,
-      tastes: [...new Set([...A.tastes, ...B.tastes, 'fancy'])], t, fill: Math.round((A.fill + B.fill) / 2) + 6, xp: Math.round((A.xp + B.xp) * 0.8) + (rec ? 10 : 4), price: 0, mix: true, named: !!rec, made: [a, b], cols: [domCol(A), domCol(B)] };
+      tastes: [...new Set([...A.tastes, ...B.tastes, 'fancy'])], t, boost: Math.max(A.boost || 0, B.boost || 0), fill: Math.round((A.fill + B.fill) / 2) + 6, xp: Math.round((A.xp + B.xp) * 0.8) + (rec ? 10 : 4), price: 0, mix: true, named: !!rec, made: [a, b], cols: [domCol(A), domCol(B)] };
   }
   /* A drawn dish for fused food: a bowl or a cup in the colours of what went into it. */
   function dishSVG(f) {
@@ -260,14 +266,16 @@
     return svgw(base + (f.rar >= 3 ? '<path d="M33 3l1.5 3.5 3.5 1.5-3.5 1.5-1.5 3.5-1.5-3.5-3.5-1.5 3.5-1.5z" fill="#ffd34d"/>' : ''), 'ci cfi cdish', '0 0 40 40');
   }
   const foodIcon = (f) => (!f ? '' : f.mix ? dishSVG(f) : svgw(SH[f.icon[0]](f.icon[1], f.icon[2], f.icon[3]), 'ci cfi'));
+  const isDrink = (f) => f.cat === 'drink' || (!!f.mix && (f.t.w || 0) >= 3 && !f.t.p && !f.t.c);
   /* What eating does, from the traits. */
   function effectsOf(f) {
     const t = f.t, g = (k) => t[k] || 0, messy = f.tastes.some((x) => ['juicy', 'creamy', 'sweet', 'spicy'].includes(x));
-    return { full: f.fill, water: g('w') * 9 - g('h') * 4, energy: g('e') * 12 + g('c') * 3, health: g('v') * 3 + g('p') * 1.5 - g('s') * 2.5 - Math.max(0, g('f') - 1) * 2, sugar: g('s') * 10, clean: -(messy ? 5 : 2) - g('f') };
+    return { full: f.fill, joy: f.boost || 0, water: g('w') * 9 - g('h') * 4, energy: g('e') * 12 + g('c') * 3, health: g('v') * 3 + g('p') * 1.5 - g('s') * 2.5 - Math.max(0, g('f') - 1) * 2, sugar: g('s') * 10, clean: -(messy ? 5 : 2) - g('f') };
   }
   const tipOf = (f) => {
     const t = f.t;
     if (f.staple) return 'Everyday pet food: cheap, filling and balanced.';
+    if ((f.boost || 0) >= 14) return 'A big lift for its mood. Sugary, so not too often.';
     if ((t.s || 0) >= 3) return 'Very sugary: nice now and then, but sugar every day for 10 days makes it ill.';
     if ((t.p || 0) >= 3) return 'Rich in protein: good for strength.';
     if ((t.v || 0) >= 3) return 'Packed with vitamins: good for health.';
@@ -289,7 +297,6 @@
   ];
   const SPEC = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
   const TINT = { wolf: '#5b9cff', fox: '#ff8a3d', panda: '#8f9bb3', bunny: '#ff9fbd', dragon: '#34e3a1' };
-  const BASES = { wolf: null, fox: ['#e8742a', '#fff1de', '#2b2220'], panda: ['#f6f6f8', '#ffffff', '#23262e'], bunny: ['#e9d9cf', '#fff7f2', '#f4a9b8'], dragon: ['#4fb286', '#f3e6a8', '#2f7f5f'] };
   /* 32 forms, slow on purpose: about a year of daily care. */
   const TITLES = ['Moonlit', 'Newborn', 'Tiny', 'Playful', 'Curious', 'Scout', 'Young', 'Trail', 'Pathfinder', 'Night', 'Shield', 'Silver', 'Frost', 'Ember', 'Storm', 'Shadow', 'Guardian', 'Pack', 'Alpha',
     'Moon', 'Dire', 'Star', 'Aurora', 'Crystal', 'Thunder', 'Phoenix', 'Void', 'Celestial', 'Cosmic', 'Eternal', 'Legendary', 'Mythic'];
@@ -323,6 +330,7 @@
   const eye = (kind, x, y, right, col) => {
     const ink = '#1b2233', iris = col || ink;
     switch (kind) {
+      case 'dizzy': return `<path d="M${x} ${y}a1.5 1.5 0 1 1 3 0 3.5 3.5 0 1 1-7 0 5.5 5.5 0 1 1 11 0" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
       case 'happy': return `<path d="M${x - 6} ${y + 3}Q${x} ${y - 6} ${x + 6} ${y + 3}" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
       case 'closed': return `<path d="M${x - 6} ${y}Q${x} ${y + 5} ${x + 6} ${y}" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
       case 'sparkle': return `<ellipse cx="${x}" cy="${y}" rx="5.6" ry="6.6" fill="${iris}"/>${star(x, y - 1, 5.5, '#fff')}`;
@@ -339,6 +347,7 @@
     switch (kind) {
       case 'open': return `<path d="M72 82Q80 101 88 82Z" fill="${deep}"/><path d="M76 92Q80 87 84 92Q80 97 76 92Z" fill="${tongue}"/>`;
       case 'tongue': return `<path d="M71 83Q75.5 88 80 82Q84.5 88 89 83" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M76 85Q80 99 84 85Z" fill="${tongue}"/>`;
+      case 'wavy': return `<path d="M68 87q3-5 6 0t6 0t6 0t6 0" stroke="${ink}" stroke-width="2.4" fill="none" stroke-linecap="round"/>`;
       case 'o': return `<ellipse cx="80" cy="87" rx="4" ry="5" fill="${deep}"/>`;
       case 'flat': return `<path d="M74 86H86" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>`;
       case 'sad': return `<path d="M72 89Q80 82 88 89" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
@@ -352,19 +361,143 @@
       <circle cx="66" cy="76" r="6" fill="${tint[1]}" opacity=".7"/><circle cx="92" cy="98" r="8" fill="${tint[1]}" opacity=".55"/><circle cx="72" cy="112" r="4" fill="${tint[1]}" opacity=".6"/><circle cx="94" cy="70" r="3.5" fill="#ffd34d" opacity=".8"/>
       <path d="M62 62L70 70L66 78L76 84" stroke="#8d97a8" stroke-width="1.6" fill="none" opacity=".6" stroke-linejoin="round"/></g></svg>`;
   };
-  const earsOf = (sp, body, ear, dark) => {
-    if (sp === 'fox') return `<path d="M45 58L34 6Q62 14 76 40Z" fill="${body}"/><path d="M115 58L126 6Q98 14 84 40Z" fill="${body}"/><path d="M34 6L39 26L53 16Z" fill="${dark}"/><path d="M126 6L121 26L107 16Z" fill="${dark}"/><path d="M49 50L44 24Q56 28 66 42Z" fill="#fff1de" opacity=".9"/><path d="M111 50L116 24Q104 28 94 42Z" fill="#fff1de" opacity=".9"/>`;
-    if (sp === 'panda') return `<circle cx="47" cy="39" r="14" fill="${dark}"/><circle cx="113" cy="39" r="14" fill="${dark}"/>`;
-    if (sp === 'bunny') return `<g class="earl"><ellipse cx="57" cy="14" rx="10" ry="30" transform="rotate(-8 57 44)" fill="${body}"/><ellipse cx="57" cy="16" rx="5.2" ry="22" transform="rotate(-8 57 44)" fill="${ear}"/></g><g class="earr"><ellipse cx="103" cy="14" rx="10" ry="30" transform="rotate(8 103 44)" fill="${body}"/><ellipse cx="103" cy="16" rx="5.2" ry="22" transform="rotate(8 103 44)" fill="${ear}"/></g>`;
-    if (sp === 'dragon') return `<path d="M52 44Q40 22 50 4Q64 22 68 42Z" fill="${dark}" stroke="#00000022"/><path d="M108 44Q120 22 110 4Q96 22 92 42Z" fill="${dark}" stroke="#00000022"/><path d="M44 62L26 56L40 72Z" fill="${ear}"/><path d="M116 62L134 56L120 72Z" fill="${ear}"/>`;
-    return `<path d="M47 58L40 12Q60 16 74 40Z" fill="${body}"/><path d="M113 58L120 12Q100 16 86 40Z" fill="${body}"/><path d="M50 50L46 26Q58 30 67 42Z" fill="${ear}"/><path d="M110 50L114 26Q102 30 93 42Z" fill="${ear}"/>`;
-  };
-  const tailOf = (sp, body, belly, dark) => {
-    if (sp === 'fox') return `<path d="M106 116C142 126 160 96 144 58C140 88 126 104 104 102Z" fill="${body}"/><path d="M144 58C142 72 138 84 131 91C141 87 150 76 144 58Z" fill="#fff6ea"/>`;
+  const earsOf = (sp, body, ear, dark, ti, acc, glow) => {
+    if (sp === 'fox') {
+      const tufts = ti >= 2 ? `<path d="M35 9L29 2M125 9L131 2" stroke="${dark}" stroke-width="3" stroke-linecap="round"/>` : '';
+      return `<path d="M45 58L34 6Q62 14 76 40Z" fill="${body}"/><path d="M115 58L126 6Q98 14 84 40Z" fill="${body}"/><path d="M34 6L39 26L53 16Z" fill="${dark}"/><path d="M126 6L121 26L107 16Z" fill="${dark}"/><path d="M49 50L44 24Q56 28 66 42Z" fill="#fff1de" opacity=".9"/><path d="M111 50L116 24Q104 28 94 42Z" fill="#fff1de" opacity=".9"/>${tufts}`;
+    }
+    if (sp === 'panda') return `<circle cx="47" cy="39" r="14" fill="${dark}"/><circle cx="113" cy="39" r="14" fill="${dark}"/>${ti >= 4 ? `<circle cx="47" cy="39" r="6" fill="${acc}"/><circle cx="113" cy="39" r="6" fill="${acc}"/>` : ''}`;
+    if (sp === 'bunny') {
+      const up = (cx, turn, side, long) => `<g class="ear${side}"><ellipse cx="${cx}" cy="${14 - long}" rx="10" ry="${30 + long}" transform="rotate(${turn} ${cx} 44)" fill="${body}"/><ellipse cx="${cx}" cy="${16 - long}" rx="5.2" ry="${22 + long}" transform="rotate(${turn} ${cx} 44)" fill="${ear}"/></g>`;
+      const lop = (cx, turn) => `<ellipse cx="${cx}" cy="72" rx="11" ry="30" transform="rotate(${turn} ${cx} 48)" fill="${body}"/><ellipse cx="${cx}" cy="76" rx="5.5" ry="21" transform="rotate(${turn} ${cx} 48)" fill="${ear}"/>`;
+      if (ti === 1) return up(57, -8, 'l', 0) + up(103, 62, 'r', 0);
+      if (ti === 5) return up(57, -62, 'l', 0) + up(103, 8, 'r', 0);
+      if (ti === 2 || ti === 6) return lop(46, 24) + lop(114, -24);
+      if (ti === 7) return up(57, -12, 'l', 5) + up(103, 12, 'r', 5) + `<path d="M50 -20L54 -12M110 -20L106 -12" stroke="${glow}" stroke-width="3" stroke-linecap="round"/>`;
+      return up(57, ti === 4 ? -18 : -8, 'l', 0) + up(103, ti === 4 ? 18 : 8, 'r', 0);
+    }
+    if (sp === 'dragon') {
+      const both = (half) => half + `<g transform="translate(160 0) scale(-1 1)">${half}</g>`;
+      const stroke = (d, col, w) => `<path d="${d}" stroke="${col}" stroke-width="${w}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+      const horns = [
+        `<circle cx="56" cy="39" r="7" fill="${dark}"/>`,
+        `<path d="M52 44Q40 22 50 4Q64 22 68 42Z" fill="${dark}" stroke="#00000022"/>`,
+        `<path d="M54 46C34 40 30 10 56 8C44 16 44 30 68 36Z" fill="${dark}"/>`,
+        `<path d="M52 44Q40 22 50 6Q64 22 68 42Z" fill="${dark}"/><path d="M44 54Q26 42 28 26Q44 34 54 46Z" fill="${acc}"/>`,
+        stroke('M60 42L46 10M51 22L36 16M55 31L40 34', dark, 5.5),
+        `<path d="M50 46L40 14L52 22L58 6L70 40Z" fill="${glow}" stroke="${dark}" stroke-width="2"/>`,
+        `<path d="M60 44C42 36 22 40 12 16C34 22 52 24 70 36Z" fill="${dark}"/><path d="M24 26L18 14L30 24Z" fill="${acc}"/>`,
+        `<path d="M54 8C56 18 66 22 64 34A10 10 0 0 1 44 34C44 26 52 20 54 8Z" fill="${acc}"/><path d="M55 22C56 27 60 29 59 34A5 5 0 0 1 49 34C49 30 54 27 55 22Z" fill="#ffd34d"/>`,
+      ][ti];
+      return both(horns + `<path d="M44 62L26 56L40 72Z" fill="${ear}"/>`);
+    }
+    const tips = ti >= 4 ? `<path d="M40 12L44 28L54 18Z" fill="${dark}"/><path d="M120 12L116 28L106 18Z" fill="${dark}"/>` : '';
+    return `<path d="M47 58L40 12Q60 16 74 40Z" fill="${body}"/><path d="M113 58L120 12Q100 16 86 40Z" fill="${body}"/><path d="M50 50L46 26Q58 30 67 42Z" fill="${ear}"/><path d="M110 50L114 26Q102 30 93 42Z" fill="${ear}"/>${tips}`;
+  };  const tailOf = (sp, body, belly, dark) => {
+    if (sp === 'fox') return `<path d="M106 116C142 126 160 96 144 58C140 88 126 104 104 102Z" fill="${body}"/><path d="M144 58C142 72 138 84 131 91C141 87 150 76 144 58Z" fill="${belly}"/>`;
     if (sp === 'panda' || sp === 'bunny') return `<circle cx="116" cy="124" r="10" fill="${belly}" stroke="#00000018"/>`;
     if (sp === 'dragon') return `<path d="M106 118C132 128 152 114 152 92L160 92L152 78L144 92C142 106 124 110 104 104Z" fill="${body}"/><path d="M152 78L160 92L144 92Z" fill="${dark}"/>`;
     return `<path d="M106 114C132 118 150 98 140 70C136 90 124 102 104 102Z" fill="${body}"/><path d="M140 70C137 82 133 90 128 95C134 92 142 84 140 70Z" fill="${belly}"/>`;
   };
+  /* Colours of each companion through its eight ages (the wolf uses PALS): fur, belly, inner ear, accent, glow, dark. */
+  const FORM_COLOURS = {
+    fox: [['#e8742a', '#fff1de', '#2b2220', '#5b9cff', '#ffb36b', '#2b2220'], ['#cf4527', '#ffe9d8', '#301a14', '#ffb02e', '#ff7a45', '#301a14'], ['#a9602f', '#f6dfc2', '#2a1a10', '#3fbf7f', '#e9a86a', '#3a2415'], ['#e7edf7', '#ffffff', '#9db2d6', '#38bdf8', '#bfe6ff', '#6c83ab'],
+      ['#8e98ab', '#eef1f6', '#3b4152', '#f472b6', '#cfd8ea', '#3b4152'], ['#8e2b45', '#ffd9e0', '#2a0d16', '#ffd166', '#ff5c8a', '#2a0d16'], ['#e9b23a', '#fff3cf', '#7a5210', '#ff6a3d', '#ffd65c', '#7a5210'], ['#7752cf', '#e9ddff', '#2b1a55', '#4ef2d0', '#b58cff', '#2b1a55']],
+    panda: [['#f6f6f8', '#ffffff', '#23262e', '#4caf50', '#bfe8c0', '#23262e'], ['#f1e3cf', '#fbf3e4', '#6b4a34', '#e07b39', '#f5c99a', '#6b4a34'], ['#d9693c', '#fbe6d4', '#4a2418', '#2fb5a0', '#ff9f6b', '#4a2418'], ['#e2ebfb', '#f6f9ff', '#2f4584', '#ffd34d', '#9fc2ff', '#2f4584'],
+      ['#e3f3e8', '#f7fff9', '#1f5a45', '#ff7aa8', '#8ff0c0', '#1f5a45'], ['#fce9f1', '#fff7fa', '#7a2f52', '#8b5cf6', '#ffb3d1', '#7a2f52'], ['#fff0c4', '#fffbe9', '#7a5a12', '#e0453d', '#ffe07a', '#7a5a12'], ['#4a5170', '#c9d2f2', '#141827', '#5ff0ff', '#8aa0ff', '#141827']],
+    bunny: [['#e9d9cf', '#fff7f2', '#f4a9b8', '#ff6fa5', '#ffc2d6', '#8a6a5a'], ['#f4f6fb', '#ffffff', '#a9c8f0', '#5b9cff', '#cfe0ff', '#7a8aa8'], ['#b58463', '#f6e2cf', '#e79b8a', '#45c08a', '#e8b990', '#5c3b28'], ['#f3b6c8', '#fff0f4', '#e4648e', '#8b5cf6', '#ff9fbd', '#8e4560'],
+      ['#b9d6f6', '#f0f7ff', '#f29ac0', '#ff8a3d', '#8fd0ff', '#4b6c98'], ['#cdbaf2', '#f6f0ff', '#f48fb1', '#2fd4c0', '#c9a8ff', '#5f4a8a'], ['#f2d08a', '#fff6dd', '#ee8a6a', '#3b82f6', '#ffd97a', '#8a6420'], ['#5a6296', '#cfd6ff', '#ff9fd0', '#ffd34d', '#a9b4ff', '#252a4d']],
+    dragon: [['#4fb286', '#f3e6a8', '#2f7f5f', '#ff8a3d', '#8ff0c8', '#2f7f5f'], ['#2f9fb0', '#d8f3ef', '#1d6774', '#ffd34d', '#7fe3f0', '#1d6774'], ['#3d6fd1', '#cfe0ff', '#27488c', '#4ef2d0', '#7ea8ff', '#27488c'], ['#d4553a', '#ffd9a0', '#8a2f1e', '#ffd34d', '#ff8a5c', '#8a2f1e'],
+      ['#8455c9', '#e7d4ff', '#4d2f7d', '#ff6fa5', '#c39bff', '#4d2f7d'], ['#3a3f52', '#b7bfd6', '#171a27', '#ff4d4d', '#7c86a8', '#171a27'], ['#d9a62e', '#fff0bd', '#8a6210', '#e0453d', '#ffd65c', '#8a6210'], ['#9fe4f2', '#f4feff', '#4fa9c2', '#b58cff', '#bff6ff', '#2f7d96']],
+  };
+  /* Which age (0 to 7) and which of the four steps in it a form is. The last form has everything. */
+  function formLook(sp, s) {
+    const ti = Math.min(7, Math.floor((s - 1) / 4)), sub = s === 31 ? 3 : (s - 1) % 4;
+    if (sp === 'wolf') { const c = PALS[tierOf(s)]; return { ti, sub, body: c[0], belly: c[1], ear: c[2], acc: c[3], glow: c[4], dark: '#3a3f4f' }; }
+    const [body, belly, ear, acc, glow, dark] = (FORM_COLOURS[sp] || FORM_COLOURS.fox)[ti];
+    return { ti, sub, body, belly, ear, acc, glow, dark };
+  }
+  /* What only this companion at this form wears: behind it, on its chest, on its face and on its head.
+     Each age has its own mark; the steps inside an age add a charm, then a thing behind, then things around it. */
+  function signature(sp, F) {
+    const { ti, sub, body, belly, acc, glow, dark } = F;
+    let back = '', chest = '', face = '', top = '';
+    const fill = (d, col, more) => `<path d="${d}" fill="${col}"${more || ''}/>`;
+    const line = (d, col, w) => `<path d="${d}" stroke="${col}" stroke-width="${w || 2.4}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+    const dot = (x, y, r, col) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${col}"/>`;
+    const flame = (x, y, k, col) => fill(`M${x} ${y - 10 * k}C${x + 2 * k} ${y - 4 * k} ${x + 7 * k} ${y - 2 * k} ${x + 6 * k} ${y + 4 * k}A${6 * k} ${6 * k} 0 0 1 ${x - 6 * k} ${y + 4 * k}C${x - 6 * k} ${y} ${x - 2 * k} ${y - 2 * k} ${x} ${y - 10 * k}Z`, col);
+    const leaf = (x, y, k) => fill(`M${x} ${y}Q${x + 3 * k} ${y - 13 * k} ${x + 17 * k} ${y - 12 * k}Q${x + 14 * k} ${y + k} ${x} ${y}Z`, '#5bbf5a') + line(`M${x} ${y}L${x + 11 * k} ${y - 8 * k}`, '#2f7f3a', 1.4);
+    const flower = (x, y, r, petal) => [0, 72, 144, 216, 288].map((a) => `<ellipse cx="${x}" cy="${y - r}" rx="${r * .65}" ry="${r}" transform="rotate(${a} ${x} ${y})" fill="${petal}"/>`).join('') + dot(x, y, r * .55, '#ffd34d');
+    const bow = (x, y, k, col) => fill(`M${x} ${y}L${x - 12 * k} ${y - 8 * k}V${y + 8 * k}ZM${x} ${y}L${x + 12 * k} ${y - 8 * k}V${y + 8 * k}Z`, col) + dot(x, y, 3.5 * k, col);
+    const heart = (x, y, col) => fill(`M${x} ${y + 6}C${x - 9} ${y} ${x - 6} ${y - 8} ${x} ${y - 2}C${x + 6} ${y - 8} ${x + 9} ${y} ${x} ${y + 6}Z`, col);
+    const moon = (x, y, col) => fill(`M${x + 4} ${y - 8}A9 9 0 1 0 ${x + 4} ${y + 8}A7 7 0 1 1 ${x + 4} ${y - 8}Z`, col);
+    const snow = (x, y, col) => line(`M${x} ${y - 7}V${y + 7}M${x - 6} ${y - 3.5}L${x + 6} ${y + 3.5}M${x - 6} ${y + 3.5}L${x + 6} ${y - 3.5}`, col, 2.2);
+    let charm, behind, around;
+    if (sp === 'wolf') {
+      face += [ '', fill('M80 38L85 46L80 54L75 46Z', acc), moon(80, 46, acc), star(80, 46, 9, acc), flame(80, 46, .95, acc), fill('M83 36L72 49H80L76 58L90 43H82Z', acc), snow(80, 46, acc), dot(80, 46, 4.5, acc) + line('M80 36V39M80 53V56M70 46H73M87 46H90M73 39L75 41M87 53L85 51M87 39L85 41M73 53L75 51', acc, 2.2) ][ti];
+      if (ti >= 2) face += line('M43 74L54 76M44 82L54 81M117 74L106 76M116 82L106 81', acc, 2.6);
+      if (ti >= 3) chest += fill('M58 95L63 108L70 99L75 113L80 101L85 113L90 99L97 108L102 95Q80 89 58 95Z', belly);
+      if (ti >= 4) chest += `<ellipse cx="66" cy="138" rx="8" ry="4" fill="${acc}"/><ellipse cx="94" cy="138" rx="8" ry="4" fill="${acc}"/>`;
+      if (ti >= 5) {
+        const spikes = Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * Math.PI * 2, r = i % 2 ? 40 : 52; return `${i ? 'L' : 'M'}${(80 + r * 1.06 * Math.cos(a)).toFixed(1)} ${(70 + r * .92 * Math.sin(a)).toFixed(1)}`; }).join('');
+        back += fill(spikes + 'Z', ti === 5 ? '#3a3f4f' : ti === 6 ? acc : glow);
+      }
+      charm = line('M66 99Q80 111 94 99', dark, 2) + fill('M74 108Q80 105 86 108L80 125Z', '#f7f3ea');
+      behind = fill('M54 98L29 86L45 106L27 111L50 119ZM106 98L131 86L115 106L133 111L110 119Z', body, ' stroke="#00000033"');
+      around = (x, y, i) => (i % 2 ? star(x, y, 6, glow) : snow(x, y, glow));
+    } else if (sp === 'fox') {
+      const whiskers = line('M41 76H56M43 85L56 81M119 76H104M117 85L104 81', dark, 2);
+      if (ti === 1) top += leaf(92, 38, 1.1);
+      if (ti === 2 || ti === 4) face += whiskers;
+      if (ti === 3) face += flame(80, 46, .95, '#ffd34d') + flame(80, 49, .5, '#ff6a3d');
+      if (ti === 4) face += moon(80, 46, acc);
+      if (ti === 5) face += fill('M45 62Q60 45 75 60Q66 76 45 62ZM115 62Q100 45 85 60Q94 76 115 62Z', acc, ' opacity=".9"') + flame(80, 46, .7, acc);
+      if (ti === 6) top += flame(66, 34, 1.1, '#ffb02e') + flame(94, 34, 1.1, '#ffb02e') + flame(80, 28, 1.6, '#ff6a3d');
+      if (ti === 7) top += `<ellipse cx="80" cy="46" rx="4" ry="6.5" fill="${acc}"/>` + dot(81, 44, 1.6, '#fff') + flame(64, 30, .9, glow) + flame(96, 30, .9, glow) + flame(80, 24, 1.2, acc);
+      charm = line('M64 99Q80 110 96 99', acc, 3) + dot(80, 112, 7.5, '#ffd34d') + line('M73 112H87M80 112V119', '#8a6210', 1.6);
+      behind = flame(29, 108, 1.7, acc) + flame(29, 111, .8, '#fff3c4') + flame(135, 104, 1.7, acc) + flame(135, 107, .8, '#fff3c4');
+      around = (x, y) => flame(x, y, .75, glow);
+    } else if (sp === 'panda') {
+      if (ti === 0) top += leaf(83, 36, 1.2);
+      if (ti === 1) top += flower(111, 42, 7, '#ff9fbd');
+      if (ti === 2 || ti === 6) top += fill('M41 52Q80 34 119 52L119 61Q80 43 41 61Z', acc) + fill('M117 53L137 46L130 58L139 68L117 61Z', acc);
+      if (ti === 3) chest += dot(80, 117, 12, '#fff') + fill('M80 105A12 12 0 0 1 80 129A6 6 0 0 1 80 117A6 6 0 0 0 80 105Z', dark) + dot(80, 111, 2.2, dark) + dot(80, 123, 2.2, '#fff');
+      if (ti === 4) top += fill('M30 45Q80 -6 130 45Q80 32 30 45Z', '#d8b26a') + line('M44 39Q80 28 116 39M62 26Q80 21 98 26', '#a8823f', 1.6);
+      if (ti === 5) chest += fill('M52 111Q80 124 108 111L108 122Q80 135 52 122Z', acc) + fill('M64 122L58 138L68 134L72 124Z', acc);
+      if (ti === 6) back += `<g transform="rotate(-20 80 96)"><rect x="22" y="89" width="116" height="15" rx="7" fill="#f3e6c4"/><rect x="22" y="89" width="9" height="15" rx="4" fill="${acc}"/><rect x="129" y="89" width="9" height="15" rx="4" fill="${acc}"/></g>`;
+      if (ti === 7) top += fill('M80 14Q90 26 80 40Q70 26 80 14ZM62 24Q76 28 78 40Q62 40 62 24ZM98 24Q84 28 82 40Q98 40 98 24Z', acc) + fill('M58 40Q80 32 102 40Q80 48 58 40Z', '#ffd34d');
+      charm = `<g transform="rotate(24 80 115)"><rect x="72" y="103" width="7" height="24" rx="3" fill="#7ccf6a"/><rect x="81" y="105" width="7" height="22" rx="3" fill="#5bbf5a"/></g>` + line('M72 111L77 113M70 118L76 121M79 114L85 117', '#2f7f3a', 1.8) + leaf(84, 104, .6);
+      behind = line('M26 134L136 62', '#5bbf5a', 8) + line('M48 119.5L52 117M106 81.6L110 79', '#2f7f3a', 10);
+      around = (x, y) => leaf(x - 8, y + 5, .95);
+    } else if (sp === 'bunny') {
+      if (ti === 1) top += flower(96, 39, 7, '#ffffff');
+      if (ti === 2) top += bow(80, 34, 1.1, acc);
+      if (ti === 3) top += bow(57, 30, .8, acc) + bow(103, 30, .8, acc);
+      if (ti === 4) top += star(52, 18, 9, acc) + star(108, 18, 9, acc);
+      if (ti === 5) face += moon(80, 46, acc);
+      if (ti === 6) top += flower(58, 42, 6, '#ff9fbd') + flower(70, 34, 6.5, '#ffffff') + flower(83, 32, 7, acc) + flower(96, 34, 6.5, '#ffffff') + flower(107, 42, 6, '#ff9fbd');
+      if (ti === 7) top += fill('M60 40L64 22L72 34L80 14L88 34L96 22L100 40Q80 33 60 40Z', glow, ' stroke="#ffffff" stroke-width="1.5"') + dot(80, 31, 3, acc);
+      charm = fill('M73 108H87L80 128Z', '#f08a2a') + fill('M80 108L72 100L79 103L80 96L82 103L89 100Z', '#4caf50') + line('M76 113H83M77 119H81', '#c96a1a', 1.2);
+      const wing = `<ellipse cx="40" cy="98" rx="19" ry="13" transform="rotate(32 40 98)" fill="${acc}"/><ellipse cx="45" cy="121" rx="13" ry="9" transform="rotate(-28 45 121)" fill="${acc}" opacity=".85"/>` + dot(33, 94, 3.5, '#fff') + dot(42, 123, 2.2, '#fff');
+      behind = wing + `<g transform="translate(160 0) scale(-1 1)">${wing}</g>`;
+      around = (x, y) => heart(x, y, glow);
+    } else {
+      if (ti >= 1) { const k = .8 + ti * .08; back += [0, 1, 2].map((i) => { const y = 98 + i * 13, x = 54 - (i % 2) * 4; return fill(`M${x} ${y - 7 * k}L${x - 18 * k} ${y - 2}L${x} ${y + 5 * k}Z`, acc) + fill(`M${160 - x} ${y - 7 * k}L${160 - x + 18 * k} ${y - 2}L${160 - x} ${y + 5 * k}Z`, acc); }).join(''); }
+      if (ti >= 2) face += line('M68 46q4 4 8 0M84 46q4 4 8 0M76 52q4 4 8 0', belly, 2);
+      if (ti >= 4) face += fill('M75 71L80 59L85 71Z', '#fff0bd');
+      if (ti === 3) top += fill('M72 36L76 22L80 34L84 22L88 36Z', acc);
+      if (ti === 5) face += fill('M80 34L87 43L80 52L73 43Z', acc, ' stroke="#ffffff" stroke-width="1.2"');
+      if (ti === 6) top += fill('M62 37L66 20L73 31L80 14L87 31L94 20L98 37Z', '#f2c94c', ' stroke="#8a6210" stroke-width="1.5"') + dot(80, 29, 3, acc);
+      if (ti === 7) top += star(80, 40, 10, '#fff') + star(80, 40, 5, acc);
+      charm = dot(80, 114, 9, glow) + `<circle cx="80" cy="114" r="9" fill="none" stroke="#fff" stroke-width="1.5"/>` + dot(77, 111, 2.6, '#fff');
+      behind = fill('M20 142L28 110L38 142ZM32 142L42 124L48 142ZM122 142L132 114L142 142ZM114 142L120 126L130 142Z', glow, ' stroke="#ffffff66"');
+      around = (x, y) => dot(x, y, 5.5, glow) + dot(x - 1.6, y - 1.8, 1.7, '#fff');
+    }
+    if (sub >= 1) chest += charm;
+    if (sub >= 2) back += behind;
+    if (sub >= 3) back += [[30, 56], [134, 64], [26, 92], [140, 100]].map(([x, y], i) => around(x, y, i)).join('');
+    return { back, chest, face, top };
+  }
   const kOf = (s) => 0.72 + s * 0.009;
   /* A view box that keeps the companion centred at every size: 'face' for small round pictures, else the whole body. */
   function viewFor(sp, s, mode) {
@@ -378,20 +511,22 @@
   function pet(o) {
     const s = o.stage | 0, sp = o.sp || 'wolf', L = o.look || {};
     if (s === 0) return egg(o);
-    const tier = PALS[tierOf(s)], base = BASES[sp], furC = FUR.find((f) => f[0] === L.fur);
-    let body = base ? base[0] : tier[0], belly = base ? base[1] : tier[1], ear = base ? base[2] : tier[2];
-    const acc = tier[3], glow = tier[4], dark = sp === 'fox' ? '#2b2220' : sp === 'panda' ? '#23262e' : sp === 'dragon' ? '#2f7f5f' : '#3a3f4f';
+    const F = formLook(sp, s), furC = FUR.find((f) => f[0] === L.fur);
+    let { body, belly, ear } = F;
+    const { acc, glow, dark } = F;
     if (furC && furC[2]) { body = furC[2]; belly = furC[3]; if (sp === 'wolf') ear = furC[3]; }
     const irisC = (EYES.find((e) => e[0] === L.eye) || EYES[0])[2], ink = '#1b2233', id = 'g' + ++uid, k = kOf(s);
     const metal = s < 15 ? '#aab4c6' : s < 25 ? '#e6c15a' : acc;
     const tails = sp === 'wolf' || sp === 'fox' ? (s >= 30 ? 5 : s >= 24 ? 3 : s >= 16 ? 2 : 1) : (s >= 24 ? 2 : 1);
     const angles = { 1: [0], 2: [-16, 14], 3: [-32, 0, 30], 5: [-52, -26, 0, 26, 52] }[tails];
+    const sig = signature(sp, Object.assign({}, F, { body, belly }));
     let back = '';
     if (s >= 12 && !o.flat) back += `<circle cx="80" cy="84" r="${54 + Math.min(s, 31)}" fill="url(#${id})"/>`;
     if (s >= 25 || sp === 'dragon') { const sc = sp === 'dragon' && s < 25 ? 0.6 + s * 0.012 : 1; back += `<g class="wings" transform="translate(80 90) scale(${sc.toFixed(2)}) translate(-80 -90)"><path d="M100 94C124 80 144 62 154 34C142 42 134 44 126 46C134 50 136 56 130 62C120 58 112 60 104 70Z" fill="${sp === 'dragon' ? ear : acc}" opacity=".85"/><path d="M60 94C36 80 16 62 6 34C18 42 26 44 34 46C26 50 24 56 30 62C40 58 48 60 56 70Z" fill="${sp === 'dragon' ? ear : acc}" opacity=".85"/></g>`; }
     if (s >= 15) back += `<path d="M58 92L46 142Q80 152 114 142L102 92Z" fill="${acc}" opacity=".9"/><path d="M58 92L46 142Q80 152 114 142L102 92Z" fill="#000" opacity=".16"/>`;
     back += `<g class="tails">${angles.map((a) => `<g transform="rotate(${a} 108 112)">${tailOf(sp, body, belly, dark)}</g>`).join('')}</g>`;
-    const limb = sp === 'panda' ? dark : sp === 'fox' ? '#3a2a22' : body;
+    back += sig.back;
+    const limb = sp === 'panda' || sp === 'fox' ? dark : body;
     let front = `<ellipse cx="80" cy="112" rx="29" ry="26" fill="${body}"/><ellipse cx="80" cy="118" rx="16" ry="17" fill="${belly}"/><ellipse cx="66" cy="136" rx="9" ry="6" fill="${limb}"/><ellipse cx="94" cy="136" rx="9" ry="6" fill="${limb}"/>`;
     if (sp === 'panda') front += `<ellipse cx="53" cy="104" rx="10" ry="14" transform="rotate(-22 53 104)" fill="${dark}"/><ellipse cx="107" cy="104" rx="10" ry="14" transform="rotate(22 107 104)" fill="${dark}"/>`;
     if (sp === 'dragon') front += `<path d="M70 108H90M70 116H90M72 124H88" stroke="#d9c777" stroke-width="2.6" stroke-linecap="round" opacity=".9"/>`;
@@ -399,6 +534,7 @@
     if (s >= 3 && s < 6) front += `<path d="M60 95Q80 105 100 95" stroke="${acc}" stroke-width="4.5" fill="none" stroke-linecap="round"/><circle cx="80" cy="102" r="3.2" fill="#f2c94c"/>`;
     if (s >= 6 && s < 15) front += `<path d="M56 94Q80 107 104 94L104 101Q80 114 56 101Z" fill="${acc}"/><path d="M98 104L107 124L97 120Z" fill="${acc}"/>`;
     if (s >= 15) front += `<path d="M58 94Q80 106 102 94" stroke="${metal}" stroke-width="4" fill="none"/><circle cx="80" cy="101" r="4.5" fill="${acc}" stroke="#fff" stroke-opacity=".6"/>`;
+    front += sig.chest;
     const N = L.neck;
     if (N === 'bandana') front += `<path d="M52 92Q80 108 108 92L80 124Z" fill="#e0453d"/><path d="M62 98L98 98" stroke="#fff" stroke-width="1.6" stroke-dasharray="3 3"/>`;
     if (N === 'bell') front += `<path d="M54 94Q80 108 106 94" stroke="#d9363e" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="80" cy="106" r="6" fill="#f2c94c" stroke="#b8902a"/><path d="M77 108H83" stroke="#8a6a1a" stroke-width="1.4"/>`;
@@ -408,19 +544,18 @@
     if (dirty > 0.3) front += `<g opacity="${(0.25 + dirty * 0.5).toFixed(2)}" fill="#6b4a2f"><circle cx="70" cy="116" r="4"/><circle cx="92" cy="124" r="3.2"/><circle cx="84" cy="106" r="2.6"/>${dirty > 0.6 ? '<circle cx="62" cy="128" r="3"/><circle cx="98" cy="110" r="2.8"/>' : ''}</g>`;
     let cheeks = ['hearts', 'happy', 'sparkle'].includes(o.eyes) ? `<ellipse cx="50" cy="78" rx="6" ry="3.6" fill="#ff7a93" opacity=".38"/><ellipse cx="110" cy="78" rx="6" ry="3.6" fill="#ff7a93" opacity=".38"/>` : '';
     if (o.sick) cheeks += `<ellipse cx="50" cy="78" rx="7" ry="4" fill="#8fdc7a" opacity=".6"/><ellipse cx="110" cy="78" rx="7" ry="4" fill="#8fdc7a" opacity=".6"/><path d="M124 52Q128 60 124 64Q120 60 124 52Z" fill="#7fd0ff"/>`;
-    let head = `<g class="head">${earsOf(sp, body, ear, dark)}<ellipse cx="80" cy="68" rx="${sp === 'bunny' ? 38 : 40}" ry="${sp === 'bunny' ? 33 : 34}" fill="${body}"/>`;
+    let head = `<g class="head">${earsOf(sp, body, ear, dark, F.ti, acc, glow)}<ellipse cx="80" cy="68" rx="${sp === 'bunny' ? 38 : 40}" ry="${sp === 'bunny' ? 33 : 34}" fill="${body}"/>`;
     if (sp === 'wolf' || sp === 'fox') head += `<path d="M40 74L29 85L46 85Z" fill="${sp === 'fox' ? '#fff1de' : body}"/><path d="M120 74L131 85L114 85Z" fill="${sp === 'fox' ? '#fff1de' : body}"/>`;
     if (sp === 'panda') head += `<ellipse cx="60" cy="66" rx="9" ry="11" transform="rotate(24 60 66)" fill="${dark}"/><ellipse cx="100" cy="66" rx="9" ry="11" transform="rotate(-24 100 66)" fill="${dark}"/>`;
     if (sp === 'dragon') head += `<path d="M62 40L66 32L72 40M88 40L94 32L98 40" fill="${ear}"/>`;
-    if (s >= 8 && sp === 'wolf') head += `<path d="M80 40L83.5 47L80 54L76.5 47Z" fill="${acc}"/>`;
-    if (s >= 20) head += `<path d="M66 46L68 50L66 54L64 50ZM94 46L96 50L94 54L92 50Z" fill="${acc}" opacity=".85"/>`;
     head += `<ellipse cx="80" cy="82" rx="20" ry="16" fill="${belly}"/>`;
     if (o.grey) head += `<ellipse cx="80" cy="84" rx="15" ry="9" fill="#c9ced8" opacity=".55"/><ellipse cx="63" cy="52" rx="7" ry="2.6" fill="#e9ecf2" opacity=".9"/><ellipse cx="97" cy="52" rx="7" ry="2.6" fill="#e9ecf2" opacity=".9"/>`;
+    head += sig.face;
     head += `<path d="M74 72Q80 68 86 72Q84 79 80 79Q76 79 74 72Z" fill="${sp === 'bunny' ? '#e0788c' : ink}"/><path d="M80 79V82" stroke="${ink}" stroke-width="1.6"/>${mouth(o.sleeping ? 'smile' : o.mouth, sp)}${cheeks}<g class="eyes">${eye(o.sleeping ? 'closed' : o.eyes, 62, 64, false, irisC)}${eye(o.sleeping ? 'closed' : o.eyes, 98, 64, true, irisC)}</g>`;
+    head += sig.top;
     if (o.glasses || L.eyes === 'round') head += `<circle cx="62" cy="64" r="9" fill="#ffffff22" stroke="#3a3f4f" stroke-width="2"/><circle cx="98" cy="64" r="9" fill="#ffffff22" stroke="#3a3f4f" stroke-width="2"/><path d="M71 64H89" stroke="#3a3f4f" stroke-width="2"/>`;
     if (L.eyes === 'shades') head += `<path d="M50 58H74Q74 74 62 74Q50 74 50 58ZM86 58H110Q110 74 98 74Q86 74 86 58Z" fill="#14161c"/><path d="M74 60H86" stroke="#14161c" stroke-width="3"/><path d="M54 61L60 61M90 61L96 61" stroke="#fff" stroke-width="1.6" opacity=".55"/>`;
     if (L.eyes === 'star') head += `<g stroke="#b8902a" stroke-width="1.2">${star(62, 64, 11, '#ffd34d')}${star(98, 64, 11, '#ffd34d')}</g><path d="M73 64H87" stroke="#b8902a" stroke-width="2"/>`;
-    if (s >= 20) head += `<path d="M62 33L66 18L73 28L80 13L87 28L94 18L98 33Z" fill="${s >= 25 ? '#f2c94c' : '#cfd6e4'}" stroke="#00000044"/><circle cx="80" cy="25" r="2.6" fill="${acc}"/>`;
     if (s >= 28) head += `<ellipse cx="80" cy="8" rx="21" ry="5" fill="none" stroke="#ffe58a" stroke-width="3" opacity=".95"/>`;
     const H = L.head;
     if (H === 'bow') head += `<g transform="translate(108 36)"><path d="M0 0L-14 -9L-14 9ZM0 0L14 -9L14 9Z" fill="#ff6fa5"/><circle r="4" fill="#d83b7d"/></g>`;
@@ -431,6 +566,8 @@
     if (H === 'halo') head += `<ellipse cx="80" cy="14" rx="23" ry="6" fill="none" stroke="#ffe58a" stroke-width="4"/>`;
     if (o.hat) head += `<g transform="rotate(-9 80 34)"><path d="M66 36L80 4L94 36Z" fill="${acc}"/><path d="M71 26L89 26M68 32L92 32" stroke="#fff" stroke-width="3" opacity=".75"/><circle cx="80" cy="4" r="4" fill="#fff"/></g>`;
     head += '</g>';
+    // Seeing stars: three of them, a step further round in each frame (o.dizzy is the frame).
+    const stars = o.dizzy == null ? '' : [0, 1, 2].map((i) => { const a = (i * 2.094) + o.dizzy * 0.524; return star(Math.round(80 + 46 * Math.cos(a)), Math.round(34 + 12 * Math.sin(a)), 7, '#ffd34d'); }).join('');
     let sparkles = '';
     if (s >= 18 && !o.flat) sparkles = [[28, 40], [134, 52], [22, 100], [140, 104], [120, 20]].slice(0, Math.min(5, 1 + Math.floor((s - 18) / 3))).map(([x, y], i) => `<g class="twk" style="animation-delay:${i * .5}s">${star(x, y, 4 + (i % 2), glow)}</g>`).join('');
     const ap = o.flat ? null : AURA_P[L.aura];
@@ -439,7 +576,7 @@
     const zz = o.sleeping && !o.flat ? `<g class="zzz"><g transform="translate(112 26) scale(.6)"><g class="af">${P.zzz('#9fb4ff')}</g></g></g>` : '';
     const defs = s >= 12 ? `<defs><radialGradient id="${id}"><stop offset="0" stop-color="${glow}" stop-opacity="${Math.min(.55, .12 + s * .014)}"/><stop offset="1" stop-color="${glow}" stop-opacity="0"/></radialGradient></defs>` : '';
     return `<svg class="cpet" viewBox="${o.view || '0 0 160 150'}" role="img" aria-label="${esc(stageName(sp, s))}">${defs}${o.flat ? '' : `<ellipse cx="80" cy="141" rx="${30 + s * .4}" ry="6" fill="#000" opacity=".25"/>`}
-      <g class="pbody" transform="translate(80 140) scale(${k.toFixed(3)}) translate(-80 -140)">${back}${front}${head}${sparkles}${clean}${aura}${zz}</g></svg>`;
+      <g class="pbody" transform="translate(80 140) rotate(${o.tilt || 0}) scale(${k.toFixed(3)}) translate(-80 -140)">${back}${front}${head}${stars}${sparkles}${clean}${aura}${zz}</g></svg>`;
   }
   /* The place it lives: sky by the time of day, hills, a tree and a cushion. */
   function sceneSVG(hour, asleep) {
@@ -450,7 +587,7 @@
     if (night) {
       extra += [[30, 22], [70, 40], [110, 16], [160, 34], [230, 20], [280, 44], [330, 18], [370, 36], [200, 52], [55, 64], [310, 70]].map(([x, y], i) => `<circle class="tw" cx="${x}" cy="${y}" r="${i % 3 ? 1 : 1.6}" fill="#fff" style="animation-delay:${(i % 5) * .7}s"/>`).join('');
       extra += '<circle cx="330" cy="46" r="16" fill="#f4f1dc"/><circle cx="338" cy="40" r="14" fill="#1d2b5c" opacity=".55"/>';
-      extra += [[90, 150], [300, 140], [250, 166]].map(([x, y], i) => `<circle class="fly" cx="${x}" cy="${y}" r="1.8" fill="#fff3a8" style="animation-delay:${i * 1.3}s"/>`).join('');
+      extra += [[90, 150], [300, 140], [250, 166]].map(([x, y], i) => `<circle class="cfly" cx="${x}" cy="${y}" r="1.8" fill="#fff3a8" style="animation-delay:${i * 1.3}s"/>`).join('');
     } else {
       extra += eve ? '<circle cx="320" cy="112" r="22" fill="#ffb36b" opacity=".9"/>' : '<circle cx="330" cy="40" r="18" fill="#fff2b0"/><circle cx="330" cy="40" r="28" fill="#fff2b0" opacity=".25"/>';
       extra += `<g class="cloud" fill="#fff" opacity="${eve ? .35 : .8}"><ellipse cx="70" cy="40" rx="26" ry="9"/><ellipse cx="86" cy="34" rx="15" ry="9"/><ellipse cx="200" cy="26" rx="20" ry="6"/><ellipse cx="212" cy="22" rx="11" ry="6"/></g>`;
@@ -516,7 +653,7 @@
   };
   const SOUND_OF = { yum: 'yum', delicious: 'delicious', spicy: 'spicy', cough: 'spicy', sweat: 'spicy', sweet: 'sweet', love: 'sweet', dance: 'dance', sour: 'sour', shiver: 'sour', brainfreeze: 'cold',
     hot: 'yum', crunch: 'crunch', juicy: 'yum', wow: 'wow', sparkle: 'wow', flex: 'wow', zoomies: 'dance', burp: 'burp', hiccup: 'hiccup', sneeze: 'hiccup', yuck: 'yuck', sleepy: 'full', full: 'full',
-    birthday: 'birthday', evolve: 'evolve', hatch: 'hatch', bone: 'buy', bath: 'splash', play: 'boing', walk: 'step', nap: 'lullaby', heal: 'revive', fuse: 'fuse', sick: 'yuck', thirst: 'full',
+    birthday: 'birthday', evolve: 'evolve', hatch: 'hatch', bone: 'buy', bath: 'splash', play: 'boing', walk: 'step', nap: 'lullaby', nonap: 'boing', heal: 'revive', fuse: 'fuse', sick: 'yuck', thirst: 'full',
     t_sit: 'equip', t_shake: 'equip', t_roll: 'boing', t_spin: 'dance', t_dead: 'full', t_flip: 'boing', t_moon: 'dance' };
   function sound(name) {
     try {
@@ -527,6 +664,21 @@
     } catch (e) {}
   }
   const voice = () => sound(SPEC[(cur() || {}).sp || 'wolf'].voice);
+  /* Talking: a few soft blips, one for every few letters, in the companion's own pitch. */
+  const PITCH = { wolf: 330, fox: 440, panda: 262, bunny: 560, dragon: 220 };
+  let babbling = 0;
+  function babble(text, sp) {
+    try {
+      if (G && G.mute) return;
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      if (ac.state === 'suspended') ac.resume();
+      const now = Date.now(); if (now < babbling) return;
+      const letters = String(text).toLowerCase().replace(/[^a-z0-9]/g, '');
+      const n = Math.min(14, Math.max(2, Math.ceil(letters.length / 3))), base = PITCH[sp] || 400;
+      for (let i = 0; i < n; i++) { const c = letters.charCodeAt((i * 3) % Math.max(1, letters.length)) || 97; tone(base * (1 + ((c % 7) - 3) * 0.06), i * 0.075, 0.055, 'triangle', 0.045); }
+      babbling = now + n * 75 + 120;
+    } catch (e) {}
+  }
 
   /* ================================================================ reactions
      eyes: open happy closed sparkle hearts squint tears; mouth: smile open tongue o flat sad; fx: [drawn particle, colour] */
@@ -559,6 +711,7 @@
     birthday: { say: ['Happy birthday to me!'], eyes: 'sparkle', mouth: 'open', fx: ['confetti'], cls: 'dance' },
     evolve: { say: ['I feel different!', 'I am growing!'], eyes: 'sparkle', mouth: 'open', fx: ['star'], cls: 'grow' },
     hatch: { say: ['*crack* Hello, world!', 'I hatched!'], eyes: 'sparkle', mouth: 'open', fx: ['sparkle'], cls: 'grow' },
+    nonap: { say: ["I'm not sleepy yet. Let's play instead!", 'Nap? Now? I have zoomies to do.', 'My eyes are wide open. Throw the ball!', 'Sleep is for tired pets. I am not one of those.', 'Not yet! One more game?', 'Look at my tail. Does that look sleepy to you?', 'I could run to the moon right now. Walk first?', 'No nap. Teach me a trick instead!', 'Too much energy in these paws!', 'Bed can wait. The grass cannot.', 'If I sleep now I will be up at 3 am. Nobody wants that.', 'That was a fake yawn. Play with me!', 'Maybe later. First: catch!', 'I am practising being very awake.', 'Nope! Chase me around the garden instead.', 'You go nap. I will keep watch.'], eyes: 'sparkle', mouth: 'tongue', fx: ['ball'], cls: 'bounce' },
     bath: { say: ['Splish splash!', 'Squeaky clean!', 'Bubbles!'], eyes: 'happy', mouth: 'open', fx: ['bubble'], cls: 'shake' },
     play: { say: ['Catch!', 'Again, again!', 'I got it!'], eyes: 'sparkle', mouth: 'tongue', fx: ['ball'], cls: 'bounce' },
     walk: { say: ['Sniff sniff... new smells!', 'What a lovely walk.', 'Look, a leaf!'], eyes: 'happy', mouth: 'open', fx: ['leaf'], cls: 'walk' },
@@ -583,7 +736,7 @@
     hot: ['hot', 'yum'], crunchy: ['crunch', 'yum'], juicy: ['juicy', 'yum', 'wow'], salty: ['yum', 'delicious'], fizzy: ['burp', 'hiccup', 'wow'],
     creamy: ['love', 'yum', 'delicious'], fancy: ['wow', 'sparkle', 'flex'], bitter: ['wow', 'sleepy'], meaty: ['yum', 'flex', 'zoomies'],
   };
-  const REACT_NAMES = Object.keys(REACT).filter((r) => !['pet', 'full', 'birthday', 'evolve', 'hatch', 'adopt', 'sick', 'thirst', 'heal', 'gift', 'bath', 'play', 'walk', 'nap', 'fuse'].includes(r) && !REACT[r].t);
+  const REACT_NAMES = Object.keys(REACT).filter((r) => !['pet', 'full', 'birthday', 'evolve', 'hatch', 'adopt', 'sick', 'thirst', 'heal', 'gift', 'bath', 'play', 'walk', 'nap', 'nonap', 'fuse'].includes(r) && !REACT[r].t);
   const reactFor = (f, who) => {
     if (f.id === who.fav) return 'love';
     if (f.id === who.dis) return 'yuck';
@@ -606,14 +759,18 @@
   const illCount = (p) => illList(p).length;
 
   /* Needs drift with real time and never hurt: they only change mood and how fast it grows. */
+  /* A nap is 20 minutes and gives 50 energy. */
+  const NAP_MIN = 20, NAP_GAIN = 50 / NAP_MIN, NOT_SLEEPY_AT = 75;
   function tick(p, rest) {
     const now = nowFn(), dt = Math.max(0, (now - p.t) / 60000), f = rest ? 0.25 : 1;
     if (!dt) return;
-    p.t = now;
     const asleep = p.sleepUntil > now;
-    p.full = clamp(p.full - (dt / 6.5) * f * (asleep ? 0.4 : 1), 0, 100);
-    p.water = clamp(p.water - (dt / 4.8) * f * (asleep ? 0.4 : 1), 0, 100);
-    p.energy = clamp(p.energy + (asleep ? dt * 0.9 : -(dt / 9) * f), 0, 100);
+    // The part of this stretch it was asleep, even if the nap ended while nobody was looking.
+    const slept = p.sleepUntil ? clamp((Math.min(now, p.sleepUntil) - p.t) / 60000, 0, dt) : 0, awake = dt - slept;
+    p.t = now;
+    p.full = clamp(p.full - ((awake + slept * 0.4) / 6.5) * f, 0, 100);
+    p.water = clamp(p.water - ((awake + slept * 0.4) / 4.8) * f, 0, 100);
+    p.energy = clamp(p.energy + slept * NAP_GAIN - (awake / 9) * f, 0, 100);
     p.clean = clamp(p.clean - (dt / 12) * f, 0, 100);
     p.joy = clamp(p.joy - (dt / 12) * f, 0, 100);
     p.sugar = clamp(p.sugar - dt / 3, 0, 100);
@@ -669,15 +826,16 @@
   }
   const save = () => {
     dirty = true; clearTimeout(saveT);
-    saveT = setTimeout(() => {
-      dirty = false;
-      if (!G) return;
-      for (const k of Object.keys(G.fx)) if (!(G.inv[k] > 0)) delete G.fx[k]; // only the fusions you still hold
-      send({ cmd: 'companion-save', data: JSON.stringify(G) });
-    }, 350);
+    saveT = setTimeout(flush, 350);
   };
+  function flush() {
+    clearTimeout(saveT); dirty = false;
+    if (!G) return;
+    for (const k of Object.keys(G.fx)) if (!(G.inv[k] > 0)) delete G.fx[k]; // only the fusions you still hold
+    send({ cmd: 'companion-save', data: JSON.stringify(G) });
+  }
   async function loadState() {
-    try { const j = await (await fetch('/api/companion', { cache: 'no-store' })).json(); G = j && (j.born || j.pets) ? migrate(j) : null; } catch (e) { G = null; }
+    try { const j = await (await fetch('/api/companion', { cache: 'no-store' })).json(); G = j && (j.born || j.pets) ? migrate(j) : null; } catch (e) {}
     loaded = true;
     if (G) tickAll();
   }
@@ -749,15 +907,14 @@
     }
   }
   function ageText(p) {
-    const d = ageDaysOf(p);
-    if (d < 1) return 'Less than a day old';
-    if (d < 14) return d + (d === 1 ? ' day old' : ' days old');
-    if (d < 60) return Math.floor(d / 7) + ' weeks old';
-    if (d < 365) return Math.floor(d / 30) + ' months old';
+    const d = ageDaysOf(p), hours = Math.floor((nowFn() - p.born) / 36e5), many = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+    if (d < 1) return hours < 1 ? 'Just born' : many(hours, 'hour') + ' old';
+    if (d < 14) return many(d, 'day') + ' old';
+    if (d < 60) return many(Math.floor(d / 7), 'week') + (d % 7 ? ', ' + many(d % 7, 'day') : '') + ' old';
+    if (d < 365) return many(Math.floor(d / 30), 'month') + (d % 30 ? ', ' + many(d % 30, 'day') : '') + ' old';
     const y = Math.floor(d / 365), m = Math.floor((d % 365) / 30);
-    return y + (y === 1 ? ' year' : ' years') + (m ? ', ' + m + (m === 1 ? ' month' : ' months') : '') + ' old';
+    return many(y, 'year') + (m ? ', ' + many(m, 'month') : '') + ' old';
   }
-  const lifeStage = (p) => { const d = ageDaysOf(p); return d < 3 ? 'Baby' : d < 30 ? 'Young' : d < 365 ? 'Adult' : d < 1095 ? 'Veteran' : 'Elder'; };
   const nextBirthday = (p) => {
     const n = new Date(nowFn()), b = new Date(p.born), today = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     let y = n.getFullYear(), c = new Date(y, b.getMonth(), b.getDate());
@@ -884,10 +1041,11 @@
     if (react === 't_howl') voice(); else sound(react);
     const slot = stageEl.querySelector('.cslot');
     slot.innerHTML = pet(looksOf(p, stageOfPet(p) === 0 ? 'open' : r.eyes, r.mouth));
-    slot.className = 'cslot ' + r.cls;
+    slot.className = 'cslot p-' + r.cls;
     clearTimeout(busy);
     busy = setTimeout(() => { busy = 0; if (panel && cur()) renderStage(); }, ['evolve', 'hatch'].includes(react) ? 2600 : ['walk', 'play', 'bath', 't_moon', 't_dead'].includes(react) ? 2400 : 1900);
-    say(text || pick(r.say));
+    const words = text || pick(r.say);
+    say(words, true); setTimeout(() => babble(words, p.sp), 350);
     const layer = stageEl.querySelector('.cfx');
     for (let i = 0; i < (react === 'evolve' ? 9 : 5); i++) {
       const el = document.createElement('span');
@@ -897,16 +1055,17 @@
       setTimeout(() => el.remove(), 1700 + i * 90);
     }
   }
-  function say(text) {
+  function say(text, quiet) {
     if (!panel) return;
     const b = panel.querySelector('.cbubble'); if (!b) return;
     b.textContent = text; b.classList.add('on');
+    if (!quiet) babble(text, (cur() || {}).sp);
     clearTimeout(bubbleT); bubbleT = setTimeout(() => b.classList.remove('on'), 3800);
   }
   function chatter() {
     const p = cur(); if (!p) return;
     const hour = new Date(nowFn()).getHours(), pool = [];
-    if (isSleeping(p)) { say('Zzz...'); return; }
+    if (isSleeping(p)) { say('Zzz...', true); return; }
     const n = needsOf(p);
     if (n.length) pool.push('I could use ' + n[0] + '.', 'Could I have ' + n[0] + ', please?');
     if (illCount(p)) pool.push('I feel sick... the Pharmacy has medicine.');
@@ -915,16 +1074,19 @@
     if (G.unseen > 0) pool.push('You have new treats waiting!');
     if (isBirthdayOf(p)) pool.push("It's my birthday!");
     if (G.streak > 1) pool.push('Day ' + G.streak + ' together!');
+    pool.push(ageText(p) === 'Just born' ? 'I was just born!' : 'I am ' + ageText(p) + ' now!');
     if (hour >= 22 || hour < 5) pool.push("It's late... shall we rest soon?"); else if (hour < 11) pool.push('Good morning!'); else if (hour >= 18) pool.push('Good evening!');
     if (earned() > 0) pool.push('Shields stopped ' + fmt(earned()) + ' things since we met.');
     pool.push('Ads cannot catch us.', 'I like it here.', 'Keep the pack safe!');
-    say(pick(pool));
+    say(pick(pool), true);
   }
   /* The best food you own for what it needs right now. */
-  function bestFood(p) {
+  function bestFood(p, only) {
     let best = '', score = -1e9;
     for (const id of Object.keys(G.inv)) {
       const f = food(id); if (!f || !(G.inv[id] > 0)) continue;
+      if (only && (only === 'drink') !== isDrink(f)) continue;
+      if (isDrink(f) ? p.water >= 99 : p.full >= 92) continue;
       const t = f.t, g = (k) => t[k] || 0;
       let s = g('w') * (100 - p.water) / 30 + g('v') * (100 - p.health) / 40 + g('e') * (100 - p.energy) / 50 + f.fill * (100 - p.full) / 260;
       s -= g('s') * ((p.sugarDays || 0) >= 3 || p.sugar > 50 ? 2.5 : 0.6) + (p.disSeen && id === p.dis ? 4 : 0) - (p.favSeen && id === p.fav ? 1.5 : 0) + f.rar * 0.4;
@@ -937,14 +1099,16 @@
     if (!p || !f || !(G.inv[id] > 0)) return false;
     touchStreak(); tick(p);
     if (isSleeping(p)) { if (!quiet) say('Shh... asleep. Wake me first.'); return false; }
-    if (p.full >= 92) { if (!quiet) { show('full'); save(); updAll(); } return false; }
+    const drink = isDrink(f);
+    if (drink && p.water >= 99) { if (!quiet) { show('full', "I'm not thirsty any more. Water is full!"); save(); updAll(); } return false; }
+    if (!drink && p.full >= 92) { if (!quiet) { show('full', "I'm too full to eat. A drink is fine, though!"); save(); updAll(); } return false; }
     G.inv[id]--; if (!G.inv[id]) delete G.inv[id];
     const first = !G.tried[id];
     G.tried[id] = (G.tried[id] || 0) + 1; p.fed++; G.fedTotal++; track('feed');
     const fx = effectsOf(f), mult = id === p.fav ? 2 : id === p.dis ? 0.5 : 1;
     p.full = clamp(p.full + fx.full, 0, 100); p.water = clamp(p.water + fx.water, 0, 100); p.energy = clamp(p.energy + fx.energy, 0, 100);
     p.health = clamp(p.health + fx.health, 0, 100); p.sugar = clamp(p.sugar + fx.sugar, 0, 100); p.clean = clamp(p.clean + fx.clean, 0, 100);
-    p.joy = clamp(p.joy + (id === p.fav ? 18 : id === p.dis ? -2 : 8), 0, 100);
+    p.joy = clamp(p.joy + (id === p.fav ? 18 : id === p.dis ? -2 : 8) + fx.joy, 0, 100);
     dayCheck(p); p.sugarDay.n += f.t.s || 0;
     if ((f.t.s || 0) >= 3) { p.sweet = (p.sweet || 0) + 1; if (p.sweet >= 12) getSick(p, 'cavities'); }
     if (p.ill && p.ill.diabetes && (f.t.s || 0) >= 2) p.ill.diabetes.got = Math.max(0, p.ill.diabetes.got - 1);
@@ -953,7 +1117,7 @@
     const before = stageOfPet(p), got = addXp(p, Math.round(f.xp * mult) + (first ? 5 : 0)), after = stageOfPet(p);
     let react = reactFor(f, p);
     if (p.sugar > 85) { react = 'sick'; getSick(p, 'tummy'); p.joy = clamp(p.joy - 8, 0, 100); p.health = clamp(p.health - 4, 0, 100); }
-    else if (p.full > 96 && react !== 'love' && Math.random() < 0.35) react = 'sleepy';
+    else if (!drink && p.full > 96 && react !== 'love' && Math.random() < 0.35) react = 'sleepy';
     else if ((f.t.h || 0) >= 2 && p.water < 30 && Math.random() < 0.6) react = 'thirst';
     if (id === p.fav) p.favSeen = true;
     if (id === p.dis) p.disSeen = true;
@@ -1032,8 +1196,8 @@
     if (stageOfPet(p) === 0) { show('hatch', 'Still in my egg! Feed me to hatch.'); return; }
     if (kind === 'nap') {
       if (isSleeping(p)) { p.sleepUntil = 0; note = p.name + ' woke up.'; say('Mmm... good nap!'); }
-      else if (p.energy > 92) { say('Not sleepy at all!'); return; }
-      else { p.sleepUntil = now + 20 * 60000; note = p.name + ' naps for 20 minutes. Energy comes back while it sleeps.'; track('nap'); show('nap'); }
+      else if (p.energy > NOT_SLEEPY_AT) { show('nonap'); return; }
+      else { p.sleepUntil = now + NAP_MIN * 60000; note = p.name + ' naps for 20 minutes and gets 50 energy back.'; track('nap'); show('nap'); }
       save(); renderPanel(); return;
     }
     if (isSleeping(p)) { say('Shh... asleep. Wake me first.'); return; }
@@ -1279,8 +1443,8 @@
   function topHTML() {
     const p = cur(), s = stagePct(p), sp = SPEC[p.sp], left = Math.max(0, FULL_XP - p.xp), minDays = Math.ceil(left / dailyCap());
     const lost = G.lost && G.lost.until > nowFn() ? G.lost : null, revLeft = G.rev.m === monthKey(nowFn()) ? G.rev.left : REVIVES;
-    return `<div class="cname"><b>${esc(p.name)}</b><span>${esc(stageName(p.sp, s.s))}</span><em class="cage-chip">${lifeStage(p)}</em></div>
-      <div class="cage">${sp.noun} · ${ageText(p)} · ${isBirthdayOf(p) ? 'Birthday today!' : 'Birthday in ' + nextBirthday(p) + ' days'}</div>
+    return `<div class="cname"><b>${esc(p.name)}</b><span>${esc(stageName(p.sp, s.s))}</span><em class="cage-chip" title="How old">${ageText(p)}</em></div>
+      <div class="cage">${sp.noun} · Born ${new Date(p.born).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })} · ${isBirthdayOf(p) ? 'Birthday today!' : 'Birthday in ' + nextBirthday(p) + ' days'}</div>
       <div class="cevo"><div class="cevot"><b>Next form</b><span>${s.s < MAXSTAGE ? esc(stageName(p.sp, s.s + 1)) : 'Fully grown'}</span><em>${Math.floor(s.pct)}%</em></div>
         ${track1(s.pct, 'big')}
         <div class="cevom"><span>${s.s < MAXSTAGE ? fmt(p.xp - s.from) + ' / ' + fmt(s.next - s.from) + ' growth points' : fmt(p.xp) + ' points'}</span><span>Form ${s.s + 1} of 32</span></div>
@@ -1297,7 +1461,7 @@
   const tile = (f, label, attrs, count, extra) => `<button class="cfood rar${f.rar}${f.mix ? ' mixed' : ''}" ${attrs} title="${esc(f.name)} · ${rarLabel(f)}">${foodIcon(f)}${count != null ? '<span class="ccount">' + count + '</span>' : ''}${extra || ''}<small>${label}</small></button>`;
   function detailHTML(f, mode) {
     const fx = effectsOf(f), p = cur(), fav = p && f.id === p.fav && p.favSeen, dis = p && f.id === p.dis && p.disSeen;
-    const eff = [['Full', fx.full], ['Water', fx.water], ['Energy', fx.energy], ['Health', fx.health], ['Clean', fx.clean], ['Sugar', fx.sugar]].filter((e) => Math.round(e[1]) !== 0)
+    const eff = [['Mood', fx.joy], ['Full', fx.full], ['Water', fx.water], ['Energy', fx.energy], ['Health', fx.health], ['Clean', fx.clean], ['Sugar', fx.sugar]].filter((e) => Math.round(e[1]) !== 0)
       .map(([n, v]) => `<span class="${(n === 'Sugar' ? v > 20 : v < 0) ? 'dn' : 'up'}">${n} ${v > 0 ? '+' : ''}${Math.round(v)}</span>`).join('');
     return `<div class="cdetail dr${f.rar}"><div class="cd1"><div class="cdi">${foodIcon(f)}</div><div><b>${esc(f.name)}</b><small>${rarLabel(f)}${f.mix ? '' : ' · ' + esc(CATS.find((c) => c[0] === f.cat)[1])} · +${f.xp} growth${fav ? ' · favourite' : ''}${dis ? ' · dislikes it' : ''}</small></div></div>
       <div class="ctr">${traitChips(f)}</div><div class="ceff">${eff}</div><p class="ctip">${esc(tipOf(f))}</p>
@@ -1309,7 +1473,7 @@
     const hungry = G.pets.filter((q) => q.full < 60 && !isSleeping(q)).length;
     let h = '';
     if (giftReady()) h += `<div class="cgift">${ico('gift')}<div><b>Daily gift is ready</b><small>${2 * G.pets.length} kibble, ${G.pets.length} water and ${giftBones()} bones</small></div><button class="cmain" data-act="gift">Collect</button></div>`;
-    if (p.full >= 90) h += `<div class="cfull"><span>${esc(p.name)} is full. Bored?</span><button data-tab="play">Games, tricks and quests</button></div>`;
+    if (p.full >= 90) h += `<div class="cfull"><span>${esc(p.name)} is full. ${p.water < 99 ? 'Drinks are still welcome.' : 'Water is full too.'}</span><button data-tab="play">Games, tricks and quests</button></div>`;
     h += `<div class="cfeedbar"><button class="cmain" data-act="feedall"${hungry ? '' : ' disabled'}>${ico('bowl')}Feed all hungry${hungry ? ' (' + hungry + ')' : ''}</button>${best ? `<span>Best now: <b>${esc(food(best).name)}</b></span>` : ''}</div>`;
     if (lately && G.recent.length) h += `<div class="cnew"><span>Found lately</span>${G.recent.slice(0, lately).map((i) => (FOOD[i] ? `<span class="rr rr${FOOD[i].rar}" title="${esc(FOOD[i].name)} · ${RARITY[FOOD[i].rar]}">${foodIcon(FOOD[i])}</span>` : '')).join('')}</div>`;
     if (!all.length) return h + `<p class="cempty">No food yet. Every ${EVERY} blocked ads and trackers bring a crate of food, or buy some in the Shop.</p>`;
@@ -1343,7 +1507,7 @@
     const card = (k, ic, name, desc) => { const r = careLeft(p, k); return `<button class="ccard${!r.ready && k !== 'nap' ? ' wait' : ''}" data-care="${k}" data-desc="${esc(desc)}">${ico(ic)}<b>${name}</b><small class="cwait">${esc(r.txt || desc)}</small><div class="ctrack cdbar"><div class="cfill${r.ready ? ' ready' : ''}" style="width:${r.pct.toFixed(1)}%"></div></div></button>`; };
     const n = needsOf(p);
     return `<h4 class="csec">Care <em>bars fill up until you can do it again</em></h4><div class="ccards">${card('bath', 'tub', 'Bath', 'Rub to wash')}${card('brush', 'paw', 'Brush', 'Soft, shiny fur')}${card('play', 'ball', 'Play ball', 'Throw and fetch')}
-      ${card('walk', 'leaf', 'Walk', 'Park, beach or forest')}${card('nap', 'moon', isSleeping(p) ? 'Wake up' : 'Nap', isSleeping(p) ? 'Sleeping' : 'Rest 20 minutes')}${card('pet', 'heart', 'Pet', 'A little love')}</div>
+      ${card('walk', 'leaf', 'Walk', 'Park, beach or forest')}${card('nap', 'moon', isSleeping(p) ? 'Wake up' : 'Nap', isSleeping(p) ? 'Sleeping' : p.energy > NOT_SLEEPY_AT ? 'Not sleepy yet' : '20 min, +50 energy')}${card('pet', 'heart', 'Pet', 'A little love')}</div>
       <p class="chint">${n.length ? esc(p.name) + ' needs ' + n.join(', ') + '.' : esc(p.name) + ' is happy right now.'} Care takes real time, like a real pet.</p>`;
   }  function playViewHTML() {
     const back = `<button class="cback" data-pv="hub">${ico('back')}Back</button>`, p = cur();
@@ -1372,7 +1536,7 @@
     if (shopMode === 'med') return seg + medHTML();
     const chips = [['all', 'All'], ...CATS].map(([c, n]) => `<button class="cchip${shopCat === c ? ' on' : ''}" data-cat="${c}">${n}</button>`).join('');
     const items = LIST.filter((l) => shopCat === 'all' || l[2] === shopCat).map((l) => FOOD[l[0]]).sort((a, b) => a.price - b.price);
-    return seg + `<div class="cchips">${chips}</div><p class="chint">Tap a food to choose how many. 5 or more of one food are 10% off.</p><div class="cgrid">` + items.map((f) => tile(f, bonesTag(f.price), 'data-buy="' + f.id + '"' + (bones() < f.price ? ' disabled' : ''), G.inv[f.id] ? G.inv[f.id] : null, f.staple ? '<span class="ctag">Daily</span>' : '')).join('') + '</div>';
+    return seg + `<div class="cchips">${chips}</div><p class="chint">Tap a food to choose how many. 5 or more of one food are 10% off.</p><div class="cgrid">` + items.map((f) => tile(f, `<span class="cfn">${esc(f.name)}</span>${bonesTag(f.price)}`, 'data-buy="' + f.id + '"' + (bones() < f.price ? ' disabled' : ''), G.inv[f.id] ? G.inv[f.id] : null, f.staple ? '<span class="ctag">Daily</span>' : '')).join('') + '</div>';
   }
   const costFor = (price, n) => (n >= 5 ? Math.round(price * n * 0.9) : price * n);
   /* The most you can buy: what your bones pay for and what fits in the bag. */
@@ -1504,7 +1668,7 @@
     if (!panel || !cur()) return;
     const slot = panel.querySelector('.cslot'); if (!slot) return;
     slot.innerHTML = pet(looksOf(cur(), 'open', 'smile'));
-    slot.className = 'cslot' + (isSleeping(cur()) ? ' asleep' : '');
+    slot.className = 'cslot' + (isSleeping(cur()) ? ' p-asleep' : '');
     const sc = panel.querySelector('.cstage .cscene'); if (sc) sc.outerHTML = sceneSVG(new Date(nowFn()).getHours(), isSleeping(cur()));
   }
   function rosterHTML() {
@@ -1615,12 +1779,12 @@
       tick2++;
       const slot = panel.querySelector('.cslot'), p = cur(), svg = slot && slot.querySelector('svg');
       if (svg && !busy && p && !isSleeping(p)) {
-        if (tick2 % 3 === 0) { const c = pick(['lookl', 'lookr', 'bounce', 'sniff', 'stretch', 'tilt', 'wagfast']); svg.classList.add(c); setTimeout(() => svg && svg.classList.remove(c), 1400); }
-        if (tick2 % 11 === 0 && stageOfPet(p) > 0) { slot.classList.add('stroll'); setTimeout(() => slot && slot.classList.remove('stroll'), 4200); }
+        if (tick2 % 3 === 0) { const c = pick(['p-lookl', 'p-lookr', 'p-bounce', 'p-sniff', 'p-stretch', 'p-tilt', 'p-wagfast']); svg.classList.add(c); setTimeout(() => svg && svg.classList.remove(c), 1400); }
+        if (tick2 % 11 === 0 && stageOfPet(p) > 0) { slot.classList.add('p-stroll'); setTimeout(() => slot && slot.classList.remove('p-stroll'), 4200); }
       }
       if (tick2 % 8 === 0 && !helpOpen) chatter();
       updCareBars();
-      if (tick2 % 6 === 0 && slot) { tickAll(); updTop(); if (isSleeping(p) !== slot.classList.contains('asleep')) renderStage(); }
+      if (tick2 % 6 === 0 && slot) { tickAll(); updTop(); if (isSleeping(p) !== slot.classList.contains('p-asleep')) renderStage(); }
     }, 1500);
   }
   function openPanel() {
@@ -1668,23 +1832,73 @@
     onSites = cfg.companion_overlay === true;
     allTime = (S && S.shields && (S.shields.allTime || S.shields.total)) || 0;
     if (!enabled) { removeChip(); return; }
-    if (!loaded) await loadState();
+    // Read again when nothing here is waiting: the card on a website may have fed or bathed it.
+    if (!loaded || (!panel && !dirty)) await loadState();
     ensureChip();
     if (G && earn()) save();
     if (G) { const was = JSON.stringify([G.pets.map((p) => [p.months, p.years]), G.news.length]); celebrate(); if (was !== JSON.stringify([G.pets.map((p) => [p.months, p.years]), G.news.length])) save(); tickAll(); }
     updChip();
     if (panel && G) updTop();
   }
-  addEventListener('focus', () => { if (loaded && !panel && !dirty) loadState().then(() => { updChip(); }); });
-  /* What the companion on websites reads. It only reads: it never saves. */
+  const refreshView = () => { if (loaded && !dirty) loadState().then(() => { updChip(); if (panel && G && playView === 'hub') { const y = panel.querySelector('.cwrap').scrollTop; renderPanel(); panel.querySelector('.cwrap').scrollTop = y; } }); };
+  addEventListener('focus', refreshView);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshView(); });
+  /* What the card on a website shows: its needs, what there is to give it, and what is wrong. */
+  const medFor = (p) => MEDS.find((M) => G.med[M[0]] > 0 && (M[3].includes('*') ? illCount(p) > 0 : M[3].some((k) => illList(p).includes(k))));
+  function snapshot() {
+    const p = cur(), st = stageOfPet(p), give = bestFood(p, 'food'), sip = bestFood(p, 'drink'), med = medFor(p);
+    return { name: p.name, noun: SPEC[p.sp].noun, sp: p.sp, stage: st, stageName: stageName(p.sp, st), look: p.look, needs: needsOf(p), ill: illCount(p) > 0, sleeping: isSleeping(p), mood: careWord(p), age: ageText(p),
+      face: viewFor(p.sp, st, 'face'), view: viewFor(p.sp, st), mute: !!G.mute, illnesses: illList(p).map((k) => ILL[k][0]), foodName: give ? food(give).name : '', drinkName: sip ? food(sip).name : '', medName: med ? med[1] : '',
+      full: p.full, water: p.water, bars: [['Fullness', Math.round(p.full), 'f'], ['Water', Math.round(p.water), 'w'], ['Energy', Math.round(p.energy), 'e'], ['Mood', mood(p), 'm']] };
+  }
   async function palInfo() {
     await loadState(); if (!G) return null;
-    tickAll(); const p = cur(), st = stageOfPet(p);
-    return { name: p.name, noun: SPEC[p.sp].noun, sp: p.sp, stage: st, stageName: stageName(p.sp, st), look: p.look, needs: needsOf(p), ill: illCount(p) > 0, sleeping: isSleeping(p), mood: careWord(p), face: viewFor(p.sp, st, 'face'), view: viewFor(p.sp, st) };
+    tickAll();
+    return snapshot();
+  }
+  /* Looking after it from a website: the same rules as on the new tab page, saved at once. */
+  async function palDo(what) {
+    await loadState();
+    if (!G) return { text: 'Adopt the egg on the new tab page first.', state: null };
+    tickAll();
+    const p = cur(), done = (text) => { flush(); return { text, state: snapshot() }; };
+    if (what === 'mute') { G.mute = !G.mute; return done(G.mute ? 'Shh. Going quiet.' : 'I can talk again!'); }
+    if (what === 'med') {
+      const med = medFor(p); if (!med) return done('No medicine for that in the bag.');
+      const before = illCount(p); giveMed(med[0]);
+      return done(illCount(p) < before ? 'I feel so much better!' : 'One dose down. Thank you.');
+    }
+    if (what === 'feed' || what === 'drink') {
+      const drink = what === 'drink', id = bestFood(p, drink ? 'drink' : 'food');
+      if (isSleeping(p)) return done('Shh... asleep. Wake me first.');
+      if (!id) return done(drink ? (p.water >= 99 ? "I'm not thirsty. Water is full!" : 'No drinks in the bag.') : (p.full >= 92 ? "I'm too full to eat. A drink is fine, though!" : 'No food in the bag.'));
+      const name = food(id).name, before = stageOfPet(p);
+      if (!feedPet(p, id, true)) return done('Not right now.');
+      const after = stageOfPet(p);
+      return done(after > before ? 'I evolved into ' + stageName(p.sp, after) + '!' : pick(['Yum! ', 'So good! ', 'Mmm. ', 'Thank you! ']) + '(' + name + ')');
+    }
+    if (stageOfPet(p) === 0) return done('Feed me first, so I can hatch!');
+    if (what === 'nap') {
+      if (isSleeping(p)) { care('nap'); return done('Mmm... good nap!'); }
+      if (p.energy > NOT_SLEEPY_AT) return done(pick(REACT.nonap.say));
+      care('nap'); return done('Zzz... I will nap for 20 minutes.');
+    }
+    if (isSleeping(p)) return done('Shh... asleep. Wake me first.');
+    if (what === 'pet') { care('pet'); return done(pick(REACT.pet.say)); }
+    if (what === 'play' || what === 'brush') {
+      const left = careLeft(p, what);
+      if (!left.ready) return done(left.txt + '.');
+      if (what === 'play' && p.energy < 15) return done('Too tired to play... a nap helps.');
+      care(what);
+      return done(pick(what === 'play' ? REACT.play.say : ['So fluffy now!', 'Brush, brush... lovely.', 'My fur feels so soft!']));
+    }
+    return done('Hm?');
   }
   window.companion = {
     sync,
-    pal: { info: palInfo, pet, ico, viewFor },
+    // Opens the panel (the card on a website asks for it).
+    show() { if (!panel && chip) openPanel(); },
+    pal: { info: palInfo, act: palDo, pet, ico, viewFor, babble, unlock() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); } catch (e) {} } },
     // For tests: look at and drive the companion without the screen.
     _t: { get G() { return G; }, get st() { return G && cur(); }, set now(f) { nowFn = f; }, feed, feedAll, buy, earn, save, touchStreak, celebrate, stageOf, CUM, STAGES: { length: 32 }, stageName, FOOD, LIST, REACT, pet, fresh, set blocks(n) { allTime = n; },
       ageText, nextBirthday, fusionOf, fuse, care, revive, adoptPet, equip, effectsOf, tick, mood, bones, earned, SPECIES, OPTS, FUR, addXp, dailyCap, setSlots(a, b) { slotA = a; slotB = b; }, open: openPanel, adopt, cur, RECIPES, FULL_XP,

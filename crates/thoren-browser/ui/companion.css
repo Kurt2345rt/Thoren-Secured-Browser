@@ -34,7 +34,7 @@ body.kid .cchipbtn, body.private .cchipbtn { display: none; }
 .cstage { position: relative; height: 212px; margin: 0 -14px; overflow: hidden; }
 .cscene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cscene .tw { animation: ctwinkle 2.6s ease-in-out infinite; }
-.cscene .fly { animation: cfly 5s ease-in-out infinite; }
+.cscene .cfly { animation: cfly 5s ease-in-out infinite; }
 .cscene .cloud { animation: cdrift 40s linear infinite alternate; }
 .cslot { position: absolute; left: calc(50% - 80px); bottom: 6px; width: 160px; height: 150px; cursor: pointer; transform-origin: 50% 90%; animation: cbob 3.2s ease-in-out infinite; z-index: 1; }
 .cslot .cpet { width: 100%; height: 100%; }
@@ -138,6 +138,7 @@ body.kid .cchipbtn, body.private .cchipbtn { display: none; }
   background: color-mix(in srgb, var(--raised) 60%, transparent); color: var(--sub); cursor: pointer; transition: border-color .12s, background .12s; }
 .cfood .cfi { width: 32px; height: 32px; }
 .cfood small { font-size: 9.5px; line-height: 1.2; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 3px; }
+.cfood small .cfn { display: block; overflow: hidden; text-overflow: ellipsis; }
 .cfood:hover:not(:disabled) { border-color: var(--muted); background: color-mix(in srgb, var(--raised) 85%, transparent); }
 .cfood:active:not(:disabled) { transform: scale(.96); }
 .cfood:disabled { opacity: .38; cursor: default; }
@@ -331,27 +332,27 @@ body.kid .cchipbtn, body.private .cchipbtn { display: none; }
 .wings { transform-origin: 80px 90px; animation: cflap 3s ease-in-out infinite; }
 .aurafx .af, .zzz .af { animation: caura 2.6s ease-in-out infinite; }
 .head { transition: transform .35s; }
-.cslot.hop { animation: chop .55s ease-out 2; }
-.cslot.chew { animation: cchew .28s ease-in-out 6; }
-.cslot.shake { animation: cshake .12s linear 8; }
-.cslot.shiver { animation: cshake .08s linear 12; }
-.cslot.dance { animation: cdance .5s ease-in-out 4; }
-.cslot.spin { animation: cspin .8s ease-in-out 2; }
-.cslot.hic { animation: chic .3s ease-out 3; }
-.cslot.doze, .cslot.asleep { animation: cdoze 2.2s ease-in-out infinite; }
-.cslot.asleep { filter: brightness(.85); }
-.cslot.grow { animation: cgrow 1.2s ease-out 2; }
-.cslot.bounce { animation: cbounce .5s ease-in-out 5; }
-.cslot.walk { animation: cwalk 2.4s ease-in-out 1; }
-.cslot.stroll { animation: cstroll 4.2s ease-in-out 1; }
-.cslot.sit { animation: csit 1.6s ease-in-out 1; } .cslot.shakehand { animation: cshakeh 1.4s ease-in-out 1; } .cslot.roll { animation: croll 1.3s ease-in-out 1; }
-.cslot.dead { animation: cdead 2.2s ease-in-out 1; } .cslot.flip { animation: cflip 1.2s ease-in-out 1; } .cslot.moon { animation: cmoon 2.4s ease-in-out 1; } .cslot.howl { animation: chowl 2s ease-in-out 1; }
-.cslot svg.lookl .head { transform: translateX(-3px); } .cslot svg.lookr .head { transform: translateX(3px); }
-.cslot svg.tilt .head { transform: rotate(-8deg); transform-origin: 80px 90px; }
-.cslot svg.sniff .head { transform: translate(5px, 7px) rotate(6deg); transform-origin: 80px 90px; }
-.cslot svg.stretch .pbody { animation: cstretch 1.3s ease-in-out 1; }
-.cslot svg.wagfast .tails { animation-duration: .25s; }
-.cslot svg.bounce { animation: chop .5s ease-out 1; }
+.cslot.p-hop { animation: chop .55s ease-out 2; }
+.cslot.p-chew { animation: cchew .28s ease-in-out 6; }
+.cslot.p-shake { animation: cshake .12s linear 8; }
+.cslot.p-shiver { animation: cshake .08s linear 12; }
+.cslot.p-dance { animation: cdance .5s ease-in-out 4; }
+.cslot.p-spin { animation: cspin .8s ease-in-out 2; }
+.cslot.p-hic { animation: chic .3s ease-out 3; }
+.cslot.p-doze, .cslot.p-asleep { animation: cdoze 2.2s ease-in-out infinite; }
+.cslot.p-asleep { filter: brightness(.85); }
+.cslot.p-grow { animation: cgrow 1.2s ease-out 2; }
+.cslot.p-bounce { animation: cbounce .5s ease-in-out 5; }
+.cslot.p-walk { animation: cwalk 2.4s ease-in-out 1; }
+.cslot.p-stroll { animation: cstroll 4.2s ease-in-out 1; }
+.cslot.p-sit { animation: csit 1.6s ease-in-out 1; } .cslot.p-shakehand { animation: cshakeh 1.4s ease-in-out 1; } .cslot.p-roll { animation: croll 1.3s ease-in-out 1; }
+.cslot.p-dead { animation: cdead 2.2s ease-in-out 1; } .cslot.p-flip { animation: cflip 1.2s ease-in-out 1; } .cslot.p-moon { animation: cmoon 2.4s ease-in-out 1; } .cslot.p-howl { animation: chowl 2s ease-in-out 1; }
+.cslot svg.p-lookl .head { transform: translateX(-3px); } .cslot svg.p-lookr .head { transform: translateX(3px); }
+.cslot svg.p-tilt .head { transform: rotate(-8deg); transform-origin: 80px 90px; }
+.cslot svg.p-sniff .head { transform: translate(5px, 7px) rotate(6deg); transform-origin: 80px 90px; }
+.cslot svg.p-stretch .pbody { animation: cstretch 1.3s ease-in-out 1; }
+.cslot svg.p-wagfast .tails { animation-duration: .25s; }
+.cslot svg.p-bounce { animation: chop .5s ease-out 1; }
 @keyframes cbob { 50% { transform: translateY(-3px); } }
 @keyframes cwag { 50% { transform: rotate(9deg); } }
 @keyframes cblink { 0%, 94%, 100% { transform: scaleY(1); } 96.5% { transform: scaleY(.1); } }
@@ -385,7 +386,7 @@ body.kid .cchipbtn, body.private .cchipbtn { display: none; }
 @keyframes crise { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx, 0), -110px) scale(1.15); } }
 @keyframes cwobble { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
 @keyframes cfade { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .cslot, .tails, .eyes, .twk, .wings, .earl, .earr, .af, .wob .eggbody, .cfx span, .cscene .tw, .cscene .fly, .cscene .cloud { animation: none !important; } .cfx span { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cslot, .tails, .eyes, .twk, .wings, .earl, .earr, .af, .wob .eggbody, .cfx span, .cscene .tw, .cscene .cfly, .cscene .cloud { animation: none !important; } .cfx span { opacity: 1; } }
 @media (max-width: 560px) { .cpanel { left: 8px; right: 8px; width: auto; } }
 
 /* care bars, bath, walk, ball */

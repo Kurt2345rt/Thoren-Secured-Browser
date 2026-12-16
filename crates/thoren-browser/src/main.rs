@@ -78,6 +78,11 @@ mod devwarn;
 mod updates;
 mod sites;
 mod pal;
+mod pagetools;
+mod smart;
+mod chat;
+mod chats;
+mod mind;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -149,6 +154,10 @@ pub enum Ev {
     Overlay(String),
     /// A message from the companion shown on websites (pal.rs).
     Pal(String),
+    /// A page was saved as a PDF: the file's name, and whether it worked.
+    PdfSaved(String, bool),
+    /// A page tried to open a risky Windows link, which was stopped: which kind.
+    AppBlocked(String),
     /// A message from the column of tabs.
     Column(String),
     /// A message from the gaming sidebar.
@@ -412,6 +421,8 @@ struct App {
     overlay_at: [f64; 6],
     /// The companion on websites (pal.rs).
     pal: pal::Pal,
+    /// The tab and page that "Forget this site?" was asked about.
+    forget_offer: Option<(u32, String)>,
     mode: Mode,
     tabs: Vec<Tab>,
     active: u32,
@@ -1007,7 +1018,7 @@ impl App {
         let shared_w = self.shared.clone();
         let assets = self.assets.clone();
         let script = // A private tab always gets fingerprint noise and Global Privacy Control, whatever the settings say.
-        shields::content_script(self.settings.b("fingerprint") || private, self.settings.b("block_ads"), self.settings.b("send_gpc") || private);
+        shields::content_script(self.settings.b("fingerprint") || private, self.settings.b("block_ads"), self.settings.b("send_gpc") || private, self.settings.b("preload_links") && !private);
         let amp = if self.settings.b("amp_redirect") { privacy::AMP_SCRIPT } else { "" };
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
         let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
@@ -1140,6 +1151,7 @@ impl App {
         pagemenu::watch(&core, id, language.to_string(), self.proxy.clone());
         watch_failures(&core, id, self.nav.clone(), self.proxy.clone());
         unreachable::watch_crashes(&core);
+        pagetools::guard_app_links(&core, self.proxy.clone());
         windows_host::watch_keys(&view.controller(), self.proxy.clone());
         windows_host::watch_focus(&view.controller(), self.proxy.clone());
         windows_host::watch_page_focus(&view.controller(), id, self.proxy.clone());
@@ -2971,6 +2983,7 @@ impl App {
             }
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
+            "forget-yes" | "forget-no" if self.mode == Mode::Notice => self.forget_answer(&s("cmd")),
             "link-done" => self.end_link_tip(),
             "dl-open-now" | "dl-folder-now" if self.mode == Mode::Notice && self.dl_ready.is_some() => {
                 if let Some(p) = self.dl_ready.take() {
@@ -3063,6 +3076,8 @@ impl App {
             "link-check" => self.check_link(id, &v),
             "link-leave" => self.end_link_tip(),
             "page-ready" => self.page_ready(id, page, &v),
+            // A click on the page, so the companion's card closes even when the page already had the keyboard.
+            "page-press" => self.pal_away(),
             "block-element" => self.element_blocked(id, page, &v),
             // The Cast button on a video. It only opens the list of TVs.
             "cast-video" if id == self.active => self.open_cast(),
@@ -3203,6 +3218,11 @@ impl App {
             Ev::Drawer(m) => self.on_chrome(&m, true),
             Ev::Overlay(m) => self.on_overlay(&m),
             Ev::Pal(m) => self.on_pal(&m),
+            Ev::PdfSaved(name, ok) => self.pdf_saved(&name, ok),
+            Ev::AppBlocked(kind) => {
+                thoren_core::log::write(format!("Thoren Browser: stopped a page from opening a {kind} link"));
+                self.ask_bar("Blocked a risky link", &format!("This page tried to open a Windows \"{kind}\" link. Attack pages use these, so Thoren stopped it."), &[("forget-no", "OK")]);
+            }
             Ev::Side(m) => self.on_side(&m),
             Ev::Column(m) => self.on_column(&m),
             Ev::Frames(list) => {
@@ -3217,6 +3237,7 @@ impl App {
             Ev::ClickedAway => {
                 self.dismiss_menu();
                 self.raise_pal();
+                self.pal_away();
             }
             Ev::PageFocused(id) => {
                 self.split_focused(id);
@@ -3225,6 +3246,7 @@ impl App {
                 }
                 self.page_focused(id);
                 self.raise_pal();
+                self.pal_away();
             }
             Ev::Cleaned(ok) => self.cleaned(ok),
             Ev::CacheSize(bytes) => self.cache_size(bytes),
@@ -3261,6 +3283,7 @@ impl App {
                         if id == self.active {
                             self.pal_tell();
                         }
+                        self.pal_page_loaded(id);
                     }
                     self.push_state();
                 }
@@ -3464,6 +3487,7 @@ impl App {
 
     fn tick(&mut self) {
         self.ai_auto_off();
+        self.ai_reminders();
         self.kid_tick();
         self.watch_foreground();
         self.watch_power(false);
@@ -3793,6 +3817,7 @@ fn main() {
         overlay_pending: None,
         overlay_at: [0.0; 6],
         pal: Default::default(),
+        forget_offer: None,
         mode: Mode::None,
         tabs: Vec::new(),
         active: 0,
@@ -4005,7 +4030,12 @@ fn main() {
                     next_tick = Instant::now() + Duration::from_millis(250);
                 }
             }
-            Event::WindowEvent { event: WindowEvent::Focused(true), .. } => app.sync_from_disk(),
+            Event::WindowEvent { event: WindowEvent::Focused(on), .. } => {
+                app.pal_focus(on);
+                if on {
+                    app.sync_from_disk();
+                }
+            }
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.ask_close(),
             Event::WindowEvent { event: WindowEvent::CursorMoved { position, .. }, .. } => app.pointer_moved(position),
             Event::WindowEvent { event: WindowEvent::MouseInput { state, button, .. }, .. } => app.pointer_button(state, button),
@@ -4027,12 +4057,13 @@ fn main() {
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
         let tucking = app.tuck();
-        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking {
+        if app.drawer_anim.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
                 app.step_side();
                 app.step_splash();
                 app.step_tuck();
+                app.step_pal();
                 last_frame = Instant::now();
             }
             wake = wake.min(last_frame + Duration::from_millis(8));

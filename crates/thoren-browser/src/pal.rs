@@ -7,6 +7,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+use windows::core::HSTRING;
 use wry::{WebView, WebViewExtWindows};
 
 use crate::{bring_to_front, family, pages, rect, shields, App, Ev, NEWTAB};
@@ -32,7 +34,46 @@ pub struct Pal {
     snooze: Option<Instant>,
     /// The site it was last told about.
     host: String,
+    /// Where it is while dragged or while it flies to a corner (logical pixels, top left).
+    free: Option<(f64, f64)>,
+    /// Where the drag started from, and where the mouse pointer was then.
+    from: Option<(f64, f64)>,
+    pointer: Option<(f64, f64)>,
+    /// The flight into a corner: when it began, from where, to where.
+    snap: Option<(Instant, (f64, f64), (f64, f64))>,
+    /// A new tab page that should open the companion panel once it has loaded.
+    open_panel: Option<u32>,
 }
+
+/// How long the pull into a corner takes, in seconds.
+const SNAP: f64 = 0.42;
+
+/// Past the target a little and back, like a magnet catching it.
+fn magnet(p: f64) -> f64 {
+    let (p, back) = (p.clamp(0.0, 1.0) - 1.0, 1.70158);
+    1.0 + (back + 1.0) * p * p * p + back * p * p
+}
+
+/// The corner nearest to the middle of the companion: (left, top).
+fn nearest_corner(at: (f64, f64), size: (f64, f64), area: (f64, f64, f64, f64)) -> (bool, bool) {
+    let (x, y, w, h) = area;
+    (at.0 + size.0 / 2.0 < x + w / 2.0, at.1 + size.1 / 2.0 < y + h / 2.0)
+}
+
+/// The top left of a view of `size` sitting in a corner of the page.
+fn corner(left: bool, top: bool, size: (f64, f64), area: (f64, f64, f64, f64)) -> (f64, f64) {
+    let ((x, y, w, h), (pw, ph)) = (area, size);
+    (if left { x + GAP } else { x + w - pw - GAP }, if top { y + GAP } else { y + h - ph - GAP })
+}
+
+/// Kept on the page.
+fn inside(at: (f64, f64), size: (f64, f64), area: (f64, f64, f64, f64)) -> (f64, f64) {
+    let (x, y, w, h) = area;
+    (at.0.clamp(x, (x + w - size.0).max(x)), at.1.clamp(y, (y + h - size.1).max(y)))
+}
+
+/// Opens the companion panel on a new tab page, waiting a moment for the page to be ready.
+const SHOW_PANEL: &str = "(function go(n){if(window.companion&&companion.show)companion.show();else if(n<25)setTimeout(function(){go(n+1)},200)})(0)";
 
 /// The sites it was asked to stay away from, from the saved setting.
 fn hidden_sites(list: &str) -> impl Iterator<Item = &str> {
@@ -122,16 +163,54 @@ impl App {
         self.layout_pal();
     }
 
-    /// Puts it in the bottom corner of the page, cut to its outline.
+    /// Where the mouse pointer is on the screen, in logical pixels.
+    fn pointer(&self) -> Option<(f64, f64)> {
+        let mut at = windows::Win32::Foundation::POINT::default();
+        unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut at).ok()? };
+        let scale = self.window.scale_factor();
+        Some((at.x as f64 / scale, at.y as f64 / scale))
+    }
+
+    /// The corner it lives in: (left, top).
+    fn pal_corner(&self) -> (bool, bool) {
+        (self.settings.b("companion_overlay_left"), self.settings.b("companion_overlay_top"))
+    }
+
+    /// Whether it is flying to a corner right now (the main loop then steps it).
+    pub(crate) fn pal_flying(&self) -> bool {
+        self.pal.snap.is_some()
+    }
+
+    pub(crate) fn step_pal(&mut self) {
+        let Some((start, from, to)) = self.pal.snap else { return };
+        let p = start.elapsed().as_secs_f64() / SNAP;
+        if p >= 1.0 {
+            self.pal.snap = None;
+            self.pal.free = None;
+            self.layout_pal();
+            if let Some(v) = &self.pal.view {
+                let _ = v.evaluate_script("window.palSnapped && palSnapped()");
+            }
+            return;
+        }
+        let e = magnet(p);
+        self.pal.free = Some((from.0 + (to.0 - from.0) * e, from.1 + (to.1 - from.1) * e));
+        self.layout_pal();
+    }
+
+    /// Puts it in its corner of the page (or where you are dragging it), cut to its outline.
     pub(crate) fn layout_pal(&self) {
         let Some(v) = &self.pal.view else { return };
         let show = self.pal.shaped && self.pal_site().is_some();
         if show {
-            let (x, y, w, h) = self.content_area();
+            let area = self.content_area();
             let (pw, ph) = self.pal.size;
-            let left = self.settings.b("companion_overlay_left");
-            let px = if left { x + GAP } else { x + w - pw - GAP };
-            let _ = v.set_bounds(rect(px, y + h - ph - GAP, pw, ph));
+            let (left, top) = self.pal_corner();
+            let (px, py) = match self.pal.free {
+                Some(at) => inside(at, self.pal.size, area),
+                None => corner(left, top, self.pal.size, area),
+            };
+            let _ = v.set_bounds(rect(px, py, pw, ph));
             cut_to_shape(v, &self.pal.pieces, self.pal.card);
             bring_to_front(v);
         }
@@ -147,6 +226,53 @@ impl App {
         }
     }
 
+    /// You clicked somewhere else: its card closes.
+    pub(crate) fn pal_away(&self) {
+        if let (Some(v), Some(_)) = (&self.pal.view, self.pal.card) {
+            let _ = v.evaluate_script("window.palAway && palAway()");
+        }
+    }
+
+    /// The window came to the front or left it: it only makes sounds when the browser is in front.
+    pub(crate) fn pal_focus(&self, on: bool) {
+        if let Some(v) = &self.pal.view {
+            let _ = v.evaluate_script(&format!("window.palFocus && palFocus({on})"));
+        }
+    }
+
+    /// Lets the page play its talking sound without being clicked first.
+    fn pal_unlock(&self) {
+        let Some(v) = &self.pal.view else { return };
+        let args = json!({"expression": "window.palUnlock && palUnlock()", "userGesture": true}).to_string();
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(())));
+        unsafe {
+            let _ = v.webview().CallDevToolsProtocolMethod(&HSTRING::from("Runtime.evaluate"), &HSTRING::from(args), &done);
+        }
+    }
+
+    /// "Open the companion": the new tab page you already have, or a new one, on the panel.
+    fn open_companion(&mut self) {
+        match self.tabs.iter().find(|t| !t.private && t.url.starts_with(NEWTAB)).map(|t| t.id) {
+            Some(id) => {
+                self.select(id);
+                self.tab_script(id, SHOW_PANEL);
+            }
+            None => {
+                self.open_tab(NEWTAB, false);
+                let id = self.active;
+                self.pal.open_panel = Some(id);
+                self.tab_script(id, SHOW_PANEL);
+            }
+        }
+    }
+
+    pub(crate) fn pal_page_loaded(&mut self, id: u32) {
+        if self.pal.open_panel == Some(id) {
+            self.pal.open_panel = None;
+            self.tab_script(id, SHOW_PANEL);
+        }
+    }
+
     /// Tells it the site in front and how much Thoren blocked there.
     pub(crate) fn pal_tell(&self) {
         let Some(v) = &self.pal.view else { return };
@@ -154,7 +280,8 @@ impl App {
             return;
         }
         let blocked = self.active_tab().map(|t| t.stats.blocked.load(Ordering::Relaxed)).unwrap_or(0);
-        let s = json!({"host": self.pal.host, "blocked": blocked, "fs": self.settings.b("companion_overlay_fs"), "left": self.settings.b("companion_overlay_left")});
+        let (left, top) = self.pal_corner();
+        let s = json!({"host": self.pal.host, "blocked": blocked, "fs": self.settings.b("companion_overlay_fs"), "left": left, "top": top, "active": self.window.is_focused()});
         let _ = v.evaluate_script(&format!("window.palSite && palSite({s})"));
     }
 
@@ -163,6 +290,7 @@ impl App {
         match v["cmd"].as_str().unwrap_or("") {
             "pal-ready" => {
                 self.pal.ready = true;
+                self.pal_unlock();
                 self.pal_tell();
             }
             // Its size and outline: sent when it opens or closes its card, a step at a time while it slides.
@@ -177,12 +305,42 @@ impl App {
                 self.pal.shaped = true;
                 self.layout_pal();
             }
-            "pal-open" => self.open_tab(NEWTAB, false),
-            "pal-side" => {
-                let left = !self.settings.b("companion_overlay_left");
-                self.change_setting("companion_overlay_left", &json!(left));
+            "pal-open" => self.open_companion(),
+            // Fed, bathed or muted from the card.
+            "companion-save" if !family::window_is_kid() => {
+                crate::store::save_companion(v["data"].as_str().unwrap_or(""));
+            }
+            // Dragged: it follows the pointer, by how far the pointer moved on the screen.
+            "pal-grab" => {
+                let (left, top) = self.pal_corner();
+                let at = self.pal.free.unwrap_or_else(|| corner(left, top, self.pal.size, self.content_area()));
+                (self.pal.snap, self.pal.from, self.pal.free) = (None, Some(at), Some(at));
+                self.pal.pointer = self.pointer();
+            }
+            "pal-drag" => {
+                let (Some(from), Some(began), Some(now)) = (self.pal.from, self.pal.pointer, self.pointer()) else { return };
+                let moved = (now.0 - began.0, now.1 - began.1);
+                // A screen test has no real mouse to move, so it says how far itself.
+                #[cfg(debug_assertions)]
+                let moved = if std::env::var_os("THOREN_PAL_SCRIPTED").is_some() { (v["dx"].as_f64().unwrap_or(0.0), v["dy"].as_f64().unwrap_or(0.0)) } else { moved };
+                self.pal.free = Some(inside((from.0 + moved.0, from.1 + moved.1), self.pal.size, self.content_area()));
                 self.layout_pal();
+            }
+            // Let go: the nearest corner pulls it in, and that corner is remembered.
+            "pal-drop" => {
+                self.pal.from = None;
+                let Some(at) = self.pal.free else { return };
+                let area = self.content_area();
+                let (left, top) = nearest_corner(at, self.pal.size, area);
+                if left != self.settings.b("companion_overlay_left") {
+                    self.change_setting("companion_overlay_left", &json!(left));
+                }
+                if top != self.settings.b("companion_overlay_top") {
+                    self.change_setting("companion_overlay_top", &json!(top));
+                }
+                self.pal.snap = Some((Instant::now(), at, corner(left, top, self.pal.size, area)));
                 self.pal_tell();
+                self.layout_pal();
             }
             "pal-snooze" => {
                 self.pal.snooze = Some(Instant::now() + Duration::from_secs(3600));
@@ -218,13 +376,29 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{hidden_sites, ints};
+    use super::{corner, hidden_sites, inside, ints, magnet, nearest_corner};
     use serde_json::json;
 
     #[test]
     fn hidden_site_list_skips_blanks() {
         assert_eq!(hidden_sites(" a.com, ,b.org,").collect::<Vec<_>>(), vec!["a.com", "b.org"]);
         assert_eq!(hidden_sites("").count(), 0);
+    }
+
+    #[test]
+    fn let_go_it_is_pulled_into_the_nearest_corner() {
+        let area = (0.0, 100.0, 1000.0, 700.0);
+        let size = (110.0, 110.0);
+        assert_eq!(nearest_corner((100.0, 150.0), size, area), (true, true));
+        assert_eq!(nearest_corner((800.0, 150.0), size, area), (false, true));
+        assert_eq!(nearest_corner((100.0, 600.0), size, area), (true, false));
+        assert_eq!(nearest_corner((500.0, 500.0), size, area), (false, false));
+        assert_eq!(corner(true, true, size, area), (10.0, 110.0));
+        assert_eq!(corner(false, false, size, area), (880.0, 680.0));
+        // Never dragged off the page.
+        assert_eq!(inside((-50.0, 5000.0), size, area), (0.0, 690.0));
+        // It starts where it is, goes past the corner a little and settles on it.
+        assert!(magnet(0.0).abs() < 1e-9 && (magnet(1.0) - 1.0).abs() < 1e-9 && magnet(0.7) > 1.0);
     }
 
     #[test]

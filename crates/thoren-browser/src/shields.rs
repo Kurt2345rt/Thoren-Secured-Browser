@@ -303,9 +303,12 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
     if !s.b("smooth_scroll") {
         args.push("--disable-smooth-scrolling".into());
     }
+    // Big files come down over several connections at once, as in Chrome and Edge.
+    let mut features = vec!["ParallelDownloading"];
     if s.b("force_dark_sites") {
-        args.push("--enable-features=WebContentsForceDark".into());
+        features.push("WebContentsForceDark");
     }
+    args.push(format!("--enable-features={}", features.join(",")));
     if s.b("autoplay_block") {
         args.push("--autoplay-policy=document-user-activation-required".into());
     }
@@ -324,7 +327,7 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
 pub const CONTENT_JS: &str = r#"
 (() => {
   if (window.__thoren) return; window.__thoren = true;
-  const fp = __THOREN_FP__, cosmetic = __THOREN_ADS__, gpc = __THOREN_GPC__;
+  const fp = __THOREN_FP__, cosmetic = __THOREN_ADS__, gpc = __THOREN_GPC__, preload = __THOREN_PRELOAD__;
   if (gpc) try { Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true }); } catch (e) {}
   if (fp) {
     // Per-site, per-session noise, so trackers cannot build a stable fingerprint.
@@ -350,6 +353,30 @@ pub const CONTENT_JS: &str = r#"
     const ab = window.AudioBuffer && AudioBuffer.prototype.getChannelData;
     if (ab) AudioBuffer.prototype.getChannelData = function (...a) { const d = ab.apply(this, a); for (let i = 0; i < d.length; i += 199) d[i] += ((seed >> (i % 31)) & 1 ? 1e-7 : -1e-7); return d; };
   }
+  if (preload && window.top === window && /^https?:$/.test(location.protocol)) {
+    // Links that could do something just by being opened are never loaded early.
+    const skip = ['logout', 'log-out', 'signout', 'sign-out', 'delete', 'remove', 'unsubscribe', 'checkout', 'cart', 'download'].map((w) => ({ href_matches: '/*' + w + '*' }));
+    const rules = () => {
+      try {
+        if (!document.head || !HTMLScriptElement.supports || !HTMLScriptElement.supports('speculationrules') || document.querySelector('script[type="speculationrules"]')) return;
+        const s = document.createElement('script');
+        s.type = 'speculationrules';
+        s.textContent = JSON.stringify({ prefetch: [{ where: { and: [{ href_matches: '/*' }, { not: { href_matches: '/*\\?*' } }, { not: { or: skip } }, { not: { selector_matches: '[rel~="nofollow"], [download], [data-method]' } }] }, eagerness: 'moderate' }] });
+        document.head.appendChild(s);
+      } catch (e) {}
+    };
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', rules, { once: true }); else rules();
+    // Another site: only connect to it, and only once you press the mouse on the link.
+    const joined = new Set();
+    addEventListener('pointerdown', (e) => {
+      const a = e.isTrusted && e.button === 0 && e.target && e.target.closest && e.target.closest('a[href]');
+      if (!a || !/^https?:$/.test(a.protocol) || a.origin === location.origin || joined.has(a.origin) || joined.size > 8) return;
+      joined.add(a.origin);
+      const l = document.createElement('link');
+      l.rel = 'preconnect'; l.href = a.origin;
+      (document.head || document.documentElement).appendChild(l);
+    }, { capture: true, passive: true });
+  }
   if (cosmetic && window.top === window) {
     const css = `ins.adsbygoogle,[id^="google_ads_iframe"],[id^="div-gpt-ad"],iframe[src*="doubleclick.net"],iframe[src*="googlesyndication"],.ad-slot,.adslot,.ad-banner,.advertisement,.sponsored-ad,amp-ad,[data-ad-slot],[data-google-query-id]{display:none!important}`;
     const add = () => { const s = document.createElement('style'); s.id = '__thoren_cosmetic'; s.textContent = css; (document.head || document.documentElement).appendChild(s); };
@@ -358,9 +385,9 @@ pub const CONTENT_JS: &str = r#"
 })();
 "#;
 
-pub fn content_script(fingerprint: bool, ads: bool, gpc: bool) -> String {
+pub fn content_script(fingerprint: bool, ads: bool, gpc: bool, preload: bool) -> String {
     let b = |v: bool| if v { "true" } else { "false" };
-    CONTENT_JS.replace("__THOREN_FP__", b(fingerprint)).replace("__THOREN_ADS__", b(ads)).replace("__THOREN_GPC__", b(gpc))
+    CONTENT_JS.replace("__THOREN_FP__", b(fingerprint)).replace("__THOREN_ADS__", b(ads)).replace("__THOREN_GPC__", b(gpc)).replace("__THOREN_PRELOAD__", b(preload))
 }
 
 pub use thoren_core::webcheck::is_local_host;

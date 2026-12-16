@@ -2,7 +2,7 @@
 //! engine. The lists are downloaded from easylist.to, kept in the browser's folder and refreshed
 //! daily. Until they arrive, Shields still works from its small built-in list.
 //!
-//! The engine does not act on the lists' `$popup` rules, so those are read here.
+//! The engine does not act on the lists' `$popup` rules, so they get an engine of their own.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -30,6 +30,8 @@ struct Loaded {
     engine: Engine,
     /// Hosts the lists name as pop-up advertising.
     popup_hosts: HashSet<String>,
+    /// All the lists' pop-up rules, with their paths, sites and exceptions.
+    popups: Engine,
     rules: usize,
 }
 
@@ -82,9 +84,35 @@ fn popup_host(line: &str) -> Option<&str> {
     (popup && plain).then_some(host)
 }
 
+/// A `$popup` rule written so the engine can check it: the same pattern and sites, asked about as a
+/// request of one made-up kind (xmlhttprequest), which no other rule of this engine uses.
+fn popup_rule(line: &str) -> Option<String> {
+    if line.starts_with('!') || line.contains("##") || line.contains("#@#") || line.contains("#?#") {
+        return None;
+    }
+    let (pattern, options) = line.rsplit_once('$')?;
+    if !options.split(',').any(|o| o == "popup") {
+        return None;
+    }
+    let mut keep = Vec::new();
+    for option in options.split(',') {
+        match option {
+            "third-party" | "3p" | "~third-party" | "first-party" | "1p" | "match-case" | "important" => keep.push(option),
+            o if o.starts_with("domain=") => keep.push(o),
+            // The other kinds a rule may name do not matter to a pop-up.
+            "popup" | "document" | "doc" | "subdocument" | "script" | "other" => {}
+            _ => return None,
+        }
+    }
+    keep.push("xmlhttprequest");
+    let pattern = if pattern.is_empty() || pattern == "@@" { format!("{pattern}*") } else { pattern.to_string() };
+    Some(format!("{pattern}${}", keep.join(",")))
+}
+
 fn build(texts: Vec<String>) -> Loaded {
     let mut set = FilterSet::new(false);
     let mut popup_hosts = HashSet::new();
+    let mut popup_rules = String::new();
     let mut rules = 0;
     for text in texts {
         for line in text.lines() {
@@ -96,10 +124,16 @@ fn build(texts: Vec<String>) -> Loaded {
             if let Some(h) = popup_host(line) {
                 popup_hosts.insert(h.to_ascii_lowercase());
             }
+            if let Some(rule) = popup_rule(line) {
+                popup_rules.push_str(&rule);
+                popup_rules.push('\n');
+            }
         }
         set.add_filter_list(text, ParseOptions::default());
     }
-    Loaded { engine: Engine::new_with_filter_set(set), popup_hosts, rules }
+    let mut popups = FilterSet::new(false);
+    popups.add_filter_list(popup_rules, ParseOptions::default());
+    Loaded { engine: Engine::new_with_filter_set(set), popup_hosts, popups: Engine::new_with_filter_set(popups), rules }
 }
 
 /// Loads the saved lists if they changed since the last time. Takes a second or two, so it is
@@ -176,6 +210,16 @@ pub fn is_popup_host(host: &str) -> bool {
     }
 }
 
+/// Do the lists' pop-up rules name a window the page at `page` is opening to `url`?
+pub fn is_popup(url: &str, page: &str) -> bool {
+    let loaded = LOADED.read().unwrap();
+    loaded.as_ref().is_some_and(|l| popup_listed(&l.popups, url, page))
+}
+
+fn popup_listed(popups: &Engine, url: &str, page: &str) -> bool {
+    Request::new(url, page, "xmlhttprequest", "get").is_ok_and(|r| popups.check_network_request(&r).should_block())
+}
+
 /// What to hide on a page: the CSS selectors for it, and what the generic rules must skip there.
 /// The last value is false when the lists say to leave generic hiding off for this site.
 pub fn hidden_on(page: &str) -> (Vec<String>, HashSet<String>, bool) {
@@ -214,6 +258,24 @@ mod tests {
         assert_eq!(popup_host("||ads.test^$script"), None);
         assert_eq!(popup_host("||ads.test/path^$popup"), None);
         assert_eq!(popup_host("@@||ads.test^$popup"), None);
+    }
+
+    #[test]
+    fn pop_up_rules_with_paths_and_sites_are_used() {
+        assert_eq!(popup_rule("||ads.test^$popup").as_deref(), Some("||ads.test^$xmlhttprequest"));
+        assert_eq!(popup_rule("$popup,third-party,domain=movies.test").as_deref(), Some("*$third-party,domain=movies.test,xmlhttprequest"));
+        assert_eq!(popup_rule("@@||login.test^$popup").as_deref(), Some("@@||login.test^$xmlhttprequest"));
+        for not in ["||ads.test^$script", "example.com##.ad", "||a.test^$popup,csp=default-src", "! $popup"] {
+            assert_eq!(popup_rule(not), None, "{not}");
+        }
+        let lists = build(vec!["/popunder.$popup\n$popup,third-party,domain=movies.test\n@@||ok.test^$popup\n||tracker.test^".to_string()]);
+        let named = |url: &str, page: &str| popup_listed(&lists.popups, url, page);
+        assert!(named("https://any.test/popunder.html", "https://site.test/"));
+        assert!(named("https://somewhere.test/offer", "https://movies.test/watch"));
+        assert!(!named("https://ok.test/help", "https://movies.test/watch"));
+        assert!(!named("https://somewhere.test/offer", "https://news.test/"));
+        // Ordinary blocking rules are not pop-up rules.
+        assert!(!named("https://tracker.test/x", "https://news.test/"));
     }
 
     // One test for everything that needs loaded lists, because they are shared.

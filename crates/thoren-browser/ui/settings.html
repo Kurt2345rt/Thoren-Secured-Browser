@@ -345,7 +345,7 @@ const PAGES = {
         row('Secure DNS', 'Off by default. Hides which sites you look up from your Wi-Fi owner and blocks known bad ones. Needs a restart. If pages stop loading, turn it off', seg('secure_dns', [['off', 'Off'], ['quad9', 'Quad9'], ['cloudflare', 'Cloudflare']]))) +
       '<h2>Site permissions check-up</h2>' + permissions() +
       '<h2>Thoren AI</h2>' + card(
-        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key')) : '') +
+        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key') + tog('ai_memory', 'Remember AI chats', 'Past chats stay on this PC so you can go back to them. Delete them in the AI panel. A chat used with a private tab in front is not saved')) : '') +
         (S.settings.thoren_ai ? tog('ai_web', 'Let Thoren AI look things up on the web', 'When you ask a question it cannot answer itself, it sends only that question to DuckDuckGo and Wikipedia, reads a few pages and answers from them. Never on a kids profile. Off: it searches in a tab instead') : '') +
       '<h2>Protection</h2>' + card(
         tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
@@ -456,7 +456,8 @@ const PAGES = {
     return head('Performance', 'Make browsing faster and lighter. Some options need a restart.') +
       '<h2>Speed</h2>' + card(
         tog('hardware_accel', 'Use hardware acceleration', 'Draws pages on the graphics card (GPU) so they scroll and animate smoothly. Needs a restart'),
-        tog('smooth_scroll', 'Smooth scrolling', 'Pages glide instead of jumping. Needs a restart')) +
+        tog('smooth_scroll', 'Smooth scrolling', 'Pages glide instead of jumping. Needs a restart') +
+        tog('preload_links', 'Preload pages', 'When you point at a link, the next page on the same site starts loading, so it opens faster. New tabs use the change')) +
       '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Idle tabs go to sleep after 10 minutes, then unload, and load again when you click them. Meetings, quizzes, calls, pinned tabs and tabs you typed in are left running'),
         S.battery ? row('Power saving', 'This laptop is on battery or plugged in. Saving asks videos and animations for 30 frames a second. It never puts tabs to sleep', seg('power_saving', [['auto', 'Automatic'], ['on', 'On battery'], ['off', 'Off']])) : '') +
       '<h2>Pages</h2>' + card(

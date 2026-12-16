@@ -15,7 +15,7 @@ use std::sync::Arc;
 use chrono::Timelike;
 use serde_json::{json, Value};
 
-use crate::{brain, helper, linkcheck, pages, store, suggest, App};
+use crate::{brain, chat, chats, helper, linkcheck, mind, pages, smart, store, suggest, App};
 
 /// What a request asks for.
 #[derive(Debug, PartialEq)]
@@ -60,7 +60,7 @@ pub enum Ask {
     Unknown,
 }
 
-const HELP: &str = "Here is what I can do:\n• Summarize a page, count its words or read it aloud\n• \"What does this page say about shipping?\"\n• Tell you if a site is safe\n• \"Search YouTube for lofi\", \"play jazz on Spotify\"\n• \"What tabs are open?\", \"switch to YouTube\", \"close the reddit tab\"\n• Back, reload, scroll, zoom, full screen, print, bookmark\n• Look things up on the web: \"look up red pandas\" or \"who was Ada Lovelace?\", answered from what it reads, with its sources\n• Sums (\"15% off 80\"), units (\"10 km to miles\") and \"days until Christmas\"\n• Make a strong password, or pick between things\n• Open history, downloads or settings, and turn gaming mode on or off";
+const HELP: &str = "Here is what I can do:\n• Summarize a page, count its words or read it aloud\n• \"What does this page say about shipping?\"\n• Tell you if a site is safe\n• \"Search YouTube for lofi\", \"play jazz on Spotify\"\n• \"What tabs are open?\", \"switch to YouTube\", \"close the reddit tab\"\n• Back, reload, scroll, zoom, full screen, print, bookmark\n• Look things up on the web: \"look up red pandas\" or \"who was Ada Lovelace?\", answered from what it reads, with its sources\n• Sums (\"15% off 80\", then \"times 3\"), tips, averages, primes, hex and Roman numerals\n• Units (\"10 km to miles\"), dates (\"what day is 25 December 2027\"), \"time in Tokyo\"\n• \"Remind me in 10 minutes to stretch\", \"set a timer for 5 minutes\"\n• \"Note: my locker is 42\", \"show my notes\" (kept on this PC)\n• Chat: jokes, riddles, fun facts and small talk, even mistyped. Teach me: \"when i say gg say good game\"\n• Follow-ups: \"are you sure?\", \"why?\", \"and in London?\"\n• Games: rock paper scissors, guess the number, trivia, would you rather\n• Tabs: \"close all other tabs\", \"mute this tab\", \"pin this tab\"\n• Page: \"translate this page to Japanese\", \"save as PDF\", \"night mode\", \"QR code\"\n• Make a strong password, or pick between things\n• Open history, downloads or settings, and turn gaming mode on or off";
 
 /// Sites that can be opened by name.
 const SITES: &[(&str, &str)] = &[
@@ -106,7 +106,7 @@ fn unit(word: &str) -> Option<(&'static str, f64, &'static str)> {
 }
 
 /// "10 km to miles" and the like.
-fn convert(text: &str) -> Option<String> {
+pub(crate) fn convert(text: &str) -> Option<String> {
     let text = text.trim_start_matches("convert ").trim_start_matches("what is ").trim_end_matches(['?', ' ']);
     let (from, to) = [" to ", " into ", " in "].iter().find_map(|w| text.rsplit_once(w))?;
     let from = from.trim();
@@ -523,6 +523,15 @@ pub struct Chat {
     read_private: bool,
     /// The pages the last web answer came from, for its "Open" buttons.
     sources: Vec<String>,
+    /// The last number answered, for "times 3".
+    last_number: Option<f64>,
+    /// Timers and reminders waiting, while the browser is open.
+    reminders: Vec<(std::time::Instant, String)>,
+    /// The conversation: what was last said, and an open riddle.
+    talk: chat::Talk,
+    /// The chat open in the panel, and those used with a private tab in front (never saved).
+    chat_id: String,
+    private_chats: std::collections::HashSet<String>,
 }
 
 /// The sentences that carry the most of what the page is about, in their own order.
@@ -581,7 +590,66 @@ const JOKES: &[&str] = &[
     "Why was the password so calm? Nobody could guess what it was thinking.",
     "My favourite exercise is running in the background.",
     "Why did the pop-up leave the party? Nobody would let it in.",
+    "Why do programmers prefer dark mode? Because light attracts bugs.",
+    "I asked the tracker to stop following me. It said it was just a fan.",
+    "Why did the wolf cross the internet? To get to the other site.",
+    "My password is \"incorrect\". So when I forget it, the site tells me: your password is incorrect.",
+    "Why was the computer cold? It left its Windows open.",
+    "Parallel lines have so much in common. It is a shame they will never meet.",
+    "Why did the scarecrow get a promotion? Outstanding in his field.",
+    "I would tell you a UDP joke, but you might not get it.",
+    "Why did the cookie go to the nurse? It felt crumbly.",
+    "What do you call a fake noodle? An impasta.",
+    "Why do we never tell secrets on a farm? The corn has ears.",
 ];
+
+/// An order read into a sentence only because one of its words was there: "i like this game" must
+/// not start gaming mode, nor "what color is the sky" open the themes.
+fn loose(ask: &Ask, typed: &str) -> bool {
+    if !matches!(ask, Ask::Do(..) | Ask::Settings(..) | Ask::Gaming(_) | Ask::Safe) {
+        return false;
+    }
+    let words = chat::words(typed);
+    let first = words.first().map(String::as_str).unwrap_or("");
+    // Gaming mode only by its name: "create a game" is not asking for it.
+    if matches!(ask, Ask::Gaming(_)) {
+        let line = words.join(" ");
+        return !(line.contains("gaming") || line.contains("game mode"));
+    }
+    let order = ["open", "show", "new", "take", "go", "turn", "switch", "start", "enable", "disable", "stop", "exit", "change", "make", "create", "see", "view", "check", "block", "manage", "set", "reload", "refresh", "close", "bookmark", "scroll", "zoom", "screenshot", "read", "print", "please", "can", "could", "i", "my", "is"];
+    let about_it = words.iter().any(|w| ["this", "page", "site", "link", "website", "mode", "tab", "my"].contains(&w.as_str()));
+    let chatty = ["i like", "i love", "i hate", "i think", "i am", "i have", "do you", "what is", "why", "who", "how", "tell me", "is it"].iter().any(|l| words.join(" ").starts_with(l));
+    match ask {
+        Ask::Safe => !about_it && words.len() > 2,
+        _ => words.len() > 2 && !words.iter().any(|w| w == "mode") && (chatty || !about_it && words.len() > 3 && !order.contains(&first)),
+    }
+}
+
+/// How sure the conversation must be to answer instead of doing what was understood. None: never,
+/// it is an order or a sum.
+fn chat_need(ask: &Ask) -> Option<f64> {
+    match ask {
+        Ask::Unknown | Ask::Offer(_) | Ask::Say(_) | Ask::Joke => Some(0.6),
+        // Only a sentence it learned nearly word for word.
+        Ask::Web(_) | Ask::Gaming(_) | Ask::Settings(..) | Ask::Do(..) | Ask::Time | Ask::Date | Ask::Safe => Some(0.93),
+        _ => None,
+    }
+}
+
+/// The number in an answer such as "= 30" or "68 (you save 12)", for a follow-up.
+fn first_number(answer: &str) -> Option<f64> {
+    answer.trim_start_matches("= ").split(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | ','))).find(|s| s.chars().any(|c| c.is_ascii_digit()))?.replace(',', "").parse().ok()
+}
+
+/// The notes of the profile in use. They stay on this PC.
+fn notes() -> Vec<String> {
+    std::fs::read(store::browser_dir().join("notes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn save_notes(all: &[String]) {
+    let _ = std::fs::create_dir_all(store::browser_dir());
+    let _ = thoren_core::fileio::write_atomic(&store::browser_dir().join("notes.json"), json!(all).to_string().as_bytes());
+}
 
 /// The page's words: the article when there is one.
 const PAGE_WORDS: &str = "(()=>{const e=document.querySelector('article')||document.querySelector('main')||document.body;return e?e.innerText.slice(0,60000):''})()";
@@ -594,6 +662,11 @@ impl App {
             let buttons: Vec<Value> = offer.iter().map(|(label, ask)| json!({"label": label, "ask": ask})).collect();
             let _ = d.evaluate_script(&format!("window.aiReply && aiReply({}, {})", json!(text), Value::Array(buttons)));
         }
+    }
+
+    fn ai_reply(&self, reply: &chat::Reply) {
+        let buttons: Vec<(&str, &str)> = reply.buttons.iter().map(|(label, ask)| (label.as_str(), ask.as_str())).collect();
+        self.ai_answer(&reply.text, &buttons);
     }
 
     fn ai_say(&self, text: &str) {
@@ -678,9 +751,42 @@ impl App {
                 let history = v.get("history").and_then(Value::as_array).cloned().unwrap_or_default();
                 let req = v.get("req").and_then(Value::as_u64).unwrap_or(0);
                 self.ai.think = v.get("think").and_then(Value::as_bool).unwrap_or(false);
+                self.ai.chat_id = s("chat");
+                if self.active_tab().is_some_and(|t| t.private) {
+                    self.ai.private_chats.insert(self.ai.chat_id.clone());
+                }
                 self.ai_ask(&s("text"), &history, req, v.get("page").and_then(Value::as_bool).unwrap_or(false));
             }
             "ai-stop" => self.ai_stop(),
+            // Past chats: kept only when asked to remember, and never from a private tab.
+            "ai-keep" => {
+                let id = s("id");
+                if self.settings.b("ai_memory") && !self.ai.private_chats.contains(&id) {
+                    if let Some(messages) = v.get("messages").and_then(Value::as_array) {
+                        let mut all = chats::load();
+                        chats::keep(&mut all, &id, messages, chrono::Utc::now().timestamp());
+                        chats::save(&all);
+                    }
+                }
+            }
+            "ai-chats" => self.ai_chat_list(),
+            "ai-chat" => {
+                if let Some(found) = chats::load().into_iter().find(|c| c["id"] == s("id").as_str()) {
+                    self.ai_script(&format!("window.aiOpened && aiOpened({found})"));
+                }
+            }
+            "ai-chat-delete" => {
+                let mut all = chats::load();
+                all.retain(|c| c["id"] != s("id").as_str());
+                chats::save(&all);
+                self.ai_chat_list();
+            }
+            "ai-chats-clear" => {
+                let _ = std::fs::remove_file(store::browser_dir().join("facts.json"));
+                self.ai.talk.mind.facts.clear();
+                chats::save(&[]);
+                self.ai_chat_list();
+            }
             "ai-setup" => {
                 self.ai_script(&format!("window.aiSetup && aiSetup({})", json!({"pc": crate::pc::report()})));
                 self.ai_setup(None);
@@ -917,6 +1023,48 @@ impl App {
             }
         }
         self.ai_stop();
+        let basic = !matches!(self.settings.s("ai_engine"), "claude" | "local");
+        // Someone who may be in danger is answered plainly, before anything else.
+        if basic && chat::crisis(typed) {
+            return self.ai_say(chat::CRISIS_REPLY);
+        }
+        // Going back over what was said.
+        if let Some(about) = chats::asked_about(typed).filter(|_| basic) {
+            return self.ai_recall(history, &about);
+        }
+        // What you taught it, and teaching it.
+        if basic && self.ai_lessons(typed) {
+            return;
+        }
+        // The basic helper follows on from what was just said, plays, and knows some things itself.
+        let mut meant = None;
+        if basic {
+            let said: Vec<(bool, &str)> = history.iter().filter_map(|m| Some((m["me"].as_bool()?, m["text"].as_str()?))).collect();
+            let before = mind::before(&said);
+            let remember = self.settings.b("ai_memory");
+            let facts = store::browser_dir().join("facts.json");
+            if remember && self.ai.talk.mind.facts.is_empty() {
+                self.ai.talk.mind.facts = std::fs::read(&facts).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            }
+            let had = self.ai.talk.mind.facts.clone();
+            let name = my_name();
+            let out = mind::first(&mut self.ai.talk.mind, typed, before, name.as_deref(), &mut |n| pick(0, n as u64 - 1) as usize);
+            if remember && had != self.ai.talk.mind.facts {
+                let _ = std::fs::create_dir_all(store::browser_dir());
+                let _ = thoren_core::fileio::write_atomic(&facts, json!(self.ai.talk.mind.facts).to_string().as_bytes());
+            }
+            match out {
+                Some(mind::Out::Say(reply)) => return self.ai_reply(&reply),
+                Some(mind::Out::Mean(words)) => meant = Some(words),
+                None => {}
+            }
+        }
+        let typed = meant.as_deref().unwrap_or(typed);
+        // Timers, notes, follow-up sums and the like are done here, whatever model is connected.
+        if let Some(wish) = smart::parse(typed, self.ai.last_number, chrono::Utc::now(), chrono::Local::now().date_naive()) {
+            self.ai_smart(wish);
+            return;
+        }
         let engine = self.settings.s("ai_engine").to_string();
         let model = engine == "claude" || engine == "local";
         let typed: String = typed.chars().take(if model { 8000 } else { 500 }).collect();
@@ -925,10 +1073,12 @@ impl App {
                 Some(order) => order,
                 None => return self.ai_model_ask(&typed, history, req, page),
             }
-        } else if let Some(said) = helper::about_me(&typed, my_name().as_deref()) {
+        // Hellos are left to the conversation, which has more than one way to answer them.
+        } else if let Some(said) = helper::about_me(&typed, my_name().as_deref()).filter(|said| !said.starts_with("Hello, ")) {
             Ask::Say(said)
         } else {
-            understand(&typed)
+            // A word such as "game" or "color" in a sentence is not an order.
+            Some(understand(&typed)).filter(|ask| !loose(ask, &typed)).unwrap_or(Ask::Unknown)
         };
         // Nothing chosen yet, a model on this PC, and talk the helper cannot manage: the model
         // answers, from now on. Choosing the basic helper in the panel stops this.
@@ -936,6 +1086,18 @@ impl App {
             if let Some(found) = model_here() {
                 self.ai_use("local", &found);
                 return self.ai_model_ask(&typed, history, req, page);
+            }
+        }
+        // Small talk, mistyped or not. Orders and look-ups are left to what they are.
+        if let Some(need) = chat_need(&ask).filter(|_| !model) {
+            let time = match chrono::Local::now().hour() {
+                5..=11 => "morning",
+                12..=17 => "afternoon",
+                _ => "evening",
+            };
+            let name = my_name();
+            if let Some(reply) = chat::answer(&mut self.ai.talk, &typed, need, name.as_deref(), time, JOKES, &mut |n| pick(0, n as u64 - 1) as usize) {
+                return self.ai_reply(&reply);
             }
         }
         const SMARTER: (&str, &str) = ("Get the smarter AI", "get the smarter ai");
@@ -948,12 +1110,21 @@ impl App {
             Ask::Help => self.ai_say(HELP),
             Ask::Say(text) => self.ai_say(&text),
             Ask::Web(question) => self.ai_web(&question),
-            Ask::Unknown if helper::askable(&typed) => self.ai_web(typed.trim()),
             Ask::Unknown => {
+                // Talk is answered as talk; a question about the world is looked up.
+                if let Some(reply) = mind::listen(&mut self.ai.talk.mind, &typed) {
+                    return self.ai_reply(&reply);
+                }
+                if helper::askable(&typed) {
+                    return self.ai_web(typed.trim());
+                }
                 let search = format!("search {}", typed.trim());
-                self.ai_answer("That is more than the basic helper can answer. A free AI model on your PC can chat about anything, or I can look it up on the web.", &[SMARTER, ("Search the web", &search)]);
+                self.ai_answer("I do not know that one yet. I can look it up, or a free model on your PC could chat about it.", &[("Search the web", &search), SMARTER]);
             }
-            Ask::Sum(answer) => self.ai_say(&answer),
+            Ask::Sum(answer) => {
+                self.ai.last_number = first_number(&answer);
+                self.ai_say(&answer);
+            }
             Ask::Time => {
                 let now = chrono::Local::now();
                 let (pm, hour) = now.hour12();
@@ -1083,6 +1254,148 @@ impl App {
             }
             Ask::Count => self.ai_read_page(true),
         }
+    }
+
+    fn ai_smart(&mut self, wish: smart::Smart) {
+        use smart::Smart;
+        match wish {
+            Smart::Answer(words, number) => {
+                self.ai.last_number = number.or(self.ai.last_number);
+                self.ai_say(&words);
+            }
+            Smart::Remind(seconds, what) => {
+                if self.ai.reminders.len() >= 20 {
+                    return self.ai_say("That is a lot of reminders already. Wait for some to ring first.");
+                }
+                self.ai_say(&smart::set_message(seconds, &what));
+                self.ai.reminders.push((std::time::Instant::now() + std::time::Duration::from_secs(seconds), what));
+            }
+            Smart::Note(words) => {
+                let mut all = notes();
+                if all.len() >= 200 {
+                    return self.ai_say("You have 200 notes. Delete some first: \"show my notes\", then \"delete note 3\".");
+                }
+                all.push(words);
+                save_notes(&all);
+                self.ai_answer(&format!("Noted. It is note {} and stays on this PC.", all.len()), &[("Show my notes", "show my notes")]);
+            }
+            Smart::ShowNotes(about) => {
+                let all = notes();
+                let about_words = about.as_deref().unwrap_or("").to_lowercase();
+                let found: Vec<String> = all.iter().enumerate().filter(|(_, n)| about_words.split_whitespace().all(|w| n.to_lowercase().contains(w))).map(|(i, n)| format!("{}. {n}", i + 1)).collect();
+                self.ai_say(&match (found.is_empty(), about) {
+                    (true, None) => "You have no notes yet. Say \"note: ...\" to keep one.".to_string(),
+                    (true, Some(a)) => format!("I have no note about \"{a}\"."),
+                    _ => format!("{}\n\nSay \"delete note 1\" to remove one.", found.join("\n")),
+                });
+            }
+            Smart::ForgetNotes(which) => {
+                let mut all = notes();
+                match which {
+                    None => {
+                        save_notes(&[]);
+                        self.ai_say("All your notes are deleted.");
+                    }
+                    Some(n) if n >= 1 && n <= all.len() => {
+                        let gone = all.remove(n - 1);
+                        save_notes(&all);
+                        self.ai_say(&format!("Deleted: {gone}"));
+                    }
+                    Some(n) => self.ai_say(&format!("There is no note {n}.")),
+                }
+            }
+            Smart::Tab(action) => {
+                let id = self.active;
+                self.ai_say("Done.");
+                self.menu_action(action, &id.to_string());
+            }
+            Smart::Page(action, what) => {
+                let Some((tab, url)) = self.ai_page() else {
+                    return self.ai_say("Open a web page first, then ask me that.");
+                };
+                let private = self.tab_index(tab).is_some_and(|i| self.tabs[i].private);
+                match action {
+                    "copy" => {
+                        crate::pagemenu::set_clipboard(&crate::tabtools::clean_link(&url));
+                        self.ai_say("The page's address is copied, without tracking.");
+                    }
+                    "qr" => self.show_qr(&url),
+                    "translate" => {
+                        let to = if what.is_empty() { self.settings.s("translate_to").to_string() } else { what };
+                        self.ai_say("Translating the page.");
+                        self.translate_from.clear();
+                        self.translate_here(tab, &to);
+                    }
+                    other => {
+                        self.ai_say(match other {
+                            "pdf" => "Saving the page as a PDF.",
+                            "night" => "Switching night mode for this page.",
+                            _ => "Picture in picture.",
+                        });
+                        self.page_tool(tab, other, "", private);
+                    }
+                }
+            }
+        }
+    }
+
+    fn ai_chat_list(&self) {
+        self.ai_script(&format!("window.aiChats && aiChats({})", chats::listed(&chats::load())));
+    }
+
+    /// "what did we talk about": looked up in this chat and the saved ones.
+    fn ai_recall(&mut self, history: &[Value], about: &str) {
+        let saved = if self.settings.b("ai_memory") { chats::load() } else { Vec::new() };
+        match chats::recall(history, &saved, &self.ai.chat_id, about) {
+            Some(answer) => self.ai_say(&answer),
+            None if !self.settings.b("ai_memory") => self.ai_say("I am not keeping chats. Press \"Remember our chats\" on a new chat, and I will."),
+            None if about.is_empty() => self.ai_say("We have not talked about anything yet."),
+            None => self.ai_say(&format!("I cannot find \"{about}\" in what we said.")),
+        }
+    }
+
+    /// "when i say X say Y", the list of them, forgetting them, and using one. True when handled.
+    fn ai_lessons(&mut self, typed: &str) -> bool {
+        let file = store::browser_dir().join("taught.json");
+        let mut lessons: Vec<(String, String)> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let keep = |lessons: &[(String, String)]| {
+            let _ = std::fs::create_dir_all(store::browser_dir());
+            let _ = thoren_core::fileio::write_atomic(&store::browser_dir().join("taught.json"), json!(lessons).to_string().as_bytes());
+        };
+        let plain = chat::words(typed).join(" ");
+        if let Some((heard, answer)) = chat::lesson(typed) {
+            lessons.retain(|(h, _)| chat::words(h) != chat::words(&heard));
+            if lessons.len() >= 200 {
+                lessons.remove(0);
+            }
+            self.ai_say(&format!("Learned. When you say \"{heard}\", I will say \"{answer}\"."));
+            lessons.push((heard, answer));
+            keep(&lessons);
+        } else if ["what did i teach you", "show what i taught you", "what have you learned"].contains(&plain.as_str()) {
+            let list: Vec<String> = lessons.iter().map(|(h, a)| format!("• \"{h}\" → {a}")).collect();
+            self.ai_say(&if list.is_empty() { "Nothing yet. Say \"when i say gg say good game\" to teach me.".to_string() } else { list.join("\n") });
+        } else if ["forget what i taught you", "forget everything i taught you"].contains(&plain.as_str()) {
+            keep(&[]);
+            self.ai_say("Forgotten. I am back to what I knew before.");
+        } else if let Some(answer) = chat::taught(typed, &lessons) {
+            self.ai_say(answer);
+        } else {
+            return false;
+        }
+        true
+    }
+
+    /// Timers and reminders that are due.
+    pub(crate) fn ai_reminders(&mut self) {
+        let now = std::time::Instant::now();
+        let Some(i) = self.ai.reminders.iter().position(|(at, _)| *at <= now) else { return };
+        let (_, what) = self.ai.reminders.remove(i);
+        // A soft Windows notification sound: you asked to be told.
+        unsafe {
+            let _ = windows::Win32::Media::Audio::PlaySoundW(windows::core::w!("Notification.Default"), None, windows::Win32::Media::Audio::SND_ALIAS | windows::Win32::Media::Audio::SND_ASYNC);
+        }
+        self.ask_bar("Reminder", &what, &[("forget-no", "OK")]);
+        self.ai_say(&format!("Reminder: {what}"));
     }
 
     /// Puts a question to the connected model, with the page's words when it is about the page.
@@ -1401,6 +1714,20 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn small_talk_never_takes_an_order() {
+        let mut talk = crate::chat::Talk::default();
+        for order in ["open youtube", "gaming mode on", "what time is it", "new tab", "show my downloads", "is this page safe", "zoom in", "search for cats", "dark mode", "close this tab", "summarize this page", "read this aloud", "15% of 200", "go back"] {
+            let ask = super::understand(order);
+            let chatted = super::chat_need(&ask).and_then(|need| crate::chat::answer(&mut talk, order, need, None, "evening", &["a joke"], &mut |_| 0));
+            assert!(chatted.is_none(), "{order} was taken for talk: {:?}", chatted.map(|r| r.text));
+        }
+        for said in ["helo", "hwo are you", "tel me a jok", "i am so bord"] {
+            let ask = super::understand(said);
+            assert!(super::chat_need(&ask).and_then(|need| crate::chat::answer(&mut talk, said, need, None, "evening", &["a joke"], &mut |_| 0)).is_some(), "{said}: {ask:?}");
+        }
+    }
+
     use super::*;
 
     #[test]
@@ -1507,5 +1834,82 @@ mod tests {
         assert!(got.iter().all(|s| s.contains("river")), "{got:?}");
         assert!(text.find(got[0].as_str()) < text.find(got[1].as_str()));
         assert!(summarize("Buy now", 3).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod loose_words {
+    use super::*;
+
+    #[test]
+    fn a_word_in_a_sentence_is_not_an_order() {
+        for talk in ["i like this game", "do you like games", "what color is the sky", "i think my history teacher is nice", "create a game", "lets create a game"] {
+            assert!(loose(&understand(talk), talk) || !matches!(understand(talk), Ask::Do(..) | Ask::Settings(..) | Ask::Gaming(_)), "{talk}");
+        }
+        for order in ["turn on gaming mode", "open my downloads", "history", "is this site safe", "gaming mode off"] {
+            assert!(!loose(&understand(order), order), "{order}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod talk_through {
+    use super::*;
+
+    /// Prints what the basic helper would say to a long list of real messages, in order.
+    #[test]
+    #[ignore]
+    fn read_it() {
+        let mut talk = chat::Talk::default();
+        let mut history: Vec<(bool, String)> = Vec::new();
+        let mut number = None;
+        let mut n = 0u64;
+        let lines = std::fs::read_to_string(std::env::var("THOREN_TALK").unwrap()).unwrap();
+        for typed in lines.lines().filter(|l| !l.trim().is_empty()) {
+            let mut roll = |m: usize| {
+                n = n.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (n >> 33) as usize % m.max(1)
+            };
+            let reply = 'r: {
+                if chat::crisis(typed) {
+                    break 'r "[crisis lines]".to_string();
+                }
+                let said: Vec<(bool, &str)> = history.iter().map(|(me, t)| (*me, t.as_str())).collect();
+                let before = mind::before(&said);
+                let mut meant = None;
+                match mind::first(&mut talk.mind, typed, before, Some("KURT"), &mut roll) {
+                    Some(mind::Out::Say(r)) => break 'r r.text,
+                    Some(mind::Out::Mean(w)) => meant = Some(w),
+                    None => {}
+                }
+                let typed = meant.as_deref().unwrap_or(typed);
+                if let Some(wish) = smart::parse(typed, number, chrono::Utc::now(), chrono::Local::now().date_naive()) {
+                    break 'r format!("[{wish:?}]");
+                }
+                let ask = match helper::about_me(typed, Some("KURT")).filter(|s| !s.starts_with("Hello, ")) {
+                    Some(said) => Ask::Say(said),
+                    None => Some(understand(typed)).filter(|a| !loose(a, typed)).unwrap_or(Ask::Unknown),
+                };
+                if let Some(r) = chat_need(&ask).and_then(|need| chat::answer(&mut talk, typed, need, Some("KURT"), "evening", JOKES, &mut roll)) {
+                    break 'r r.text;
+                }
+                match ask {
+                    Ask::Sum(a) => {
+                        number = first_number(&a);
+                        a
+                    }
+                    Ask::Say(a) => a,
+                    Ask::Unknown => match mind::listen(&mut talk.mind, typed) {
+                        Some(r) => r.text,
+                        None if helper::askable(typed) => "[looks it up on the web]".to_string(),
+                        None => "[I do not know that one yet]".to_string(),
+                    },
+                    other => format!("[{other:?}]"),
+                }
+            };
+            println!("> {typed}\n  {}", reply.replace('\n', " | "));
+            history.push((true, typed.to_string()));
+            history.push((false, reply));
+        }
     }
 }

@@ -84,6 +84,7 @@ pub const SCRIPT: &str = r#"
     if (text.length < 24 && GO.test(text)) offer(null);
   }, true);
   new MutationObserver((changes) => {
+    if (!typed) return;
     for (const c of changes) for (const n of c.removedNodes) {
       if (n.nodeType === 1 && (passBox(n) || n.querySelector('input[type=password]'))) { fromTyped(); return; }
     }

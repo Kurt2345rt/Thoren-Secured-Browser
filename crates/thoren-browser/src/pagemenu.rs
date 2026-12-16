@@ -22,6 +22,8 @@ pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
   addEventListener('contextmenu', (e) => { window.__thorenCtx = e.composedPath()[0]; }, true);
+  // The companion on websites closes its card when you click the page.
+  addEventListener('pointerdown', (e) => { if (e.isTrusted) try { window.ipc.postMessage('{"cmd":"page-press"}'); } catch (error) {} }, { capture: true, passive: true });
   // A Cast button on videos: in YouTube's own control bar, and floating over other players.
   const castIcon = (size) => {
     const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg');
@@ -48,19 +50,33 @@ pub const SCRIPT: &str = r#"
     bar.prepend(b);
   }, 1000);
   else {
-    let floating = null, hideTimer = 0;
+    let floating = null, hideTimer = 0, moved = 0, over = null;
+    const videos = document.getElementsByTagName('video');
+    // Keeps the button on its video's corner, also while the page or a list on it scrolls.
+    const place = () => {
+      if (!over || !floating || floating.style.display === 'none') return;
+      const r = over.getBoundingClientRect(), top = Math.max(8, r.top + 10);
+      // Gone when its video has scrolled out of sight.
+      if (!over.isConnected || r.bottom < top + 44 || r.top > innerHeight - 46) { floating.style.display = 'none'; return; }
+      floating.style.left = Math.max(8, Math.min(r.right - 46, innerWidth - 44)) + 'px';
+      floating.style.top = top + 'px';
+    };
+    addEventListener('scroll', place, { capture: true, passive: true });
+    addEventListener('resize', place, { passive: true });
     addEventListener('mousemove', (e) => {
-      const v = [...document.querySelectorAll('video')].find((v) => { const r = v.getBoundingClientRect(); return r.width >= 320 && r.height >= 180 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+      if (!videos.length || e.timeStamp - moved < 150) return;
+      moved = e.timeStamp;
+      const v = [...videos].find((v) => { const r = v.getBoundingClientRect(); return r.width >= 320 && r.height >= 180 && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
       if (!v) return;
       if (!floating) {
         floating = castButton('20');
         floating.style.cssText = 'position:fixed;z-index:2147483647;width:36px;height:36px;border:0;border-radius:8px;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;';
       }
-      const r = v.getBoundingClientRect(), home = document.fullscreenElement && document.fullscreenElement.tagName !== 'VIDEO' ? document.fullscreenElement : document.documentElement;
+      const home = document.fullscreenElement && document.fullscreenElement.tagName !== 'VIDEO' ? document.fullscreenElement : document.documentElement;
       if (floating.parentNode !== home) home.appendChild(floating);
-      floating.style.left = Math.max(8, r.right - 46) + 'px';
-      floating.style.top = Math.max(8, r.top + 10) + 'px';
+      over = v;
       floating.style.display = 'flex';
+      place();
       clearTimeout(hideTimer);
       hideTimer = setTimeout(() => { floating.style.display = 'none'; }, 2500);
     }, true);
@@ -159,6 +175,8 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
             let mut kind = COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_PAGE;
             let _ = target.Kind(&mut kind);
             let on_picture = kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_IMAGE;
+            let on_video = kind == COREWEBVIEW2_CONTEXT_MENU_TARGET_KIND_VIDEO;
+            let source = if flag(&|b| target.HasSourceUri(b)) { text(&|p| target.SourceUri(p)) } else { String::new() };
 
             // (what to do, what with, the label). An empty action is a dividing line.
             let mut rows: Vec<(&'static str, String, String)> = Vec::new();
@@ -175,11 +193,32 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                     None => rows.push(("search", selection.chars().take(500).collect(), format!("Search for \u{201c}{}\u{201d}", short(&selection, 28)))),
                 }
                 rows.push(("translate-text", selection.clone(), format!("Translate selection to {language}")));
+                if let Some(answer) = crate::pagetools::worked_out(&selection) {
+                    rows.push(("copy-text", answer.trim_start_matches("= ").to_string(), format!("{}  (copy)", short(&answer, 40))));
+                }
+                if crate::pagetools::worth_defining(&selection) {
+                    rows.push(("define", selection.trim().to_string(), format!("Define \u{201c}{}\u{201d}", short(&selection, 28))));
+                }
+                rows.push(("say", selection.clone(), "Read selection aloud (again to stop)".into()));
+                if web_page {
+                    rows.push(("copy-text", format!("\u{201c}{}\u{201d}\n{}", selection.trim(), tabtools::clean_link(&page)), "Copy as a quote with its link".into()));
+                }
+            }
+            if on_video && web_page {
+                rows.push(("", String::new(), String::new()));
+                rows.push(("speed", "1.25".into(), "Play at 1.25x speed".into()));
+                rows.push(("speed", "1.5".into(), "Play at 1.5x speed".into()));
+                rows.push(("speed", "2".into(), "Play at 2x speed".into()));
+                rows.push(("speed", "1".into(), "Play at normal speed".into()));
+            }
+            if on_picture && store::is_web_url(&source) {
+                rows.push(("", String::new(), String::new()));
+                rows.push(("lens", source.clone(), "Search this picture with Google Lens".into()));
             }
             if editable {
                 rows.push(("forcepaste", String::new(), "Paste even if the site blocks it".into()));
             }
-            if link.is_empty() && selection.is_empty() && !editable && web_page {
+            if link.is_empty() && selection.is_empty() && !editable && web_page && !on_video {
                 rows.push(("deep", String::new(), "Deep scan this page with Thoren".into()));
                 rows.push(("", String::new(), String::new()));
                 rows.push(("reader", String::new(), "Reader and read aloud".into()));
@@ -190,6 +229,14 @@ pub fn watch(core: &ICoreWebView2, id: u32, language: String, proxy: EventLoopPr
                 rows.push(("", String::new(), String::new()));
                 rows.push(("block", String::new(), "Block an element\u{2026}".into()));
                 rows.push(("unblock", page.clone(), "Show blocked elements again".into()));
+                rows.push(("", String::new(), String::new()));
+                rows.push(("copy-text", tabtools::clean_link(&page), "Copy page address without tracking".into()));
+                rows.push(("pdf", String::new(), "Save page as PDF".into()));
+                rows.push(("night", String::new(), "Night mode on this page (on or off)".into()));
+                // A kids window keeps its history.
+                if !crate::family::window_is_kid() {
+                    rows.push(("forget", page.clone(), "Forget this site\u{2026}".into()));
+                }
                 rows.push(("source", page.clone(), "View page source".into()));
             }
             // Thoren OCR: words in a picture, or words anywhere on the page, copied as text.
@@ -466,7 +513,9 @@ impl App {
                     }
                 }
             }
-            _ => {}
+            other => {
+                self.page_tool(tab, other, arg, private);
+            }
         }
     }
 

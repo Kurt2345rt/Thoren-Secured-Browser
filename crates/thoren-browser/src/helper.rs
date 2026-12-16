@@ -210,7 +210,7 @@ pub fn sentences_about(text: &str, topic: &str, most: usize) -> Vec<String> {
 }
 
 /// Words the helper acts on, to mend a slip of the finger in.
-const KNOWN: &[&str] = &["open", "visit", "search", "youtube", "google", "gmail", "facebook", "messenger", "instagram", "discord", "reddit", "github", "wikipedia", "twitch", "tiktok", "spotify", "steam", "whatsapp", "settings", "downloads", "bookmarks", "bookmark", "history", "screenshot", "gaming", "password", "summarize", "summary", "reload", "refresh", "scroll", "close", "switch", "zoom", "print", "reader", "private", "incognito", "fullscreen"];
+const KNOWN: &[&str] = &["open", "visit", "search", "youtube", "google", "gmail", "facebook", "messenger", "instagram", "discord", "reddit", "github", "wikipedia", "twitch", "tiktok", "spotify", "steam", "whatsapp", "settings", "downloads", "bookmarks", "bookmark", "history", "screenshot", "gaming", "password", "summarize", "summary", "reload", "refresh", "scroll", "close", "switch", "zoom", "print", "reader", "private", "incognito", "fullscreen", "translate", "timer", "remind", "remember", "screenshot", "calculate", "summarise", "tabs", "mute"];
 
 /// One letter wrong, missing or extra, or two beside each other swapped.
 fn one_slip(a: &str, b: &str) -> bool {

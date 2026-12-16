@@ -99,6 +99,14 @@ select { width: 100%; height: 36px; border-radius: 9px; background: var(--bg); b
 .why { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--amber); white-space: normal; }
 .why.bad { color: #ff7d8c; }
 main.chat { padding-bottom: 0; }
+.pchat { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line-soft); }
+.pcopen { flex: 1; min-width: 0; text-align: left; padding: 9px 4px; }
+.pcopen b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcopen span { color: var(--muted); font-size: 11px; }
+.pcopen:hover b { color: var(--accent); }
+h4.pchats { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: left; }
+.aihello .pchat:last-of-type { margin-bottom: 14px; }
+.aihello .two { justify-content: center; margin-bottom: 12px; }
 .aiwrap { min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
 .aiwrap svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .face { width: 30px; height: 30px; flex: none; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #fff; background: var(--grad); box-shadow: 0 4px 14px #0004; }
@@ -232,6 +240,15 @@ let AI = [], draft = '', thinking = 0;
 let reqs = 0, live = null, painting = 0, usePage = false, useThink = false, view = 'chat';
 // What there is to connect to (from the browser), and a key being typed.
 let setup = null, keyDraft = '', keySent = false, offered = false, aiGone = '';
+// The chat that is open, the saved ones, and whether "delete all" was pressed once.
+let chatId = '', chats = null, chatsAsked = false, wiping = false;
+const newChatId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* Saves the open chat, when asked to remember chats. */
+function keepChat() {
+  if (!S.settings.ai_memory || !chatId) return;
+  post({ cmd: 'ai-keep', id: chatId, messages: AI.filter((m) => m.text && !m.failed && !m.live).map((m) => ({ me: !!m.me, text: m.text })) });
+  chatsAsked = false; chats = null;
+}
 const line = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
 const AI_ART = {
   spark: line('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'),
@@ -245,6 +262,8 @@ const AI_ART = {
   stop: line('<rect x="7" y="7" width="10" height="10" rx="2"/>'),
   fresh: line('<path d="M12 5v14M5 12h14"/>'),
   copy: line('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h9"/>'),
+  past: line('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'),
+  bin: line('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'),
   tune: line('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
 };
 const AI_IDEAS = [['page', 'Summarize this page', 'The main points in seconds'], ['speak', 'Read this page aloud', 'With a voice on your PC'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why'], ['key', 'Make a strong password', 'Made and copied for you']];
@@ -327,17 +346,39 @@ function choose() {
     '<div class="card"><div class="pick"><b>Basic helper</b>' + tag('basic') + '</div><p>No model: short commands and page tools only.</p>' + (using === 'basic' ? '' : '<div class="two"><button class="btn" data-aiuse="basic">Use basic</button></div>') + '</div></div></div>';
 }
 
-function ai() {
-  // Off until asked for: the panel says what it is and has the switch.
+const when = (at) => {
+  const d = new Date(at * 1000), now = new Date();
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
+const chatRow = (c) => '<div class="pchat"><button class="pcopen" data-aichat="' + esc(c.id) + '"><b>' + esc(c.title) + '</b><span>' + when(c.at) + ' \u00b7 ' + c.count + ' messages</span></button><button class="icon" data-aichatdel="' + esc(c.id) + '" title="Delete this chat">' + AI_ART.bin + '</button></div>';
+function wantChats() {
+  if (chats === null && !chatsAsked) { chatsAsked = true; post({ cmd: 'ai-chats' }); }
+}
+/* The past chats. */
+function pastChats() {
+  wantChats();
+  const list = chats === null ? '<p class="muted">Looking\u2026</p>' : chats.length ? chats.map(chatRow).join('') : '<p class="muted">No saved chats yet.</p>';
+  const wipe = chats && chats.length ? '<div class="two"><button class="btn" data-aiwipe>' + (wiping ? 'Press again to delete all' : 'Delete all') + '</button></div>' : '';
+  return '<div class="aiwrap">' + head('Past chats', S.settings.ai_memory ? 'Kept on this PC' : 'Not remembering new chats', '<button class="btn" data-aiview="chat">Back</button>') + '<div>' + list + wipe +
+    '<div class="two"><button class="quiet' + (S.settings.ai_memory ? ' on' : '') + '" data-set="ai_memory">' + (S.settings.ai_memory ? 'Stop remembering chats' : 'Remember chats again') + '</button></div></div></div>';
+}
+function ai() {  // Off until asked for: the panel says what it is and has the switch.
   if (!S.settings.thoren_ai) {
     return '<div class="aiwrap"><div class="aihello">' + face + '<h2>Thoren AI is off</h2><p>A helper in this panel. It can summarize pages, read them aloud, say if a site is safe and run browser actions. Add the free AI that runs on your PC, or Claude, to chat with it about anything.</p>' +
       '<button class="aion" data-set="thoren_ai">Turn on Thoren AI</button><p>You can turn it off again in Settings, Privacy.</p></div></div>';
   }
   if (view === 'choose') return choose();
+  if (view === 'chats') return pastChats();
   const smart = engine() !== 'basic';
-  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
+  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="chats" title="Past chats">' + AI_ART.past + '</button><button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
+  // Above the ideas: your latest chats, or the offer to remember them.
+  let memory = '';
+  if (!AI.length) {
+    if (!S.settings.ai_memory) memory = '<div class="two"><button class="quiet" data-set="ai_memory">Remember our chats on this PC</button></div>';
+    else { wantChats(); if (chats && chats.length) memory = '<h4 class="pchats">Go back to a chat</h4>' + chats.slice(0, 3).map(chatRow).join(''); }
+  }
   const empty = '<div class="aihello">' + face + '<h2>How can I help' + (S.profile && !/^Person \d+$/.test(S.profile.name) ? ', ' + esc(S.profile.name) : '') + '?</h2><p>' + (engine() === 'claude' ? 'Ask anything. Your questions are answered by Claude.' : engine() === 'local' ? 'Ask anything. It is answered on this PC.' : 'Ask in your own words. What you type stays on this PC.') + '</p>' +
-    (smart ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + '<div class="ideas">' +
+    (smart ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + memory + '<div class="ideas">' +
     (smart ? AI_SMART : AI_IDEAS).map(([art, ask, note]) => '<button class="idea" data-ai="' + ask + '">' + AI_ART[art] + '<b>' + ask + '</b><span>' + note + '</span></button>').join('') + '</div></div>';
   const talk = AI.map((m, i) => m.me ? '<div class="msg me"><div class="say">' + esc(m.text) + '</div>' + (m.page ? '<small>with the page on ' + esc(m.page) + '</small>' : '') + '</div>' :
     '<div class="msg">' + face + '<div class="from"><div class="say md' + (m.failed ? ' failed' : '') + '" data-msg="' + i + '">' + (m.steps || []).map((s) => '<small class="muted did">' + esc(s) + '</small>').join('') + (m.live && !m.text ? '<span class="dots"><i></i><i></i><i></i></span>' + (m.thinking || m.waking ? '<small class="muted waking">' + (m.thinking ? 'Thinking' : 'Starting the model on your PC') + '\u2026</small>' : '') : md(m.text)) + '</div>' + (m.live ? '' : '<div class="acts">' +
@@ -364,6 +405,7 @@ function aiAsk(text) {
   if (!text) return;
   endLive();
   const history = AI.filter((m) => m.text && !m.failed).slice(-20).map((m) => ({ me: m.me, text: m.text }));
+  if (!chatId) chatId = newChatId();
   AI.push({ me: true, text });
   if (AI.length > 60) AI.splice(0, AI.length - 60);
   draft = '';
@@ -372,7 +414,7 @@ function aiAsk(text) {
   thinking = setTimeout(() => { thinking = 0; render(); }, 8000);
   render();
   $('main').scrollTop = $('main').scrollHeight;
-  post({ cmd: 'ai-ask', text, history, req: ++reqs, page: usePage, think: useThink });
+  post({ cmd: 'ai-ask', text, history, req: ++reqs, page: usePage, think: useThink, chat: chatId });
 }
 /* A model is answering: its words are added as they arrive. */
 window.aiStart = (req, host) => {
@@ -422,6 +464,15 @@ window.aiEnd = (req, why) => {
   if (!live || live.req !== req) return;
   endLive(why, true);
   render();
+  keepChat();
+};
+window.aiChats = (list) => { chats = list; chatsAsked = true; render(); };
+window.aiOpened = (chat) => {
+  post({ cmd: 'ai-stop' }); live = null; clearTimeout(thinking); thinking = 0;
+  AI = chat.messages.map((m) => ({ me: m.me, text: m.text }));
+  chatId = chat.id; draft = ''; usePage = false; view = 'chat';
+  render();
+  $('main').scrollTop = $('main').scrollHeight;
 };
 /* "Get the smarter AI": the list of models, once the reply has been seen. */
 window.aiChoose = () => setTimeout(() => { view = 'choose'; post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }, 900);
@@ -444,8 +495,11 @@ function saveKey() {
 function aiClick(q) {
   let el;
   if ((el = q('[data-ai]'))) aiAsk(el.dataset.ai);
-  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); live = null; AI = []; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
-  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; if (view === 'choose') post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }
+  else if ((el = q('[data-aichatdel]'))) post({ cmd: 'ai-chat-delete', id: el.dataset.aichatdel });
+  else if ((el = q('[data-aichat]'))) post({ cmd: 'ai-chat', id: el.dataset.aichat });
+  else if (q('[data-aiwipe]')) { if (wiping) post({ cmd: 'ai-chats-clear' }); wiping = !wiping; render(); }
+  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); chatId = ''; live = null; AI = []; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
+  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; if (view === 'chats') { chats = null; chatsAsked = false; wiping = false; } if (view === 'choose') post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }
   else if ((el = q('[data-aiuse]'))) { endLive(); post({ cmd: 'ai-engine', engine: el.dataset.aiuse, model: el.dataset.model || '' }); view = 'chat'; render(); }
   else if ((el = q('[data-aipost]'))) { if (el.dataset.aipost === 'ai-forget-key') { post({ cmd: 'ai-stop' }); endLive(); } post({ cmd: el.dataset.aipost }); }
   else if (q('[data-aipage]')) { usePage = !usePage; render(); }
@@ -467,6 +521,7 @@ window.aiReply = (text, offer) => setTimeout(() => {
   thinking = 0;
   AI.push({ me: false, text, offer });
   render();
+  keepChat();
   const box = document.querySelector('[data-msg="' + (AI.length - 1) + '"]');
   if (!box) return;
   const words = text.split(/(\s+)/), step = Math.max(1, Math.ceil(words.length / 60));

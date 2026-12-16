@@ -19,7 +19,7 @@ This is read on your PC and stays on your PC. It is not sent to us or to anyone 
 
 ## What is kept on your PC
 
-History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. AI chats are not saved after Thoren is closed.
+History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. AI chats are not saved after Thoren is closed, unless you turn on "Remember chats"; then they are kept on this PC until you delete them, and a chat used with a private tab in front is not saved. With "Remember chats" on, what you tell the basic AI about yourself (such as your name or what you like) is kept too, and "delete all" removes it. What you teach the AI is also kept on this PC. Notes you ask the AI to keep are saved on this PC until you delete them; timers and reminders last until Thoren closes.
 
 ## When something leaves your PC
 
@@ -37,6 +37,8 @@ Each service below sees your internet address, as any website does.
 - Discord status (off unless you turn it on): what you are on is shown to Discord.
 - Casting: what you cast goes to the device you pick on your network.
 - Voice typing uses Windows voice typing, from Microsoft.
+- Preload pages (on unless you turn it off): when you point at a link, the next page on the same site may start loading before you click. When you press the mouse on a link to another site, Thoren connects to it a moment early.
+- "Search this picture with Google Lens", only when you pick it: the picture's address goes to Google.
 
 ## Thoren AI
 
