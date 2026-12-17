@@ -3,6 +3,7 @@
 
 #![windows_subsystem = "windows"]
 
+#[macro_use]
 mod common;
 
 use std::os::windows::process::CommandExt;
@@ -31,6 +32,14 @@ fn counts() -> (usize, usize, usize) {
 
 /// Removes everything setup added. Returns notes about anything that could not be removed.
 fn uninstall(dir: &Path, keep_data: bool, progress: &dyn Fn(usize)) -> Vec<String> {
+    // A development build only acts it out.
+    if cfg!(debug_assertions) {
+        for i in 0..STEPS.len() {
+            progress(i);
+            std::thread::sleep(std::time::Duration::from_millis(900));
+        }
+        return vec!["Preview: nothing was removed or changed.".into()];
+    }
     let mut notes = Vec::new();
     let root = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
 
@@ -80,6 +89,9 @@ fn uninstall(dir: &Path, keep_data: bool, progress: &dyn Fn(usize)) -> Vec<Strin
 
 /// The uninstaller cannot delete itself while it runs, so a short command does it afterwards.
 fn remove_self(dir: &Path) {
+    if cfg!(debug_assertions) {
+        return;
+    }
     let me = dir.join(UNINSTALLER);
     let ok = |s: &str| !s.contains(['"', '%', '^', '!', '<', '>', '|', '&']);
     let (e, d) = (me.display().to_string(), dir.display().to_string());
@@ -98,8 +110,10 @@ fn message(text: &str) {
 
 fn run_wizard(dir: PathBuf) -> Result<(), slint::PlatformError> {
     let w = BrowserUninstallWindow::new()?;
+    frameless!(w);
+    round_corners("Uninstall Thoren Browser");
     let ws = w.global::<WizardState>();
-    ws.set_version(env!("CARGO_PKG_VERSION").into());
+    ws.set_version(env!("THOREN_VERSION").into());
     let (bookmarks, history, sites) = counts();
     ws.set_fig_quarantine(bookmarks.to_string().into());
     ws.set_fig_scans(history.to_string().into());

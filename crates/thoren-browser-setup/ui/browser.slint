@@ -1,222 +1,602 @@
-// Thoren Browser setup and uninstall wizards, built from the same parts as the antivirus wizards.
+// Thoren Browser setup and uninstall wizards. A frameless window: a moving night sky with the wolf
+// on the left, and pages that slide across on the right.
 
-import { Palette, Type, Icon, Button, Toggle, Field, OptionRow, Progress, Divider } from "../../thoren-app/ui/theme.slint";
-import { WizardState, WizStep, Rail, Feature, Heading, Figure, Checklist, Footer } from "../../thoren-app/ui/wizards.slint";
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { WizardState, WizStep } from "../../thoren-app/ui/wizards.slint";
+import { Icon } from "../../thoren-app/ui/theme.slint";
 export { WizardState, WizStep }
 
-component Panel inherits Rectangle {
-    border-radius: 12px;
-    background: Palette.panel;
-    border-width: 1px;
-    border-color: Palette.line-soft;
+// What only the browser's wizards need.
+export global Legal {
+    in property <string> terms;
+    in property <string> privacy;
+    in-out property <bool> accepted;
+    in-out property <int> page;
+}
+
+// The window has no frame of Windows' own, so it moves and minimises through these.
+export global Frame {
+    callback drag(length, length);
+    callback minimize();
+}
+
+global Look {
+    out property <color> bg: #17191e;
+    out property <color> card: #1e2128;
+    out property <color> field: #111318;
+    out property <color> line: #2b2f38;
+    out property <color> text: #eceef2;
+    out property <color> sub: #b3b8c2;
+    out property <color> muted: #818794;
+    out property <color> gold: #f0ab2b;
+    out property <color> gold-hi: #fbbd45;
+    out property <color> red: #e5484d;
+}
+
+// Press and move: the window follows.
+component Grip inherits TouchArea {
+    moved => {
+        if (self.pressed) { Frame.drag(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+    }
+}
+
+// The sky behind the wolf: stars that twinkle, sparks that drift up and a shooting star.
+component Sky inherits Rectangle {
+    background: @linear-gradient(180deg, #171b27 0%, #0e1014 70%);
+    clip: true;
+    property <duration> t: animation-tick();
+    for s in [
+        { x: 0.08, y: 0.06, p: 0.10 }, { x: 0.31, y: 0.11, p: 0.62 }, { x: 0.78, y: 0.05, p: 0.33 }, { x: 0.91, y: 0.17, p: 0.81 },
+        { x: 0.56, y: 0.08, p: 0.47 }, { x: 0.14, y: 0.22, p: 0.90 }, { x: 0.68, y: 0.23, p: 0.05 }, { x: 0.43, y: 0.17, p: 0.74 },
+        { x: 0.86, y: 0.31, p: 0.55 }, { x: 0.06, y: 0.38, p: 0.28 }, { x: 0.93, y: 0.52, p: 0.97 }, { x: 0.09, y: 0.58, p: 0.69 },
+        { x: 0.24, y: 0.03, p: 0.18 }, { x: 0.63, y: 0.15, p: 0.40 }, { x: 0.50, y: 0.27, p: 0.86 }, { x: 0.20, y: 0.33, p: 0.22 },
+    ] : Rectangle {
+        x: parent.width * s.x;
+        y: parent.height * s.y;
+        width: 2px;
+        height: 2px;
+        background: #dfe6f5;
+        opacity: 0.12 + 0.75 * abs(sin(360deg * (root.t / 5s + s.p)));
+    }
+    // once every few seconds a star falls
+    Rectangle {
+        property <float> at: mod(root.t / 1s, 5.5) / 0.9;
+        visible: self.at < 1;
+        x: parent.width * (0.85 - 0.6 * self.at);
+        y: parent.height * (0.04 + 0.2 * self.at);
+        width: 42px;
+        height: 2px;
+        background: @linear-gradient(90deg, #ffffffcc 0%, #ffffff00 100%);
+        opacity: self.at < 1 ? sin(180deg * self.at) : 0;
+    }
+    Image {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width;
+        height: 170px;
+        source: @image-url("../../../assets/wizard-ridge.png");
+    }
+    for e in [
+        { x: 0.17, p: 0.00, d: 9 }, { x: 0.36, p: 0.57, d: 12 }, { x: 0.52, p: 0.23, d: 8 }, { x: 0.69, p: 0.78, d: 11 },
+        { x: 0.81, p: 0.41, d: 9 }, { x: 0.27, p: 0.35, d: 14 }, { x: 0.61, p: 0.92, d: 10 }, { x: 0.09, p: 0.66, d: 13 }, { x: 0.91, p: 0.15, d: 12 },
+    ] : Rectangle {
+        property <float> at: mod(root.t / 1s / e.d + e.p, 1);
+        x: parent.width * e.x + 12px * sin(360deg * self.at * 2);
+        y: parent.height * (1 - self.at);
+        width: 3px;
+        height: 3px;
+        border-radius: 1.5px;
+        background: Look.gold;
+        opacity: 0.8 * sin(180deg * self.at);
+    }
+}
+
+// The wolf: it floats a little, a ring breathes behind it, and it blinks.
+component Wolf inherits Rectangle {
+    width: 190px;
+    height: 190px;
+    property <duration> t: animation-tick();
+    property <float> at: mod(animation-tick() / 1ms, 7600);
+    property <bool> shut: (at > 2400 && at < 2540) || (at > 6100 && at < 6220) || (at > 6420 && at < 6540);
+    for ring in [0.0, 0.5] : Rectangle {
+        property <float> p: mod(root.t / 3.2s + ring, 1);
+        width: 120px + 70px * self.p;
+        height: self.width;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: Look.gold;
+        opacity: 0.28 * (1 - self.p);
+    }
+    Rectangle {
+        width: 140px;
+        height: 140px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + 3px * sin(360deg * root.t / 4s);
+        Image { width: 100%; height: 100%; source: @image-url("../../../assets/logo.png"); visible: !root.shut; }
+        Image { width: 100%; height: 100%; source: @image-url("../../../assets/logo-blink.png"); visible: root.shut; }
+    }
+}
+
+component Art inherits Sky {
+    in property <string> caption;
+    width: 300px;
+    property <bool> in-place;
+    Timer { interval: 40ms; running: !root.in-place; triggered => { root.in-place = true; } }
+    Grip { }
+    Wolf {
+        x: (parent.width - self.width) / 2;
+        y: root.in-place ? 62px : 90px;
+        opacity: root.in-place ? 1 : 0;
+        animate y, opacity { duration: 700ms; easing: ease-out; }
+    }
+    Text { y: 262px; width: 100%; horizontal-alignment: center; text: "THOREN"; color: Look.text; font-size: 26px; font-weight: 700; letter-spacing: 6px; }
+    Rectangle {
+        y: 303px;
+        height: 2px;
+        width: root.in-place ? 44px : 0px;
+        x: (parent.width - self.width) / 2;
+        background: Look.gold;
+        animate width { duration: 600ms; delay: 350ms; easing: ease-out; }
+    }
+    Text {
+        y: 316px;
+        width: 100%;
+        horizontal-alignment: center;
+        text: "The wolf never sleeps.";
+        color: Look.gold-hi;
+        font-size: 14px;
+        font-italic: true;
+        opacity: root.in-place ? 1 : 0;
+        animate opacity { duration: 700ms; delay: 500ms; }
+    }
+    Text { x: 20px; y: parent.height - 30px; text: root.caption + "  ·  " + WizardState.version; color: Look.sub; font-size: 11.5px; }
+}
+
+component Push inherits Rectangle {
+    in property <string> text;
+    in property <bool> main;
+    in property <bool> danger;
+    in property <bool> on: true;
+    callback clicked();
+    height: 34px;
+    min-width: max(100px, label.preferred-width + 34px);
+    horizontal-stretch: 0;
+    clip: true;
+    border-radius: 3px;
+    background: !on ? #262a32 : danger ? (touch.has-hover ? #f2585d : Look.red) : main ? (touch.has-hover ? Look.gold-hi : Look.gold) : touch.has-hover ? #2c313b : #22252d;
+    animate background { duration: 140ms; }
+    // a light that runs across the button that goes on
+    if root.on && (root.main || root.danger) : Rectangle {
+        property <float> p: mod(animation-tick() / 2.8s, 1);
+        x: -40px + (parent.width + 80px) * min(1, self.p * 2.4);
+        width: 26px;
+        height: 100%;
+        background: @linear-gradient(90deg, #ffffff00 0%, #ffffff55 50%, #ffffff00 100%);
+    }
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: !root.on ? Look.muted : root.main ? #17130a : root.danger ? #ffffff : Look.text;
+        font-weight: root.main || root.danger ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { enabled: root.on; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if (root.on) { root.clicked(); } }
+}
+
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> closes;
+    in property <string> name;
+    callback clicked();
+    width: 44px;
+    height: 32px;
+    background: touch.has-hover ? (closes ? #c42b1c : #2c313b) : transparent;
+    animate background { duration: 120ms; }
+    Text { width: 100%; height: 100%; text: root.glyph; color: Look.sub; horizontal-alignment: center; vertical-alignment: center; font-size: 17px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+}
+
+// How each page's lines arrive: each page has its own way, so no two steps look alike.
+//   0 from the sides, turn about   1 up from below   2 dropping in with a bounce
+//   3 from the left                4 popping up
+component Rise inherits Rectangle {
+    in property <bool> shown;
+    in property <int> order;
+    in property <int> way;
+    property <length> from-x: way == 0 ? (mod(order, 2) == 0 ? -70px : 70px) : way == 3 ? -90px : 0px;
+    property <length> from-y: way == 1 ? 36px : way == 2 ? -44px : way == 4 ? 60px : 0px;
+    VerticalLayout {
+        x: root.shown ? 0px : root.from-x;
+        y: root.shown ? 0px : root.from-y;
+        width: root.width;
+        height: root.height;
+        opacity: root.shown ? 1 : 0.02;
+        // leaving takes no time: the old page is gone before the next one starts
+        animate x, y {
+            duration: root.shown ? (root.way == 2 || root.way == 4 ? 560ms : 420ms) : 0ms;
+            delay: root.shown ? 40ms + root.order * 90ms : 0ms;
+            easing: root.way == 2 || root.way == 4 ? cubic-bezier(0.3, 1.45, 0.5, 1) : cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        animate opacity { duration: root.shown ? 340ms : 0ms; delay: root.shown ? 40ms + root.order * 90ms : 0ms; }
+        @children
+    }
+}
+
+component Page inherits Rectangle {
+    in property <int> index;
+    in property <int> current;
+    // Lit a moment after the page arrives: it must first be drawn in its starting place, or there
+    // is nothing to move from.
+    out property <bool> shown: lit && current == index;
+    property <bool> lit;
+    Timer { interval: 50ms; running: !root.lit && root.current == root.index; triggered => { root.lit = true; } }
+    changed current => { if (root.current != root.index) { root.lit = false; } }
+    width: 100%;
+    height: 100%;
+    visible: root.index == root.current;
+}
+// A square box, or a round one for "one of these", on a card of its own.
+component Choice inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> round;
+    in property <string> text;
+    in property <string> note;
+    callback clicked();
+    height: note != "" ? 60px : 44px;
+    border-radius: 3px;
+    background: touch.has-hover ? #252932 : Look.card;
+    animate background { duration: 120ms; }
+    Rectangle { x: 0; width: 3px; height: 100%; background: Look.gold; opacity: root.checked ? 1 : 0; animate opacity { duration: 160ms; } }
+    Rectangle {
+        x: 16px;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: root.round ? 8px : 2px;
+        border-width: 1px;
+        border-color: root.checked ? Look.gold : Look.muted;
+        background: root.checked && !root.round ? Look.gold : Look.field;
+        animate background, border-color { duration: 160ms; }
+        Rectangle {
+            visible: root.round;
+            width: root.checked ? 8px : 0px;
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.width / 2;
+            background: Look.gold;
+            animate width { duration: 180ms; easing: ease-out; }
+        }
+        if root.checked && !root.round : Text { text: "✓"; color: #17130a; font-size: 12px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    VerticalLayout {
+        x: 44px;
+        width: root.width - 56px;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.text; color: Look.text; overflow: elide; }
+        if root.note != "" : Text { text: root.note; color: Look.muted; font-size: 12px; overflow: elide; }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+}
+
+// An icon, a few words and a line under them: fills a page with something worth reading.
+component Item inherits Rectangle {
+    in property <string> icon;
+    in property <string> head;
+    in property <string> text;
+    height: 54px;
+    border-radius: 3px;
+    background: touch.has-hover ? #252932 : Look.card;
+    animate background { duration: 120ms; }
+    touch := TouchArea { }
+    Icon { x: 16px; y: (parent.height - self.height) / 2; name: root.icon; tint: Look.gold; size: touch.has-hover ? 21px : 18px; }
+    VerticalLayout {
+        x: 50px;
+        width: root.width - 62px;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.head; color: Look.text; font-weight: 600; font-size: 13px; }
+        Text { text: root.text; color: Look.muted; font-size: 12px; overflow: elide; }
+    }
+}
+
+component Title inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 6px;
+    vertical-stretch: 0;
+    Text { text: root.title; color: Look.text; font-size: 23px; font-weight: 600; overflow: elide; }
+    Text { text: root.text; color: Look.sub; wrap: word-wrap; }
+}
+
+component Bar inherits Rectangle {
+    in property <float> value;
+    height: 10px;
+    border-radius: 2px;
+    background: Look.field;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: 100%;
+        background: @linear-gradient(90deg, #d98e12 0%, #fbbd45 100%);
+        clip: true;
+        animate width { duration: 500ms; easing: ease-out; }
+        Rectangle {
+            x: -60px + (parent.width + 60px) * mod(animation-tick() / 1.1s, 1);
+            width: 60px;
+            height: 100%;
+            background: @linear-gradient(90deg, #ffffff00 0%, #ffffff70 50%, #ffffff00 100%);
+        }
+    }
+}
+
+// What is being done, one line each; the one at work pulses.
+component Steps inherits VerticalLayout {
+    spacing: 4px;
+    for s in WizardState.steps : Rectangle {
+        height: 29px;
+        border-radius: 3px;
+        background: s.state == 1 ? Look.card : transparent;
+        animate background { duration: 200ms; }
+        Text {
+            x: 10px;
+            width: 16px;
+            height: 100%;
+            text: s.state == 2 ? "✓" : s.state == 3 ? "!" : s.state == 1 ? "›" : "·";
+            color: s.state == 3 ? Look.red : Look.gold;
+            opacity: s.state == 1 ? 0.35 + 0.65 * abs(sin(360deg * animation-tick() / 1.4s)) : 1;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            font-size: 15px;
+        }
+        Text { x: 36px; height: 100%; vertical-alignment: center; text: s.text; color: s.state == 0 ? Look.muted : Look.text; font-weight: s.state == 1 ? 600 : 400; }
+    }
+}
+
+// The mark at the end: a circle that grows in, with rings leaving it.
+component Done inherits Rectangle {
+    in property <bool> shown;
+    in property <bool> ok: true;
+    height: 92px;
+    property <color> tint: ok ? Look.gold : Look.red;
+    for ring in [0.0, 0.5] : Rectangle {
+        property <float> p: mod(animation-tick() / 2.2s + ring, 1);
+        width: 64px + 28px * self.p;
+        height: self.width;
+        x: 46px - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        border-width: 1px;
+        border-color: root.tint;
+        opacity: root.shown ? 0.5 * (1 - self.p) : 0;
+    }
+    Rectangle {
+        width: root.shown ? 64px : 8px;
+        height: self.width;
+        x: 46px - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: self.width / 2;
+        background: root.tint;
+        animate width { duration: 520ms; delay: 150ms; easing: cubic-bezier(0.3, 1.5, 0.5, 1); }
+        Text { width: 100%; height: 100%; text: root.ok ? "✓" : "!"; color: #17130a; font-size: 30px; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    }
+}
+
+// Where you are: a bar for each step, the current one long.
+component Dots inherits HorizontalLayout {
+    in property <int> count;
+    in property <int> current;
+    spacing: 6px;
+    alignment: start;
+    for i in root.count : VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: i == root.current ? 26px : 10px;
+            height: 4px;
+            border-radius: 2px;
+            background: i <= root.current ? Look.gold : Look.line;
+            animate width, background { duration: 260ms; easing: ease-out; }
+        }
+    }
 }
 
 export component BrowserSetupWindow inherits Window {
     title: "Thoren Browser Setup";
     icon: @image-url("../../../assets/logo.png");
-    width: 900px;
-    height: 600px;
-    background: Palette.bg;
+    width: 920px;
+    height: 560px;
+    no-frame: true;
+    background: Look.bg;
     default-font-family: "Segoe UI";
     default-font-size: 13.5px;
 
-    HorizontalLayout {
-        Rail {
-            labels: ["Welcome", "What's included", "Install options", "Installing", "Finish"];
-            current: WizardState.step;
-            heading: "BROWSER SETUP";
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            Rectangle {
-                vertical-stretch: 1;
+    Art { x: 0; width: 300px; height: root.height; caption: WizardState.upgrade ? "Upgrade" : "Setup"; }
+
+    Rectangle {
+        x: 300px;
+        width: root.width - 300px;
+        height: root.height;
+
+        Grip { y: 0; height: 36px; }
+        WindowButton { x: parent.width - 88px; y: 0; glyph: "–"; name: "Minimise"; clicked => { Frame.minimize(); } }
+        WindowButton { x: parent.width - 44px; y: 0; glyph: "×"; name: "Close"; closes: true; visible: WizardState.step != 3; clicked => { if (WizardState.step == 4) { WizardState.finish(); } else { WizardState.cancel(); } } }
+
+        Rectangle {
+            y: 36px;
+            height: parent.height - 36px - 62px;
+            clip: true;
+
+            p0 := Page {
+                index: 0;
+                current: WizardState.step;
                 VerticalLayout {
-                    padding: 36px;
-                    padding-top: 40px;
-                    spacing: 20px;
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    alignment: space-between;
+                    Rise { way: 0; shown: p0.shown; order: 0; height: 58px; Title {
+                        title: WizardState.upgrade ? "Upgrade Thoren Browser" : "Install Thoren Browser";
+                        text: WizardState.upgrade ? "Your bookmarks, history, passwords and settings stay as they are." : "A private browser for Windows that watches your back.";
+                    } }
+                    Rise { way: 0; shown: p0.shown; order: 1; height: 54px; Item { icon: "shield"; head: "Ads and trackers blocked"; text: "Pages load cleaner, and fewer companies follow you."; } }
+                    Rise { way: 0; shown: p0.shown; order: 2; height: 54px; Item { icon: "warning"; head: "Dangerous sites and downloads stopped"; text: "A warning before scam pages; harmful files are deleted."; } }
+                    Rise { way: 0; shown: p0.shown; order: 3; height: 54px; Item { icon: "eye"; head: "Private by default"; text: "No account and no telemetry. Private windows keep nothing."; } }
+                    Rise { way: 0; shown: p0.shown; order: 4; height: 54px; Item { icon: "sliders"; head: "Made to be yours"; text: "Themes, side tabs, focus mode and a new tab page you choose."; } }
+                    Rise { way: 0; shown: p0.shown; order: 5; height: 34px; Text { text: "Free software under the GNU GPL version 3. Installs for your Windows account only, with no administrator password."; color: Look.muted; font-size: 11.5px; wrap: word-wrap; vertical-alignment: center; } }
+                }
+            }
 
-                    if WizardState.step == 0 : VerticalLayout {
-                        spacing: 22px;
-                        Heading {
-                            title: WizardState.upgrade ? "Upgrade Thoren Browser" : "Welcome to Thoren Browser";
-                            text: WizardState.upgrade
-                                ? "A previous version is installed. Your bookmarks, history and settings are kept."
-                                : "A private, secure browser that blocks ads and trackers and warns you before dangerous sites.";
-                        }
-                        HorizontalLayout {
-                            spacing: 14px;
-                            Figure { value: "Shields"; label: "Ads, trackers and miners blocked"; icon: "shield"; tone: 1; }
-                            Figure { value: "HTTPS"; label: "Secure connections by default"; icon: "lock"; tone: 0; }
-                            Figure { value: "Site Watch"; label: "Phishing and scam warnings"; icon: "eye"; tone: 2; }
-                        }
-                        Panel {
-                            VerticalLayout {
+            p1 := Page {
+                index: 1;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    padding-bottom: 8px;
+                    spacing: 10px;
+                    alignment: space-between;
+                    Rise { way: 1; shown: p1.shown; order: 0; height: 58px; Title { title: "Terms and privacy"; text: "Please read both. You need to accept them to continue."; } }
+                    Rise { way: 1; shown: p1.shown; order: 1; height: 34px; HorizontalLayout {
+                        spacing: 6px;
+                        alignment: start;
+                        Push { text: "Terms of Use"; main: Legal.page == 0; clicked => { Legal.page = 0; view.content-y = 0; } }
+                        Push { text: "Privacy Policy"; main: Legal.page == 1; clicked => { Legal.page = 1; view.content-y = 0; } }
+                    } }
+                    Rectangle {
+                        height: 250px;
+                        background: Look.field;
+                        border-radius: 3px;
+                        view := ScrollView {
+                            width: parent.width;
+                            height: parent.height;
+                            content-width: self.visible-width;
+                            content-height: words.preferred-height;
+                            words := VerticalLayout {
+                                width: view.visible-width;
                                 padding: 16px;
-                                spacing: 6px;
-                                Text { text: "Before you continue"; color: Palette.text; font-size: Type.body; font-weight: 600; }
-                                Text {
-                                    text: "The browser installs for your Windows account only and needs no administrator rights. Pages are drawn by the Microsoft Edge WebView2 engine, which Windows keeps updated.";
-                                    color: Palette.muted;
-                                    font-size: Type.small;
-                                    wrap: word-wrap;
-                                }
+                                Text { text: Legal.page == 0 ? Legal.terms : Legal.privacy; color: Look.sub; font-size: 12.5px; wrap: word-wrap; }
                             }
                         }
+                    }
+                    Choice { checked: Legal.accepted; text: "I accept the Terms of Use and have read the Privacy Policy"; clicked => { Legal.accepted = !Legal.accepted; } }
+                }
+            }
+
+            p2 := Page {
+                index: 2;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    alignment: space-between;
+                    Rise { way: 2; shown: p2.shown; order: 0; height: 58px; Title { title: "Choose where to install"; text: "Keep the usual folder, or choose Browse to pick another."; } }
+                    Rise { way: 2; shown: p2.shown; order: 1; height: 58px; VerticalLayout {
+                        spacing: 6px;
                         HorizontalLayout {
-                            spacing: 14px;
-                            for f in [
-                                { i: "cpu", h: "Windows 10 and 11", d: "64-bit, a few MB on disk" },
-                                { i: "user", h: "No telemetry", d: "Nothing about you is sent anywhere" },
-                                { i: "refresh", h: "Upgrades in place", d: "Your data is kept" },
-                            ] : HorizontalLayout {
-                                spacing: 10px;
-                                horizontal-stretch: 1;
-                                Icon { name: f.i; tint: Palette.accent-2; size: 16px; y: 2px; }
-                                VerticalLayout {
-                                    spacing: 2px;
-                                    Text { text: f.h; color: Palette.text; font-size: Type.small; font-weight: 600; }
-                                    Text { text: f.d; color: Palette.muted; font-size: Type.tiny; wrap: word-wrap; }
-                                }
-                            }
+                            spacing: 8px;
+                            LineEdit { horizontal-stretch: 1; text <=> WizardState.install-dir; edited(t) => { WizardState.validate(t); } }
+                            Push { text: "Browse..."; clicked => { WizardState.browse(); } }
                         }
-                        Rectangle { vertical-stretch: 1; }
-                    }
+                        Text { text: WizardState.dir-error != "" ? WizardState.dir-error : "About 40 MB of disk space is used."; color: WizardState.dir-error != "" ? Look.red : Look.muted; font-size: 12px; overflow: elide; }
+                    } }
+                    Rise { way: 2; shown: p2.shown; order: 2; height: 60px; Choice { checked: WizardState.desktop; text: "Put a shortcut on the desktop"; note: "A Start menu shortcut is always made."; clicked => { WizardState.desktop = !WizardState.desktop; } } }
+                    Rise { way: 2; shown: p2.shown; order: 3; height: 54px; Item { icon: "folder"; head: "Program files"; text: "The browser and its uninstaller go in the folder above."; } }
+                    Rise { way: 2; shown: p2.shown; order: 4; height: 54px; Item { icon: "vault"; head: "Your data"; text: "Bookmarks and passwords stay in your user folder."; } }
+                    Rise { way: 2; shown: p2.shown; order: 5; height: 54px; Item { icon: "refresh"; head: "Updates"; text: "Signed, and offered inside the browser."; } }
+                }
+            }
 
-                    if WizardState.step == 1 : VerticalLayout {
-                        spacing: 18px;
-                        Heading { title: "What's included"; text: "Everything below is installed. Most of it can be changed later in the browser's Settings."; }
-                        GridLayout {
-                            spacing: 18px;
-                            Row {
-                                Feature { icon: "shield"; title: "Thoren Shields"; text: "Stops ads, trackers, fingerprinting and cryptominers."; }
-                                Feature { icon: "lock"; title: "HTTPS everywhere"; text: "Opens the secure version of sites and asks before an insecure one."; }
-                            }
-                            Row {
-                                Feature { icon: "warning"; title: "Site Watch"; text: "A full warning page before phishing, scam and malware sites."; }
-                                Feature { icon: "eye"; title: "Private windows"; text: "Browse without keeping history, cookies or cache."; }
-                            }
-                            Row {
-                                Feature { icon: "star"; title: "Bookmarks and history"; text: "Quick access sites, a bookmarks bar and searchable history."; }
-                                Feature { icon: "sliders"; title: "Make it yours"; text: "Themes, accent colours, tab styles and a new tab page you choose."; }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 2 : VerticalLayout {
-                        spacing: 16px;
-                        Heading { title: "Install options"; text: "Choose where Thoren Browser goes and what comes with it."; }
-                        VerticalLayout {
-                            spacing: 6px;
-                            Text { text: "INSTALL FOLDER"; color: Palette.muted; font-size: Type.tiny; font-weight: 700; letter-spacing: 0.6px; }
-                            HorizontalLayout {
-                                spacing: 8px;
-                                Field {
-                                    icon: "folder";
-                                    text <=> WizardState.install-dir;
-                                    edited(t) => { WizardState.validate(t); }
-                                }
-                                Button { text: "Browse..."; clicked => { WizardState.browse(); } }
-                            }
-                            if WizardState.dir-error != "" : Text { text: WizardState.dir-error; color: Palette.red; font-size: Type.small; wrap: word-wrap; }
-                        }
-                        Panel {
-                            VerticalLayout {
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                padding-top: 4px;
-                                padding-bottom: 4px;
-                                OptionRow {
-                                    icon: "dashboard";
-                                    title: "Desktop shortcut";
-                                    text: "A Start menu shortcut is always created.";
-                                    tone: WizardState.desktop ? 1 : 0;
-                                    Toggle { checked: WizardState.desktop; toggled(v) => { WizardState.desktop = v; } }
-                                }
-                                if WizardState.antivirus-available : Divider { }
-                                if WizardState.antivirus-available : OptionRow {
-                                    icon: "shield-check";
-                                    title: "Also install Thoren Antivirus";
-                                    text: "Opens the antivirus setup (Windows asks for administrator approval). The browser is then installed with it.";
-                                    tone: WizardState.with-antivirus ? 1 : 0;
-                                    Toggle { checked: WizardState.with-antivirus; toggled(v) => { WizardState.with-antivirus = v; } }
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 3 : VerticalLayout {
-                        spacing: 20px;
-                        Heading { title: "Installing Thoren Browser"; text: "Please keep this window open."; }
-                        Panel {
-                            VerticalLayout {
-                                padding: 20px;
-                                spacing: 12px;
-                                HorizontalLayout {
-                                    Text { text: WizardState.progress-text; color: Palette.text; font-size: Type.body; font-weight: 600; horizontal-stretch: 1; wrap: word-wrap; }
-                                    Text { text: round(WizardState.progress * 100) + "%"; color: Palette.accent-2; font-size: Type.body; font-weight: 700; }
-                                }
-                                Progress { value: WizardState.progress; }
-                            }
-                        }
-                        Checklist { }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 4 : VerticalLayout {
-                        spacing: 20px;
+            p3 := Page {
+                index: 3;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    spacing: 14px;
+                    alignment: start;
+                    Rise { way: 3; shown: p3.shown; order: 0; height: 58px; Title { title: "Installing"; text: "Please keep this window open."; } }
+                    VerticalLayout {
+                        spacing: 8px;
                         HorizontalLayout {
-                            alignment: start;
-                            Rectangle {
-                                width: 64px;
-                                height: 64px;
-                                border-radius: 32px;
-                                background: (WizardState.error == "" ? Palette.green : Palette.red).with-alpha(0.15);
-                                Icon { name: WizardState.error == "" ? "check" : "warning"; tint: WizardState.error == "" ? Palette.green : Palette.red; size: 30px; stroke-width: 2.4px; }
-                            }
+                            Text { text: WizardState.progress-text; color: Look.text; horizontal-stretch: 1; overflow: elide; vertical-alignment: bottom; }
+                            Text { text: round(WizardState.progress * 100) + "%"; color: Look.gold-hi; font-weight: 700; font-size: 18px; }
                         }
-                        Heading {
-                            title: WizardState.error == "" ? "Thoren Browser is installed" : "Setup could not finish";
-                            text: WizardState.error == "" ? "Find it in the Start menu. It was installed to " + WizardState.install-path + "." : WizardState.error;
+                        Bar { value: WizardState.progress; }
+                    }
+                    Rise { way: 3; shown: p3.shown; order: 2; height: 161px; Steps { } }
+                    // something to read while it works; it changes every few seconds
+                    Rectangle {
+                        height: 54px;
+                        property <float> at: mod(animation-tick() / 4s, 4);
+                        property <int> tip: floor(self.at);
+                        Item {
+                            width: 100%;
+                            opacity: min(1, min((parent.at - parent.tip) * 6, (parent.tip + 1 - parent.at) * 6));
+                            icon: "info";
+                            head: "Did you know?";
+                            text: parent.tip == 0 ? "Ctrl+Shift+F gives the whole window to the page." : parent.tip == 1 ? "Drop a video or a text file on Thoren to open it." : parent.tip == 2 ? "Ctrl+Shift+U copies an address without trackers." : "Alt+click a link to glance at it first.";
                         }
-                        for n in WizardState.notes : HorizontalLayout {
-                            spacing: 10px;
-                            Icon { name: "info"; tint: Palette.amber; size: 14px; }
-                            Text { text: n; color: Palette.sub; font-size: Type.small; wrap: word-wrap; horizontal-stretch: 1; }
-                        }
-                        if WizardState.error == "" : Panel {
-                            VerticalLayout {
-                                padding-left: 16px;
-                                padding-right: 16px;
-                                OptionRow {
-                                    icon: "globe";
-                                    title: "Open Thoren Browser now";
-                                    text: "Start browsing with Shields up.";
-                                    tone: 1;
-                                    Toggle { checked: WizardState.launch; toggled(v) => { WizardState.launch = v; } }
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
                     }
                 }
             }
-            Footer {
-                HorizontalLayout {
+
+            p4 := Page {
+                index: 4;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
                     spacing: 10px;
-                    if WizardState.step < 3 : Button { text: "Cancel"; kind: "subtle"; clicked => { WizardState.cancel(); } }
-                    if WizardState.step > 0 && WizardState.step < 3 : Button { text: "Back"; clicked => { WizardState.step -= 1; } }
-                    if WizardState.step < 2 : Button { text: "Next"; icon: "chevron"; kind: "primary"; clicked => { WizardState.step += 1; } }
-                    if WizardState.step == 2 : Button {
-                        text: WizardState.upgrade ? "Upgrade" : "Install";
-                        icon: "shield";
-                        kind: "primary";
-                        enabled: WizardState.dir-error == "";
-                        clicked => { WizardState.install(); }
-                    }
-                    if WizardState.step == 4 : Button { text: "Finish"; kind: "primary"; clicked => { WizardState.finish(); } }
+                    alignment: start;
+                    Done { shown: p4.shown; ok: WizardState.error == ""; }
+                    Rise { way: 4; shown: p4.shown; order: 2; height: 74px; Title {
+                        title: WizardState.error == "" ? "Thoren Browser is installed" : "Setup could not finish";
+                        text: WizardState.error == "" ? "Installed to " + WizardState.install-path : WizardState.error;
+                    } }
+                    for n in WizardState.notes : Text { text: n; color: Look.gold; font-size: 12px; wrap: word-wrap; }
+                    if WizardState.error == "" : Rise { way: 4; shown: p4.shown; order: 3; height: 44px; Choice { checked: WizardState.launch; text: "Open Thoren Browser now"; clicked => { WizardState.launch = !WizardState.launch; } } }
+                    if WizardState.error == "" : Rise { way: 4; shown: p4.shown; order: 4; height: 54px; Item { icon: "star"; head: "A good first step"; text: "Menu, Settings, Get started: bring your bookmarks over."; } }
+                    if WizardState.error == "" : Rise { way: 4; shown: p4.shown; order: 5; height: 54px; Item { icon: "globe"; head: "Make it your main browser"; text: "Thoren asks once; Windows Settings does the rest."; } }
                 }
+            }
+        }
+
+        Rectangle {
+            y: parent.height - 62px;
+            height: 62px;
+            Rectangle { y: 0; height: 1px; background: Look.line; }
+            HorizontalLayout {
+                padding-left: 30px;
+                padding-right: 24px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 8px;
+                Dots { count: 5; current: WizardState.step; }
+                Rectangle { horizontal-stretch: 1; }
+                if WizardState.step > 0 && WizardState.step < 3 : Push { text: "Back"; clicked => { WizardState.step -= 1; } }
+                if WizardState.step < 3 : Push { text: "Cancel"; clicked => { WizardState.cancel(); } }
+                if WizardState.step < 2 : Push { text: "Next"; main: true; on: WizardState.step == 0 || Legal.accepted; clicked => { WizardState.step += 1; } }
+                if WizardState.step == 2 : Push { text: WizardState.upgrade ? "Upgrade" : "Install"; main: true; on: WizardState.dir-error == ""; clicked => { WizardState.install(); } }
+                if WizardState.step == 4 : Push { text: "Finish"; main: true; clicked => { WizardState.finish(); } }
             }
         }
     }
@@ -225,168 +605,116 @@ export component BrowserSetupWindow inherits Window {
 export component BrowserUninstallWindow inherits Window {
     title: "Uninstall Thoren Browser";
     icon: @image-url("../../../assets/logo.png");
-    width: 900px;
-    height: 600px;
-    background: Palette.bg;
+    width: 920px;
+    height: 560px;
+    no-frame: true;
+    background: Look.bg;
     default-font-family: "Segoe UI";
     default-font-size: 13.5px;
 
-    HorizontalLayout {
-        Rail {
-            labels: ["Before you go", "Your data", "Removing", "Done"];
-            current: WizardState.step;
-            danger: true;
-            heading: "UNINSTALL";
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            Rectangle {
-                vertical-stretch: 1;
+    Art { x: 0; width: 300px; height: root.height; caption: "Uninstall"; }
+
+    Rectangle {
+        x: 300px;
+        width: root.width - 300px;
+        height: root.height;
+
+        Grip { y: 0; height: 36px; }
+        WindowButton { x: parent.width - 88px; y: 0; glyph: "–"; name: "Minimise"; clicked => { Frame.minimize(); } }
+        WindowButton { x: parent.width - 44px; y: 0; glyph: "×"; name: "Close"; closes: true; visible: WizardState.step != 2; clicked => { if (WizardState.step == 3) { WizardState.finish(); } else { WizardState.cancel(); } } }
+
+        Rectangle {
+            y: 36px;
+            height: parent.height - 36px - 62px;
+            clip: true;
+
+            u0 := Page {
+                index: 0;
+                current: WizardState.step;
                 VerticalLayout {
-                    padding: 36px;
-                    padding-top: 40px;
-                    spacing: 20px;
-
-                    if WizardState.step == 0 : VerticalLayout {
-                        spacing: 20px;
-                        Heading {
-                            title: "Remove Thoren Browser?";
-                            text: "Any open Thoren Browser windows from this installation will be closed.";
-                        }
-                        HorizontalLayout {
-                            spacing: 12px;
-                            Figure { value: WizardState.fig-quarantine; label: "Bookmarks"; icon: "star"; tone: 2; }
-                            Figure { value: WizardState.fig-scans; label: "Pages in history"; icon: "clock"; tone: 0; }
-                            Figure { value: WizardState.fig-blocked; label: "Quick access sites"; icon: "globe"; tone: 1; }
-                        }
-                        Panel {
-                            VerticalLayout {
-                                padding: 16px;
-                                spacing: 8px;
-                                Text { text: "Uninstalling removes"; color: Palette.text; font-size: Type.body; font-weight: 600; }
-                                for t in [
-                                    "The Thoren Browser program files",
-                                    "The Start menu and desktop shortcuts",
-                                    "The entry in Windows Settings, Apps",
-                                ] : HorizontalLayout {
-                                    spacing: 10px;
-                                    Icon { name: "check"; tint: Palette.accent-2; size: 14px; y: (parent.height - self.height) / 2; }
-                                    Text { text: t; color: Palette.sub; font-size: Type.small; }
-                                }
-                            }
-                        }
-                        Rectangle {
-                            border-radius: 12px;
-                            background: Palette.accent.with-alpha(0.08);
-                            border-width: 1px;
-                            border-color: Palette.accent.with-alpha(0.25);
-                            HorizontalLayout {
-                                padding: 14px;
-                                spacing: 12px;
-                                Icon { name: "info"; tint: Palette.accent; size: 18px; y: (parent.height - self.height) / 2; }
-                                Text {
-                                    text: "Is a site not working? You can turn Shields off for just that site instead of removing the browser.";
-                                    color: Palette.sub;
-                                    font-size: Type.small;
-                                    wrap: word-wrap;
-                                    horizontal-stretch: 1;
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 1 : VerticalLayout {
-                        spacing: 18px;
-                        Heading { title: "What should happen to your data?"; text: "Bookmarks, history, settings and saved logins can be kept so a later reinstall picks up where you left off."; }
-                        for opt[i] in [
-                            { t: "Remove everything", d: "Delete bookmarks, history, settings, cookies and saved logins. This cannot be undone.", i: "trash" },
-                            { t: "Keep my bookmarks and settings", d: "Leave your browser data in your user folder for a future reinstall.", i: "vault" },
-                        ] : Rectangle {
-                            property <bool> selected: (i == 1) == WizardState.keep-data;
-                            height: 84px;
-                            border-radius: 12px;
-                            background: selected ? Palette.accent.with-alpha(0.10) : ota.has-hover ? Palette.raised : Palette.panel;
-                            border-width: selected ? 2px : 1px;
-                            border-color: selected ? Palette.accent : Palette.line-soft;
-                            animate background { duration: 120ms; }
-                            ota := TouchArea { mouse-cursor: pointer; clicked => { WizardState.keep-data = i == 1; } }
-                            HorizontalLayout {
-                                padding: 16px;
-                                spacing: 14px;
-                                Rectangle {
-                                    width: 20px;
-                                    height: 20px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 10px;
-                                    border-width: 2px;
-                                    border-color: selected ? Palette.accent : Palette.muted;
-                                    Rectangle { width: 10px; height: 10px; border-radius: 5px; background: Palette.accent; visible: selected; }
-                                }
-                                Rectangle {
-                                    width: 38px;
-                                    height: 38px;
-                                    y: (parent.height - self.height) / 2;
-                                    border-radius: 11px;
-                                    background: (i == 0 ? Palette.red : Palette.accent).with-alpha(0.13);
-                                    Icon { name: opt.i; tint: i == 0 ? Palette.red : Palette.accent; size: 18px; }
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 3px;
-                                    horizontal-stretch: 1;
-                                    Text { text: opt.t; color: Palette.text; font-size: Type.body; font-weight: 600; }
-                                    Text { text: opt.d; color: Palette.muted; font-size: Type.small; wrap: word-wrap; }
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 2 : VerticalLayout {
-                        spacing: 18px;
-                        Heading { title: "Removing Thoren Browser"; text: "This takes a few seconds."; }
-                        Progress { value: WizardState.progress; }
-                        Checklist { }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-
-                    if WizardState.step == 3 : VerticalLayout {
-                        spacing: 18px;
-                        HorizontalLayout {
-                            alignment: start;
-                            Rectangle {
-                                width: 64px;
-                                height: 64px;
-                                border-radius: 32px;
-                                background: (WizardState.notes.length == 0 ? Palette.green : Palette.amber).with-alpha(0.15);
-                                Icon { name: WizardState.notes.length == 0 ? "check" : "warning"; tint: WizardState.notes.length == 0 ? Palette.green : Palette.amber; size: 30px; stroke-width: 2.4px; }
-                            }
-                        }
-                        Heading {
-                            title: WizardState.notes.length == 0 ? "Thoren Browser was removed" : "Thoren Browser was removed, with notes";
-                            text: WizardState.keep-data
-                                ? "Your bookmarks, history and settings were kept. Reinstall any time to pick up where you left off."
-                                : "Your browser data was deleted. Thank you for using Thoren Browser.";
-                        }
-                        for n in WizardState.notes : HorizontalLayout {
-                            spacing: 10px;
-                            Icon { name: "info"; tint: Palette.amber; size: 14px; }
-                            Text { text: n; color: Palette.sub; font-size: Type.small; wrap: word-wrap; horizontal-stretch: 1; }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    padding-bottom: 8px;
+                    spacing: 8px;
+                    alignment: space-between;
+                    Rise { way: 3; shown: u0.shown; order: 0; height: 58px; Title { title: "Remove Thoren Browser?"; text: "Open Thoren windows from this installation will be closed."; } }
+                    Rise { way: 3; shown: u0.shown; order: 1; height: 54px; Item { icon: "folder"; head: "Program files"; text: "The browser and its uninstaller are removed."; } }
+                    Rise { way: 3; shown: u0.shown; order: 2; height: 54px; Item { icon: "dashboard"; head: "Shortcuts"; text: "The Start menu and desktop shortcuts are removed."; } }
+                    Rise { way: 3; shown: u0.shown; order: 3; height: 54px; Item { icon: "sliders"; head: "Windows entry"; text: "Thoren leaves the list in Settings, Apps."; } }
+                    Rise { way: 3; shown: u0.shown; order: 4; height: 54px; Item { icon: "star"; head: "What you have saved"; text: WizardState.fig-quarantine + " bookmarks, " + WizardState.fig-scans + " pages in history, " + WizardState.fig-blocked + " quick access sites."; } }
+                    Rise { way: 3; shown: u0.shown; order: 5; height: 34px; Text { text: "Is only one site not working? You can turn Shields off for that site instead of removing Thoren."; color: Look.muted; font-size: 12px; wrap: word-wrap; vertical-alignment: center; } }
                 }
             }
-            Footer {
-                HorizontalLayout {
-                    spacing: 10px;
-                    if WizardState.step < 2 : Button { text: "Cancel"; kind: "subtle"; clicked => { WizardState.cancel(); } }
-                    if WizardState.step == 1 : Button { text: "Back"; clicked => { WizardState.step -= 1; } }
-                    if WizardState.step == 0 : Button { text: "Next"; icon: "chevron"; kind: "primary"; clicked => { WizardState.step += 1; } }
-                    if WizardState.step == 1 : Button { text: "Uninstall"; icon: "trash"; kind: "danger"; clicked => { WizardState.uninstall(); } }
-                    if WizardState.step == 3 : Button { text: "Close"; kind: "primary"; clicked => { WizardState.finish(); } }
+
+            u1 := Page {
+                index: 1;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    spacing: 12px;
+                    alignment: start;
+                    Rise { way: 1; shown: u1.shown; order: 0; height: 66px; Title { title: "Your data"; text: "Choose what happens to your bookmarks, history, settings and saved logins."; } }
+                    Rise { way: 1; shown: u1.shown; order: 1; height: 60px; Choice { round: true; checked: WizardState.keep-data; text: "Keep my data"; note: "Stays in your user folder for a future reinstall."; clicked => { WizardState.keep-data = true; } } }
+                    Rise { way: 1; shown: u1.shown; order: 2; height: 60px; Choice { round: true; checked: !WizardState.keep-data; text: "Delete everything"; note: "Bookmarks, history, settings, cookies and saved logins."; clicked => { WizardState.keep-data = false; } } }
+                    Rise { way: 1; shown: u1.shown; order: 3; height: 54px; Item {
+                        icon: WizardState.keep-data ? "vault" : "warning";
+                        head: WizardState.keep-data ? "Come back any time" : "This cannot be undone";
+                        text: WizardState.keep-data ? "Install Thoren again and everything is where you left it." : "Export anything you want to keep before going on.";
+                    } }
                 }
+            }
+
+            u2 := Page {
+                index: 2;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    spacing: 18px;
+                    alignment: start;
+                    Rise { way: 2; shown: u2.shown; order: 0; height: 58px; Title { title: "Removing"; text: "This takes a few seconds."; } }
+                    Bar { value: WizardState.progress; }
+                    Rise { way: 2; shown: u2.shown; order: 2; height: 161px; Steps { } }
+                }
+            }
+
+            u3 := Page {
+                index: 3;
+                current: WizardState.step;
+                VerticalLayout {
+                    padding-left: 30px;
+                    padding-right: 30px;
+                    spacing: 12px;
+                    alignment: start;
+                    Done { shown: u3.shown; ok: WizardState.notes.length == 0; }
+                    Rise { way: 4; shown: u3.shown; order: 2; height: 58px; Title {
+                        title: WizardState.notes.length == 0 ? "Thoren Browser was removed" : "Removed, with notes";
+                        text: WizardState.keep-data ? "Your bookmarks, history and settings were kept." : "Your browser data was deleted.";
+                    } }
+                    for n in WizardState.notes : Text { text: n; color: Look.gold; font-size: 12px; wrap: word-wrap; }
+                    Rise { way: 4; shown: u3.shown; order: 3; height: 54px; Item { icon: "globe"; head: "Thank you for trying Thoren"; text: "The wolf will be here if you come back."; } }
+                }
+            }
+        }
+
+        Rectangle {
+            y: parent.height - 62px;
+            height: 62px;
+            Rectangle { y: 0; height: 1px; background: Look.line; }
+            HorizontalLayout {
+                padding-left: 30px;
+                padding-right: 24px;
+                padding-top: 14px;
+                padding-bottom: 14px;
+                spacing: 8px;
+                Dots { count: 4; current: WizardState.step; }
+                Rectangle { horizontal-stretch: 1; }
+                if WizardState.step == 1 : Push { text: "Back"; clicked => { WizardState.step -= 1; } }
+                if WizardState.step < 2 : Push { text: "Cancel"; clicked => { WizardState.cancel(); } }
+                if WizardState.step == 0 : Push { text: "Next"; main: true; clicked => { WizardState.step += 1; } }
+                if WizardState.step == 1 : Push { text: "Uninstall"; danger: true; clicked => { WizardState.uninstall(); } }
+                if WizardState.step == 3 : Push { text: "Close"; main: true; clicked => { WizardState.finish(); } }
             }
         }
     }

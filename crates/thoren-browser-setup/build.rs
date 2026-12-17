@@ -86,9 +86,15 @@ END
     std::fs::write(&rc_path, rc).unwrap();
     embed_resource::compile(&rc_path, embed_resource::NONE).manifest_required().unwrap();
 
-    // What the installer carries: the browser, and optionally the Thoren Antivirus setup program.
+    // What the installer carries: the browser and its uninstaller.
+    // The installer carries the browser, so it shows the browser's version.
+    let updates = root.join("crates").join("thoren-browser").join("src").join("updates.rs");
+    let text = std::fs::read_to_string(&updates).expect("the browser's updates.rs is missing");
+    let shown = text.split("pub const VERSION: &str = \"").nth(1).and_then(|t| t.split('"').next()).expect("no VERSION in updates.rs");
+    println!("cargo:rustc-env=THOREN_VERSION={shown}");
+    println!("cargo:rerun-if-changed={}", updates.display());
+
     println!("cargo::rustc-check-cfg=cfg(has_browser)");
-    println!("cargo::rustc-check-cfg=cfg(has_av)");
     println!("cargo::rustc-check-cfg=cfg(has_uninstaller)");
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".into());
     let clean = |p: PathBuf| p.canonicalize().unwrap_or(p).display().to_string().replace(r"\\?\", "");
@@ -96,11 +102,6 @@ END
     if browser.is_file() {
         println!("cargo:rustc-cfg=has_browser");
         println!("cargo:rustc-env=THOREN_BROWSER_BIN={}", clean(browser.clone()));
-    }
-    let av = root.join("target").join(&profile).join("thoren.exe");
-    if av.is_file() {
-        println!("cargo:rustc-cfg=has_av");
-        println!("cargo:rustc-env=THOREN_AV_BIN={}", clean(av.clone()));
     }
     let uninstaller = root.join("target").join(&profile).join("thoren-browser-uninstall.exe");
     if uninstaller.is_file() {
@@ -111,7 +112,6 @@ END
     println!("cargo:rerun-if-changed=../thoren-app/ui/theme.slint");
     println!("cargo:rerun-if-changed=../thoren-app/ui/wizards.slint");
     println!("cargo:rerun-if-changed={}", browser.display());
-    println!("cargo:rerun-if-changed={}", av.display());
     println!("cargo:rerun-if-env-changed=PROFILE");
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=../../assets/thoren.ico");

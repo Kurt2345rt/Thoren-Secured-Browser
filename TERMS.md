@@ -1,6 +1,6 @@
 # Thoren Terms of Use
 
-Updated 15 December 2026.
+Updated 17 December 2026.
 
 ## Using Thoren
 
@@ -9,6 +9,10 @@ By using Thoren you agree to these terms. Use it lawfully. You are responsible f
 ## Your PC's details
 
 Thoren reads your PC's hardware details (processor, memory, graphics card and free disk space) to check whether it can run the AI and to tune Thoren to it. The Privacy Policy explains this. They stay on your PC.
+
+## Downloads and protection
+
+Thoren blocks downloads and sites it knows or judges to be harmful, and may delete a harmful file. It can be wrong in both directions: a safe file may be stopped, and a harmful one may get through. It is not a replacement for an antivirus. Open files only from sources you trust.
 
 ## Free software
 

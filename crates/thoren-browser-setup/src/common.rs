@@ -19,6 +19,48 @@ pub const CLIENT_KEY: &str = r"Software\Clients\StartMenuInternet\ThorenBrowser"
 pub const APPS_KEY: &str = r"Software\RegisteredApplications";
 pub const APPS_VALUE: &str = "ThorenBrowser";
 
+/// Moving, minimising and rounded corners for a window that has no frame from Windows.
+macro_rules! frameless {
+    ($w:expr) => {{
+        let weak = $w.as_weak();
+        $w.global::<crate::Frame>().on_drag(move |dx, dy| {
+            if let Some(w) = weak.upgrade() {
+                let (window, scale) = (w.window(), w.window().scale_factor());
+                let at = window.position();
+                window.set_position(slint::PhysicalPosition::new(at.x + (dx * scale) as i32, at.y + (dy * scale) as i32));
+            }
+        });
+        let weak = $w.as_weak();
+        $w.global::<crate::Frame>().on_minimize(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().set_minimized(true);
+            }
+        });
+    }};
+}
+
+/// Asks Windows 11 to round the corners of the window with this title.
+pub fn round_corners(title: &'static str) {
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(window: isize, attribute: u32, value: *const u32, size: u32) -> i32;
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+    }
+    slint::Timer::single_shot(std::time::Duration::from_millis(60), move || {
+        let wide: Vec<u16> = title.encode_utf16().chain([0]).collect();
+        // 33 is the corner preference, 2 is "round". Windows 10 refuses it and nothing changes.
+        unsafe {
+            let window = FindWindowW(std::ptr::null(), wide.as_ptr());
+            if window != 0 {
+                DwmSetWindowAttribute(window, 33, &2u32, 4);
+            }
+        }
+    });
+}
+
 pub fn local_app_data() -> PathBuf {
     std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }

@@ -1,10 +1,11 @@
 //! ThorenBrowserSetup.exe: installs Thoren Browser on its own (for the current user, no administrator
-//! rights) and can also run the Thoren Antivirus setup, which installs the browser with it.
+//! rights).
 //!
 //! `--quiet [--dir=<folder>] [--launch]` installs without a window (the browser's own updates).
 
 #![windows_subsystem = "windows"]
 
+#[macro_use]
 mod common;
 mod previous;
 
@@ -26,13 +27,6 @@ static UNINSTALL: &[u8] = include_bytes!(env!("THOREN_UNINSTALL_BIN"));
 #[cfg(not(has_uninstaller))]
 static UNINSTALL: &[u8] = &[];
 
-#[cfg(has_av)]
-static ANTIVIRUS: &[u8] = include_bytes!(env!("THOREN_AV_BIN"));
-#[cfg(not(has_av))]
-static ANTIVIRUS: &[u8] = &[];
-
-const AV_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ThorenAntivirus";
-
 const STEPS: &[(u32, &str)] = &[
     (8, "Preparing"),
     (30, "Closing older versions"),
@@ -43,6 +37,29 @@ const STEPS: &[(u32, &str)] = &[
 
 fn default_dir() -> PathBuf {
     local_app_data().join("Programs").join("Thoren Browser")
+}
+
+/// The same words people read on GitHub and in the browser.
+const TERMS: &str = include_str!("../../../TERMS.md");
+const PRIVACY: &str = include_str!("../../../PRIVACY.md");
+
+/// A Markdown page as plain text: headings lose their marks, the rest stays as written.
+fn plain(text: &str) -> String {
+    text.replace("\r\n", "\n").lines().map(|l| l.trim_start_matches('#').trim_start()).collect::<Vec<_>>().join("\n")
+}
+
+/// Takes the program files out of the folder an upgrade moved away from. Only our two files, and
+/// the folder only when nothing else is left in it.
+fn leave_folder(old: &Path, new: &Path) {
+    let same = |p: &Path| std::fs::canonicalize(p).ok();
+    if same(old).is_none() || same(old) == same(new) {
+        return;
+    }
+    close_browser_in(old);
+    for name in [EXE, UNINSTALLER] {
+        let _ = std::fs::remove_file(old.join(name));
+    }
+    let _ = std::fs::remove_dir(old);
 }
 
 fn check_dir(dir: &str) -> Option<String> {
@@ -57,40 +74,6 @@ fn check_dir(dir: &str) -> Option<String> {
         return Some("The folder name cannot contain any of these characters: \" % ^ ! < > | &".into());
     }
     None
-}
-
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// Runs `exe` with the "Run as administrator" prompt and waits for it to finish.
-fn run_elevated(exe: &Path) -> Result<(), String> {
-    use windows_sys::Win32::Foundation::CloseHandle;
-    use windows_sys::Win32::System::Threading::{WaitForSingleObject, INFINITE};
-    use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
-    let file = wide(&exe.display().to_string());
-    let verb = wide("runas");
-    unsafe {
-        let mut info: SHELLEXECUTEINFOW = std::mem::zeroed();
-        info.cbSize = std::mem::size_of::<SHELLEXECUTEINFOW>() as u32;
-        info.fMask = SEE_MASK_NOCLOSEPROCESS;
-        info.lpVerb = verb.as_ptr();
-        info.lpFile = file.as_ptr();
-        info.nShow = 1;
-        if ShellExecuteExW(&mut info) == 0 || info.hProcess.is_null() {
-            return Err("Windows did not start the Thoren Antivirus setup (administrator approval was declined).".into());
-        }
-        WaitForSingleObject(info.hProcess, INFINITE);
-        CloseHandle(info.hProcess);
-    }
-    Ok(())
-}
-
-/// The browser that Thoren Antivirus installed, when its setup finished.
-fn av_browser() -> Option<PathBuf> {
-    let k = winreg::RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(AV_KEY).ok()?;
-    let loc: String = k.get_value("InstallLocation").ok()?;
-    Some(PathBuf::from(loc).join(EXE)).filter(|p| p.is_file())
 }
 
 /// Makes the shortcuts and returns their paths (one per line).
@@ -146,7 +129,7 @@ fn register(dir: &Path, shortcuts: &str) -> std::io::Result<()> {
     let (k, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(SELF_KEY)?;
     let uninstaller = dir.join(UNINSTALLER);
     k.set_value("DisplayName", &"Thoren Browser")?;
-    k.set_value("DisplayVersion", &env!("CARGO_PKG_VERSION"))?;
+    k.set_value("DisplayVersion", &env!("THOREN_VERSION"))?;
     k.set_value("Publisher", &"Kurt Eronn Martin (Assisted by AI - Claude)")?;
     k.set_value("DisplayIcon", &dir.join(EXE).display().to_string())?;
     k.set_value("InstallLocation", &dir.display().to_string())?;
@@ -171,7 +154,6 @@ fn had_desktop_shortcut() -> bool {
 struct Options {
     dir: String,
     desktop: bool,
-    av: bool,
 }
 
 fn copy(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
@@ -191,23 +173,17 @@ fn copy(dir: &Path, name: &str, bytes: &[u8]) -> Result<(), String> {
 
 /// Returns the installed program.
 fn install(o: &Options, p: &dyn Fn(u32, &str), note: &dyn Fn(&str)) -> Result<PathBuf, String> {
-    if o.av && !ANTIVIRUS.is_empty() {
-        p(8, "Waiting for the Thoren Antivirus setup window...");
-        let tmp = std::env::temp_dir().join("ThorenBrowserSetup");
-        std::fs::create_dir_all(&tmp).map_err(|e| format!("Could not prepare the setup: {e}"))?;
-        let setup = tmp.join("ThorenSetup.exe"); // the name tells the program to open its setup wizard
-        std::fs::write(&setup, ANTIVIRUS).map_err(|e| format!("Could not prepare the setup: {e}"))?;
-        let r = run_elevated(&setup);
-        let _ = std::fs::remove_file(&setup);
-        match (r, av_browser()) {
-            (Err(e), _) => note(&e),
-            (Ok(()), Some(exe)) => {
-                previous::remove();
-                p(100, "Done.");
-                return Ok(exe);
-            }
-            (Ok(()), None) => note("The Thoren Antivirus setup was not completed, so only the browser was installed."),
+    // A development build only acts it out: it must never write over the copy on the maker's PC.
+    if cfg!(debug_assertions) {
+        if let Some(e) = check_dir(&o.dir) {
+            return Err(e);
         }
+        for &(pct, text) in STEPS.iter().chain(&[(100, "Done")]) {
+            p(pct, text);
+            std::thread::sleep(std::time::Duration::from_millis(900));
+        }
+        note("Preview: nothing was installed or changed.");
+        return Ok(PathBuf::from(o.dir.trim()).join(EXE));
     }
     if BROWSER.is_empty() || UNINSTALL.is_empty() {
         return Err("This setup program is incomplete. Build it with build.ps1.".into());
@@ -216,6 +192,7 @@ fn install(o: &Options, p: &dyn Fn(u32, &str), note: &dyn Fn(&str)) -> Result<Pa
         return Err(e);
     }
     let dir = PathBuf::from(o.dir.trim().trim_end_matches(['\\', '/']));
+    let before = installed_dir();
     p(30, "Closing older versions...");
     close_browser_in(&dir);
     p(42, "Copying Thoren Browser...");
@@ -227,20 +204,27 @@ fn install(o: &Options, p: &dyn Fn(u32, &str), note: &dyn Fn(&str)) -> Result<Pa
     p(86, "Registering with Windows...");
     register(&dir, &shortcuts).map_err(|e| format!("Could not register with Windows: {e}"))?;
     previous::remove(); // only now that the new one is in place
+    if let Some(old) = before {
+        leave_folder(&old, &dir);
+    }
     p(100, "Done.");
     Ok(dir.join(EXE))
 }
 
 fn run_wizard() -> Result<(), slint::PlatformError> {
     let w = BrowserSetupWindow::new()?;
+    let legal = w.global::<Legal>();
+    legal.set_terms(plain(TERMS).into());
+    legal.set_privacy(plain(PRIVACY).into());
+    frameless!(w);
+    round_corners("Thoren Browser Setup");
     let ws = w.global::<WizardState>();
-    ws.set_version(env!("CARGO_PKG_VERSION").into());
+    ws.set_version(env!("THOREN_VERSION").into());
     let previous = installed_dir();
     ws.set_upgrade(previous.is_some());
     let dir = previous.unwrap_or_else(default_dir).display().to_string();
     ws.set_dir_error(check_dir(&dir).unwrap_or_default().into());
     ws.set_install_dir(dir.into());
-    ws.set_antivirus_available(!ANTIVIRUS.is_empty() && av_browser().is_none());
     let steps = steps_model(&STEPS.iter().map(|s| s.1).collect::<Vec<_>>());
     ws.set_steps(ModelRc::from(steps));
 
@@ -270,7 +254,7 @@ fn run_wizard() -> Result<(), slint::PlatformError> {
     ws.on_install(move || {
         let Some(w) = weak.upgrade() else { return };
         let ws = w.global::<WizardState>();
-        let opts = Options { dir: ws.get_install_dir().to_string(), desktop: ws.get_desktop(), av: ws.get_with_antivirus() };
+        let opts = Options { dir: ws.get_install_dir().to_string(), desktop: ws.get_desktop() };
         if let Some(e) = check_dir(&opts.dir) {
             ws.set_dir_error(e.into());
             return;
@@ -315,7 +299,7 @@ fn run_wizard() -> Result<(), slint::PlatformError> {
     let weak = w.as_weak();
     ws.on_finish(move || {
         if let Some(w) = weak.upgrade() {
-            if w.global::<WizardState>().get_launch() {
+            if w.global::<WizardState>().get_launch() && !cfg!(debug_assertions) {
                 if let Some(exe) = installed.lock().unwrap().as_ref() {
                     let _ = std::process::Command::new(exe).spawn();
                 }
@@ -353,7 +337,7 @@ fn main() {
     if args.iter().any(|a| a == "--quiet") {
         let dir = args.iter().find_map(|a| a.strip_prefix("--dir=")).map(str::to_string);
         let dir = dir.unwrap_or_else(|| installed_dir().unwrap_or_else(default_dir).display().to_string());
-        let ok = install(&Options { dir: dir.clone(), desktop: had_desktop_shortcut(), av: false }, &|_, _| {}, &|_| {}).is_ok();
+        let ok = install(&Options { dir: dir.clone(), desktop: had_desktop_shortcut() }, &|_, _| {}, &|_| {}).is_ok();
         // Opens the browser again: the new one, or the old one if the update failed.
         if args.iter().any(|a| a == "--launch") {
             let _ = std::process::Command::new(Path::new(&dir).join(EXE)).spawn();

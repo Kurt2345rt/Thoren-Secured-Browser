@@ -1,6 +1,6 @@
 # Thoren Privacy Policy
 
-Updated 15 December 2026.
+Updated 17 December 2026.
 
 ## The short version
 
@@ -20,6 +20,16 @@ This is read on your PC and stays on your PC. It is not sent to us or to anyone 
 ## What is kept on your PC
 
 History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. AI chats are not saved after Thoren is closed, unless you turn on "Remember chats"; then they are kept on this PC until you delete them, and a chat used with a private tab in front is not saved. With "Remember chats" on, what you tell the basic AI about yourself (such as your name or what you like) is kept too, and "delete all" removes it. What you teach the AI is also kept on this PC. Notes you ask the AI to keep are saved on this PC until you delete them; timers and reminders last until Thoren closes.
+
+## Downloads and files you open
+
+Each download is checked on your PC, by Thoren and by the Microsoft Defender that comes with Windows. A harmful file is deleted. Thoren does not send your downloads to us or to anyone else; what Defender itself sends to Microsoft follows your Windows security settings.
+
+A file you drop on Thoren or open with it is read on your PC only.
+
+## Installing
+
+The setup program collects nothing and sends nothing. It writes the program into the folder you choose, makes the shortcuts, and lists Thoren in Windows Settings so you can remove it.
 
 ## When something leaves your PC
 
