@@ -660,7 +660,7 @@ function downloads() {
       if (d.state === 'downloading' && S.win) acts += (d.paused ? act('Resume', 'data-resume', d.path, '', 'primary') : act('Pause', 'data-pause', d.path)) + act('Cancel', 'data-cancel', d.path, '', 'danger');
       const installs = /\.(exe|msi|msix|msixbundle|appx|appxbundle)$/i.test(d.name);
       if (ready) acts += act(installs ? 'Install' : 'Open', 'data-open', d.path, installs ? I.dl : I.open, 'primary') + act('Folder', 'data-show', d.path, I.folder);
-      if (d.state === 'blocked' || d.state === 'warning') acts += act('Delete file', 'data-del', d.path, I.trash, 'danger');
+      if (d.state === 'warning') acts += act('Delete file', 'data-del', d.path, I.trash, 'danger');
       if (S.win && d.state !== 'downloading' && d.state !== 'scanning') acts += act('Remove', 'data-gone', d.path, I.x);
       return '<div class="dl' + (d.state === 'blocked' || d.state === 'failed' ? ' bad' : '') + '" data-i="' + i + '"><div class="top">' + fileIcon(ext) +
         '<div class="t"' + (d.state === 'done' ? ' data-open="' + esc(d.path) + '" style="cursor:pointer"' : '') + '><b title="' + esc(d.name) + (d.state === 'done' ? ' (click to open)' : '') + '">' + esc(d.name) + '</b><span class="st">' + esc(status(d)) + '</span></div></div>' +
@@ -668,7 +668,7 @@ function downloads() {
         (d.note ? '<div class="why' + (d.state === 'blocked' ? ' bad' : '') + '">' + esc(d.note) + '</div>' : '') +
         (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
     }).join('') +
-    '<div class="muted" style="margin-top:12px">A blocked file is renamed so it cannot be run by accident.</div>';
+    '<div class="muted" style="margin-top:12px">A blocked file is deleted, so it cannot be opened by accident.</div>';
 }
 // Moves the bars of the cards already on screen, so a button being pressed is not replaced.
 function advance() {

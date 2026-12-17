@@ -2,16 +2,15 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Drop a file on Thoren to see it: pictures, videos, music, text, code and PDF.",
-    "A better video player: full screen, skip 10 seconds and speed control.",
-    "Other files show their name and size, with buttons to open them or find them.",
-    "Fixed: YouTube full screen could be cut off at the bottom.",
+    "Safer downloads: harmful files are blocked and deleted, also inside zips.",
+    "Files that pretend to be documents, or come from dangerous sites, are refused at once.",
     "Focus mode: the toolbar and side tabs slide in and move the page, so nothing is covered.",
+    "Drop a file on Thoren to see it: pictures, videos, music, text, code and PDF.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.10";
+pub const FOR: &str = "2.0.0.11";
 
 #[cfg(test)]
 mod tests {

@@ -356,6 +356,17 @@ pub struct Download {
     broken: Option<Instant>,
     /// Since when 100% of expected bytes arrived while waiting for WebView2's final state.
     at_full: Option<Instant>,
+    /// The file has been seen on disk, and since when it has been gone again.
+    landed: bool,
+    vanished: Option<Instant>,
+    /// When bytes last arrived.
+    moved: Instant,
+}
+
+/// Is the engine still writing something in this folder?
+fn has_part_file(folder: &Path) -> bool {
+    // A folder that cannot be read says nothing, so nothing is blocked for it.
+    std::fs::read_dir(folder).map_or(true, |all| all.flatten().any(|f| f.path().extension().is_some_and(|e| e.eq_ignore_ascii_case("crdownload"))))
 }
 
 /// A download that is over, for the downloads panel.
@@ -363,6 +374,8 @@ pub struct Finished {
     pub url: String,
     pub path: PathBuf,
     pub ok: bool,
+    /// The engine says the antivirus or Windows refused the file.
+    pub refused: bool,
 }
 
 #[derive(PartialEq)]
@@ -388,6 +401,32 @@ impl Download {
             COREWEBVIEW2_DOWNLOAD_STATE_INTERRUPTED if why != COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_USER_PAUSED => State::Failed,
             _ => State::Running,
         }
+    }
+
+    /// The file was there and is gone while the engine still calls the download unfinished: the
+    /// antivirus took it, and the engine never says so.
+    fn taken(&mut self) -> bool {
+        if self.path().exists() {
+            (self.landed, self.vanished) = (true, None);
+            return false;
+        }
+        if self.landed {
+            return self.vanished.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(3);
+        }
+        // Taken before it was ever seen. A download that is only slow keeps a part file beside it.
+        let quiet = Duration::from_secs(if self.seen > 0 { 5 } else { 30 });
+        self.moved.elapsed() > quiet && !self.path().parent().is_some_and(has_part_file)
+    }
+
+    /// True when the engine gives a reason that means the file was held back as unsafe.
+    fn refused(&self) -> bool {
+        let mut why = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+        unsafe {
+            let _ = self.op.InterruptReason(&mut why);
+        }
+        why == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_MALICIOUS
+            || why == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_BLOCKED_BY_POLICY
+            || why == COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON_FILE_SECURITY_CHECK_FAILED
     }
 
     /// After its last retry the engine can leave a download "in progress" for ever, carrying the
@@ -432,7 +471,7 @@ impl Downloads {
                 let op = args.DownloadOperation()?;
                 let mut url = PWSTR::null();
                 op.Uri(&mut url)?;
-                list.borrow_mut().push(Download { op, url: take_pwstr(url), page, seen: 0, paused: false, held: false, broken: None, at_full: None });
+                list.borrow_mut().push(Download { op, url: take_pwstr(url), page, seen: 0, paused: false, held: false, broken: None, at_full: None, landed: false, vanished: None, moved: Instant::now() });
             }
             Ok(())
         }));
@@ -528,6 +567,9 @@ impl Downloads {
                 let _ = d.op.BytesReceived(&mut got);
             }
             arrived += (got - d.seen).max(0) as u64;
+            if got != d.seen {
+                d.moved = Instant::now();
+            }
             d.seen = got;
         }
         let go = limit.is_none_or(|rate| self.bucket.allow(rate, seconds, arrived as f64));
@@ -550,6 +592,13 @@ impl Downloads {
             } else {
                 d.at_full = None;
             }
+            let refused = state != State::Done && (d.refused() || d.taken());
+            if refused {
+                state = State::Failed;
+                unsafe {
+                    let _ = d.op.Cancel();
+                }
+            }
             if state == State::Running && d.abandoned() {
                 state = State::Failed;
                 unsafe {
@@ -557,7 +606,14 @@ impl Downloads {
                 }
             }
             if state != State::Running {
-                finished.push(Finished { url: d.url.clone(), path: d.path(), ok: state == State::Done });
+                if state == State::Failed {
+                    let mut why = COREWEBVIEW2_DOWNLOAD_INTERRUPT_REASON::default();
+                    unsafe {
+                        let _ = d.op.InterruptReason(&mut why);
+                    }
+                    thoren_core::log::write(format!("Thoren Browser: download stopped by the engine, reason {}", why.0));
+                }
+                finished.push(Finished { url: d.url.clone(), path: d.path(), ok: state == State::Done, refused });
                 return false;
             }
             // Never pause an operation that has already received 100% of its bytes and is finalizing.

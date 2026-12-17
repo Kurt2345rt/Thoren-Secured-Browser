@@ -198,6 +198,8 @@ pub enum Ev {
     /// How much the web cache takes on disk.
     CacheSize(u64),
     DownloadStarted(String, PathBuf),
+    /// Refused by the first layer before anything was saved: address, the name it would have had, why.
+    DownloadStopped(String, PathBuf, &'static str),
     /// A download nobody asked for was stopped in this tab: its address, and whether the site is blocked.
     DownloadHeld(u32, String, bool),
     /// Progress of the speed test in the sidebar (a JSON text).
@@ -1100,6 +1102,11 @@ impl App {
                     let _ = p6.send_event(Ev::KidBlocked(id, u, "download"));
                     return false;
                 }
+                // Thoren's own first layer: refused at once, before anything is saved.
+                if let Some(why) = downloads::refused_at_start(path, flagged(&u, &nav_d)) {
+                    let _ = p6.send_event(Ev::DownloadStopped(u, path.clone(), why));
+                    return false;
+                }
                 // A file nobody asked for waits for your answer (dlguard.rs).
                 match nav_d.download_verdict(id, &u) {
                     dlguard::Verdict::Allow => {}
@@ -1378,13 +1385,14 @@ impl App {
             .collect();
         for (url, path) in ready {
             self.gx.downloads.forget(&path);
-            self.download_finished(limits::Finished { url, path, ok: true });
+            self.download_finished(limits::Finished { url, path, ok: true, refused: false });
         }
 
         let mut timed_out = false;
         for d in &mut self.downloads {
-            if d.state == "scanning" && d.started_at.is_some_and(|t| t.elapsed() > Duration::from_secs(10)) {
-                d.state = "done";
+            if d.state == "scanning" && d.started_at.is_some_and(|t| t.elapsed() > Duration::from_secs(600)) {
+                d.state = "warning";
+                d.note = "This file could not be checked. Open it only if you trust where it came from.".into();
                 timed_out = true;
             }
         }
@@ -1422,7 +1430,7 @@ impl App {
     }
 
     pub(crate) fn download_finished(&mut self, done: limits::Finished) {
-        let limits::Finished { url, path, ok } = done;
+        let limits::Finished { url, path, ok, refused } = done;
         self.nav.claimed.lock().unwrap().remove(&path);
         let mut found = finished_entry(&self.downloads, &url, Some(&path));
         // Ignore duplicate completion notices for a file already scanning or finished.
@@ -1445,6 +1453,9 @@ impl App {
             if ok {
                 d.state = "scanning";
                 downloads::check(d.path.clone(), d.url.clone(), self.settings.b("defender_downloads"), self.proxy.clone());
+            } else if refused || d.path.exists() && downloads::taken_by_antivirus(&d.path) {
+                d.state = "blocked";
+                d.note = downloads::TAKEN.into();
             } else {
                 d.state = "failed";
             }
@@ -3457,6 +3468,17 @@ impl App {
                 icons.insert(icons::key(&site), bytes);
                 drop(icons);
                 self.last_state.clear();
+                self.push_state();
+            }
+            Ev::DownloadStopped(url, path, why) => {
+                let file = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+                protect::note("Harmful download blocked", &file);
+                self.downloads.insert(0, Download { url, path, state: "blocked", note: why.to_string(), progress: Progress::default(), started_at: None });
+                self.downloads.truncate(500);
+                self.save_downloads();
+                if self.drawer_open.as_deref() != Some("downloads") && !self.fullscreen {
+                    self.set_drawer(Some("downloads".into()));
+                }
                 self.push_state();
             }
             Ev::DownloadStarted(url, path) => {

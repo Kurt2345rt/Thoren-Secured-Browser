@@ -91,6 +91,11 @@ pub fn hash_file(path: &Path) -> Option<[u8; 32]> {
     Some(h.finalize().into())
 }
 
+/// SHA-256 of bytes already in memory.
+pub fn hash_bytes(data: &[u8]) -> [u8; 32] {
+    Sha256::digest(data).into()
+}
+
 pub fn sha256(path: &Path) -> Option<String> {
     hash_file(path).map(hex::encode)
 }

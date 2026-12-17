@@ -96,12 +96,55 @@ pub fn unpack(archive: &Path, to: &Path, left: &mut u64) -> Result<(), String> {
     Ok(())
 }
 
+/// The files inside a zip held in memory, to be looked at and never written. Capped, so a zip
+/// built to swell cannot fill the memory; what cannot be read (a password, an odd packing) is skipped.
+pub fn contents(data: &[u8]) -> Vec<Vec<u8>> {
+    let mut found = Vec::new();
+    let mut left: usize = 64 * 1024 * 1024;
+    let tail = data.len().saturating_sub(66_000);
+    let Some(end) = (tail..data.len().saturating_sub(21)).rev().find(|&i| data[i..].starts_with(&[0x50, 0x4b, 5, 6])) else { return found };
+    let (Some(count), Some(mut at)) = (u16_at(data, end + 10), u32_at(data, end + 16)) else { return found };
+    for _ in 0..count.min(MAX_FILES) {
+        if data.get(at..at + 4) != Some(&[0x50, 0x4b, 1, 2]) {
+            break;
+        }
+        let (Some(method), Some(packed), Some(name_len), Some(extra_len), Some(note_len), Some(local)) =
+            (u16_at(data, at + 10), u32_at(data, at + 20), u16_at(data, at + 28), u16_at(data, at + 30), u16_at(data, at + 32), u32_at(data, at + 42))
+        else {
+            break;
+        };
+        at += 46 + name_len + extra_len + note_len;
+        let (Some(a), Some(b)) = (u16_at(data, local + 26), u16_at(data, local + 28)) else { continue };
+        let body = local + 30 + a + b;
+        let Some(packed) = data.get(body..body.saturating_add(packed)) else { continue };
+        let mut out = Vec::new();
+        match method {
+            0 if packed.len() <= left => out.extend_from_slice(packed),
+            8 => {
+                if flate2::read::DeflateDecoder::new(packed).take(left as u64).read_to_end(&mut out).is_err() {
+                    continue;
+                }
+            }
+            _ => continue,
+        }
+        left -= out.len();
+        found.push(out);
+    }
+    found
+}
+
+/// A zip holding one file as it is, for tests.
+#[cfg(test)]
+pub fn stored(name: &str, body: &[u8]) -> Vec<u8> {
+    tests::tiny_zip(name, body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     /// A zip with one stored file, made by hand.
-    fn tiny_zip(name: &str, body: &[u8]) -> Vec<u8> {
+    pub(super) fn tiny_zip(name: &str, body: &[u8]) -> Vec<u8> {
         let mut z = Vec::new();
         let crc = 0u32; // not checked here
         z.extend_from_slice(&[0x50, 0x4b, 3, 4, 20, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
