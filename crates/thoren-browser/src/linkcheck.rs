@@ -17,7 +17,10 @@ use crate::{pages, App, Mode};
 pub const SCRIPT: &str = r#"
 (() => {
   if (window !== window.top) return;
-  let timer = 0, over = null, picked = '';
+  let timer = 0, over = null, picked = '', pickTimer = 0;
+  // A link checked a moment ago is not checked again, so moving over the same one is quiet.
+  const seen = new Map();
+  const fresh = (u) => { const n = Date.now(), t = seen.get(u); if (t && n - t < 20000) return false; seen.set(u, n); if (seen.size > 200) seen.clear(); return true; };
   const send = (m) => { try { window.ipc.postMessage(JSON.stringify(m)); } catch (error) {} };
   addEventListener('mouseover', (e) => {
     if (!e.isTrusted) return;
@@ -26,14 +29,18 @@ pub const SCRIPT: &str = r#"
     if (over) send({ cmd: 'link-leave' });
     over = a;
     clearTimeout(timer);
-    if (a) timer = setTimeout(() => send({ cmd: 'link-check', url: a.href.slice(0, 2000), text: (a.innerText || a.textContent || '').trim().slice(0, 200) }), 250);
+    if (a) timer = setTimeout(() => { if (fresh(a.href)) send({ cmd: 'link-check', url: a.href.slice(0, 2000), text: (a.innerText || a.textContent || '').trim().slice(0, 200) }); }, 400);
   }, true);
   const highlighted = () => {
     const t = String(getSelection()).trim();
     if (t === picked) return;
     picked = t;
-    if (t.length < 4 || t.length > 2000 || !/^(https?:\/\/\S+|([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?)$/i.test(t)) return;
-    send({ cmd: 'link-check', url: /^https?:/i.test(t) ? t : 'https://' + t, text: '', asked: true });
+    // Only something written as an address: a file name or a word with a dot in it is not one.
+    if (t.length < 8 || t.length > 2000 || !/^(https?:\/\/\S+|www\.\S+\.[a-z]{2,}\S*)$/i.test(t)) return;
+    // Held a moment, so a selection still being dragged does not ask anything. It speaks up only when
+    // something is wrong, like pointing at a link. The full card opens from Check link.
+    clearTimeout(pickTimer);
+    pickTimer = setTimeout(() => { if (String(getSelection()).trim() === t && fresh(t)) send({ cmd: 'link-check', url: /^https?:/i.test(t) ? t : 'https://' + t, text: '' }); }, 700);
   };
   addEventListener('mouseup', (e) => { if (e.isTrusted) setTimeout(highlighted, 30); }, true);
   addEventListener('keyup', (e) => { if (e.isTrusted && e.shiftKey) highlighted(); }, true);

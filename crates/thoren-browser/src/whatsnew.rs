@@ -2,15 +2,15 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "The new tab page remembers which page of sites you were on.",
+    "Selecting text no longer opens the link safety card. Only real addresses are checked, and Thoren speaks up only if one is dangerous.",
     "The new tab page keeps your sites to three rows and adds pages when they fill up, with a sliding animation.",
-    "A new installer and uninstaller, where you choose the folder.",
-    "The Privacy Policy and Terms of Use changed on 17 December 2026: downloads, opened files and installing.",
-    "Safer downloads: harmful files are blocked and deleted, also inside zips.",
+    "A new installer and uninstaller, where you choose the folder."
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.13";
+pub const FOR: &str = "2.0.0.14";
 
 #[cfg(test)]
 mod tests {

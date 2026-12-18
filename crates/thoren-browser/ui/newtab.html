@@ -908,7 +908,7 @@ function render() {
   dots();
 }
 /* ---- pages of sites: three rows each, however many fit across */
-let pageAt = 0, pages = 1, lastCount = -1, wheelAt = 0;
+let pageAt = (() => { try { return Math.max(0, +localStorage.getItem('sitesPage') || 0); } catch (e) { return 0; } })(), pages = 1, lastCount = -1, wheelAt = 0;
 function perPage() {
   const box = $('tiles'), gap = parseFloat(getComputedStyle(box).getPropertyValue('--tg')) || 6;
   const width = box.clientWidth || Math.min(960, innerWidth * 0.94);
@@ -930,6 +930,8 @@ function goPage(n) {
   n = Math.max(0, Math.min(pages - 1, n));
   if (n === pageAt) return;
   pageAt = n;
+  // The page you left it on comes back the next time.
+  if (!PRIVATE) try { localStorage.setItem('sitesPage', n); } catch (e) {}
   const strip = document.querySelector('#tiles .strip');
   if (!strip) return;
   strip.style.transform = 'translateX(' + (-100 * n) + '%)';
