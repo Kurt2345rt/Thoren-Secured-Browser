@@ -51,14 +51,18 @@ pub fn show(core: &ICoreWebView2, url: &str, status: COREWEBVIEW2_WEB_ERROR_STAT
 }
 
 /// With the engine's error page off, a page whose process died would stay blank, so it is loaded
-/// again. Not twice in half a minute: a page that keeps crashing is left alone.
-pub fn watch_crashes(core: &ICoreWebView2) {
+/// again. Not twice in half a minute: a page that keeps crashing is left alone. When the main engine
+/// process itself is gone every page is grey and only starting Thoren again helps.
+pub fn watch_crashes(core: &ICoreWebView2, proxy: tao::event_loop::EventLoopProxy<crate::Ev>) {
     let mut last: Option<std::time::Instant> = None;
     let handler = webview2_com::ProcessFailedEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, args: Option<ICoreWebView2ProcessFailedEventArgs>| {
         let (Some(sender), Some(args)) = (sender, args) else { return Ok(()) };
         let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
         unsafe { args.ProcessFailedKind(&mut kind)? };
-        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED && last.is_none_or(|t| t.elapsed().as_secs() > 30) {
+        thoren_core::log::write(format!("Thoren Browser: a part of the page engine stopped (kind {})", kind.0));
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+            let _ = proxy.send_event(crate::Ev::EngineDied);
+        } else if (kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED) && last.is_none_or(|t| t.elapsed().as_secs() > 15) {
             last = Some(std::time::Instant::now());
             unsafe { sender.Reload()? };
         }

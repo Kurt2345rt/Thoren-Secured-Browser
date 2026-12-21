@@ -183,11 +183,11 @@ form #voice { width: 40px; padding: 0; flex: none; display: flex; align-items: c
 form #voice:hover { background: var(--hover); }
 form #voice:hover svg { color: var(--text); }
 
-#tiles { --tg: 6px; position: relative; width: min(960px, 94vw); margin-top: 30px; padding: 4px 0; overflow: hidden; }
+#tiles { --tgx: 6px; --tgy: 2px; position: relative; width: min(960px, 94vw); margin-top: 30px; padding: 4px 0; overflow: hidden; }
 #tiles.moving { overflow: visible; }
 /* The sites sit on pages of at most three rows; the strip slides from one to the next. */
 #tiles .strip { display: flex; align-items: flex-start; transition: transform 560ms cubic-bezier(.22, .8, .2, 1); }
-#tiles .pg { flex: none; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: var(--tg); opacity: 0; transform: scale(.93); transition: opacity 380ms, transform 560ms cubic-bezier(.22, .8, .2, 1); }
+#tiles .pg { flex: none; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: var(--tgy) var(--tgx); opacity: 0; transform: scale(.93); transition: opacity 380ms, transform 560ms cubic-bezier(.22, .8, .2, 1); }
 #tiles .pg.on { opacity: 1; transform: none; }
 #tiles .pg.go .tile { animation: tileIn 520ms cubic-bezier(.22, .8, .2, 1) both; animation-delay: calc(var(--n) * 26ms); }
 @keyframes tileIn { from { opacity: 0; transform: translateY(20px) scale(.88); } }
@@ -303,7 +303,7 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
   body[class] .brand img { width: 56px; height: 56px; }
   body[class] .brand h1 { font-size: 33px; }
   body[class] form { flex: none; height: 58px; border-radius: 29px; }
-  body[class] #tiles { margin: 40px 0 6px; --tg: 18px; }
+  body[class] #tiles { margin: 30px 0 4px; --tgx: 14px; --tgy: 4px; }
   body[class] #tdots { margin-bottom: 24px; }
   body[class] .stats { flex: none; display: flex; width: auto; gap: 0; margin-top: auto; padding: 8px 6px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-soft); }
   body.scenic:not(.live) .stats { backdrop-filter: blur(14px); }
@@ -910,7 +910,7 @@ function render() {
 /* ---- pages of sites: three rows each, however many fit across */
 let pageAt = (() => { try { return Math.max(0, +localStorage.getItem('sitesPage') || 0); } catch (e) { return 0; } })(), pages = 1, lastCount = -1, wheelAt = 0;
 function perPage() {
-  const box = $('tiles'), gap = parseFloat(getComputedStyle(box).getPropertyValue('--tg')) || 6;
+  const box = $('tiles'), gap = parseFloat(getComputedStyle(box).getPropertyValue('--tgx')) || 6;
   const width = box.clientWidth || Math.min(960, innerWidth * 0.94);
   return Math.max(1, Math.floor((width + gap) / (92 + gap))) * 3;
 }

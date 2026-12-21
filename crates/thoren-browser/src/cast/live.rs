@@ -8,7 +8,7 @@
 use std::collections::VecDeque;
 use std::io;
 use std::net::{IpAddr, UdpSocket};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -20,8 +20,22 @@ pub const NAMESPACE: &str = "urn:x-cast:com.google.cast.webrtc";
 /// Google's mirroring players: with a picture, and for sound alone.
 const PICTURE_APP: &str = "0F5096E8";
 const SOUND_APP: &str = "85CDB22F";
-/// How far behind the device plays, so that a lost piece can still be sent again.
-const DELAY_MS: u16 = 150;
+/// How far behind the device plays, so that a lost piece can still be sent again. A shorter delay
+/// reacts sooner but has less time to mend a lost piece; the setting "Cast delay" chooses.
+static DELAY_MS: AtomicU16 = AtomicU16::new(150);
+
+pub fn set_delay(choice: &str) {
+    DELAY_MS.store(delay_for(choice), Ordering::Relaxed);
+}
+
+fn delay_for(choice: &str) -> u16 {
+    match choice {
+        "lowest" => 50,
+        "fast" => 90,
+        "smooth" => 300,
+        _ => 150,
+    }
+}
 /// What fits in one network packet beside the headers.
 const MOST_PAYLOAD: usize = 1472 - 23;
 /// Frames kept in case the device asks for them again.
@@ -78,7 +92,7 @@ impl Offer {
             .enumerate()
             .map(|(index, s)| {
                 let mut o = json!({
-                    "index": index, "rtpProfile": "cast", "ssrc": s.ssrc, "targetDelay": DELAY_MS,
+                    "index": index, "rtpProfile": "cast", "ssrc": s.ssrc, "targetDelay": DELAY_MS.load(Ordering::Relaxed),
                     "aesKey": hex(&s.key), "aesIvMask": hex(&s.mask), "receiverRtcpEventLog": false,
                 });
                 // These two numbers are the ones every receiver understands, older TVs included.
@@ -120,6 +134,61 @@ struct Frame {
     number: u32,
     packets: Vec<Vec<u8>>,
     resent: Instant,
+    /// When its packets were made, to see how long the device took to say it has them all.
+    made: Instant,
+}
+
+/// A running total of milliseconds: how many, the sum and the worst.
+#[derive(Default, Clone, Copy)]
+struct Acc {
+    n: u32,
+    sum: f64,
+    max: f64,
+}
+
+impl Acc {
+    fn add(&mut self, ms: f64) {
+        self.n += 1;
+        self.sum += ms;
+        self.max = self.max.max(ms);
+    }
+
+    /// "average / worst", or a dash when nothing was measured.
+    fn text(&self) -> String {
+        if self.n == 0 { "-".into() } else { format!("{:.1} / {:.1}", self.sum / f64::from(self.n), self.max) }
+    }
+}
+
+/// What the last few seconds of casting took, stage by stage. Where the picture is made on this
+/// side (the page that records the screen), the milliseconds are reported along with each frame.
+#[derive(Default)]
+struct Stats {
+    pictures: u32,
+    /// From the screen making the picture to the encoder handing it back.
+    captured_to_encoded: Acc,
+    encoding: Acc,
+    /// Cutting into packets and scrambling, including any wait for the lock.
+    packing: Acc,
+    /// From the first packet to the last, pacing included.
+    sending: Acc,
+    /// From the packets being made to the device saying it has the whole frame. This is the way
+    /// there and back, not the time until it is on the screen.
+    acknowledged: Acc,
+    sounds: u32,
+    sound_packing: Acc,
+    sound_sending: Acc,
+    resent: u32,
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+/// The numbers are always kept; they are written to the log only for a test build, or when
+/// THOREN_CAST_TIMING is set.
+fn timing_logged() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| cfg!(debug_assertions) || std::env::var_os("THOREN_CAST_TIMING").is_some())
 }
 
 struct Track {
@@ -136,11 +205,14 @@ struct Track {
     /// The time mark of the last frame, and when it was sent.
     last: Option<(u32, Instant)>,
     kept: VecDeque<Frame>,
+    /// The newest frame the device said it has, and how long each such answer took.
+    acked: Option<u32>,
+    acks: Vec<f64>,
 }
 
 impl Track {
     fn new(s: &Setup, theirs: u32) -> Track {
-        Track { video: s.video, ssrc: s.ssrc, theirs, cipher: Aes128::new(&s.key.into()), mask: s.mask, sequence: 0, next: 0, packets_sent: 0, bytes_sent: 0, last: None, kept: VecDeque::new() }
+        Track { video: s.video, ssrc: s.ssrc, theirs, cipher: Aes128::new(&s.key.into()), mask: s.mask, sequence: 0, next: 0, packets_sent: 0, bytes_sent: 0, last: None, kept: VecDeque::new(), acked: None, acks: Vec::new() }
     }
 
     fn rate(&self) -> f64 {
@@ -183,7 +255,7 @@ impl Track {
             })
             .collect();
         self.last = Some((time, Instant::now()));
-        self.kept.push_back(Frame { number, packets: packets.clone(), resent: Instant::now() });
+        self.kept.push_back(Frame { number, packets: packets.clone(), resent: Instant::now(), made: Instant::now() });
         if self.kept.len() > KEPT {
             self.kept.pop_front();
         }
@@ -222,6 +294,13 @@ impl Track {
         let mut out = Vec::new();
         let latest = self.next.wrapping_sub(1);
         let done = latest.wrapping_sub(u32::from((latest as u8).wrapping_sub(checkpoint)));
+        // The device says it has everything up to `done`: how long that took for the newest of them.
+        if self.video && self.acked != Some(done) {
+            if let Some(f) = self.kept.iter().find(|f| f.number == done) {
+                self.acks.push(ms(f.made.elapsed()));
+            }
+            self.acked = Some(done);
+        }
         for entry in lost.chunks_exact(4) {
             let number = done.wrapping_add(u32::from(entry[0].wrapping_sub(checkpoint)));
             let first = u16::from_be_bytes([entry[1], entry[2]]);
@@ -274,7 +353,11 @@ pub struct Mirror {
     wants_picture: AtomicBool,
     heard: AtomicBool,
     stopped: AtomicBool,
+    stats: Mutex<Stats>,
 }
+
+/// Packets sent in one go before a short rest, so Wi-Fi is not given a whole picture at once.
+const BURST: usize = 20;
 
 impl Mirror {
     /// Starts sending to what the device answered with.
@@ -295,7 +378,7 @@ impl Mirror {
         let socket = UdpSocket::bind(("0.0.0.0", 0))?;
         socket.connect((device, port))?;
         socket.set_read_timeout(Some(Duration::from_millis(20)))?;
-        let mirror = Arc::new(Mirror { socket, tracks: Mutex::new(tracks), started: Instant::now(), wants_picture: AtomicBool::new(true), heard: AtomicBool::new(false), stopped: AtomicBool::new(false) });
+        let mirror = Arc::new(Mirror { socket, tracks: Mutex::new(tracks), started: Instant::now(), wants_picture: AtomicBool::new(true), heard: AtomicBool::new(false), stopped: AtomicBool::new(false), stats: Mutex::new(Stats::default()) });
         let theirs = mirror.clone();
         std::thread::spawn(move || theirs.attend());
         Ok(mirror)
@@ -305,7 +388,12 @@ impl Mirror {
     fn attend(&self) {
         let mut packet = [0u8; 2048];
         let mut reported = Instant::now() - Duration::from_secs(1);
+        let mut summed = Instant::now();
         while !self.stopped.load(Ordering::Relaxed) {
+            if summed.elapsed() >= Duration::from_secs(5) {
+                self.sum_up(ms(summed.elapsed()) / 1000.0);
+                summed = Instant::now();
+            }
             if reported.elapsed() >= Duration::from_millis(500) {
                 reported = Instant::now();
                 let reports: Vec<Vec<u8>> = self.tracks.lock().unwrap().iter().filter_map(|t| t.report(SystemTime::now())).collect();
@@ -325,29 +413,82 @@ impl Mirror {
                     }
                 }
             }
+            if !again.is_empty() {
+                self.stats.lock().unwrap().resent += again.len() as u32;
+            }
             self.send(&again);
         }
     }
 
+    /// Takes in the device's answers of the last seconds, and writes the stage times to the log.
+    fn sum_up(&self, seconds: f64) {
+        let acks: Vec<f64> = self.tracks.lock().unwrap().iter_mut().flat_map(|t| std::mem::take(&mut t.acks)).collect();
+        let mut s = self.stats.lock().unwrap();
+        for a in acks {
+            s.acknowledged.add(a);
+        }
+        let done = std::mem::take(&mut *s);
+        drop(s);
+        if timing_logged() && done.pictures + done.sounds > 0 {
+            thoren_core::log::write(format!(
+                "Thoren Browser: cast timing over {seconds:.0} s, milliseconds as average / worst: {} pictures ({:.0} a second): screen to encoded {}, encoding {}, packing {}, sending {}, device has the frame {}; {} sound pieces: packing {}, sending {}; {} packets sent again",
+                done.pictures,
+                f64::from(done.pictures) / seconds,
+                done.captured_to_encoded.text(),
+                done.encoding.text(),
+                done.packing.text(),
+                done.sending.text(),
+                done.acknowledged.text(),
+                done.sounds,
+                done.sound_packing.text(),
+                done.sound_sending.text(),
+                done.resent,
+            ));
+        }
+    }
+
     fn send(&self, packets: &[Vec<u8>]) {
+        self.send_in_bursts(packets, BURST);
+    }
+
+    fn send_in_bursts(&self, packets: &[Vec<u8>], burst: usize) {
         for (i, p) in packets.iter().enumerate() {
             let _ = self.socket.send(p);
             // A large picture is spread out a little, so Wi-Fi is not given it all at once.
-            if i % 20 == 19 {
+            if i % burst == burst - 1 {
                 std::thread::sleep(Duration::from_millis(1));
             }
         }
     }
 
-    /// One frame from the recorder: a VP8 picture, or 20 ms of Opus sound.
-    pub fn frame(&self, video: bool, key: bool, data: &[u8]) {
+    /// One frame from the recorder: a VP8 picture, or 20 ms of Opus sound. `page` is what the
+    /// recording page measured for a picture: milliseconds from the screen to the encoded frame,
+    /// and the encoding itself.
+    pub fn frame(&self, video: bool, key: bool, data: &[u8], page: Option<(f64, f64)>) {
+        let start = Instant::now();
         let packets = {
             let mut tracks = self.tracks.lock().unwrap();
             let Some(t) = tracks.iter_mut().find(|t| t.video == video) else { return };
             let time = if video { (self.started.elapsed().as_secs_f64() * 90_000.0) as u32 } else { t.next.wrapping_mul(SOUND_STEP) };
             t.frame(key, time, data)
         };
+        let packed = start.elapsed();
         self.send(&packets);
+        let sending = start.elapsed().saturating_sub(packed);
+        let mut s = self.stats.lock().unwrap();
+        if video {
+            s.pictures += 1;
+            s.packing.add(ms(packed));
+            s.sending.add(ms(sending));
+            if let Some((lag, encoding)) = page {
+                s.captured_to_encoded.add(lag);
+                s.encoding.add(encoding);
+            }
+        } else {
+            s.sounds += 1;
+            s.sound_packing.add(ms(packed));
+            s.sound_sending.add(ms(sending));
+        }
     }
 
     /// True once when the recorder should make a whole picture.
@@ -385,6 +526,64 @@ mod tests {
         let mut data = bytes("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51");
         scramble(&cipher, &mask, 0, &mut data);
         assert_eq!(data, bytes("874d6191b620e3261bef6864990db6ce9806f66b7970fdff8617187bb9fffdff"));
+    }
+
+    /// What the sending side costs per frame on this PC, with the packets going to a socket on
+    /// this PC (so the network itself is left out): `cargo test -p thoren-browser sending_costs --release -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement, not a check"]
+    fn sending_costs() {
+        let receiver = UdpSocket::bind("127.0.0.1:0").unwrap();
+        receiver.set_read_timeout(Some(Duration::from_millis(500))).unwrap();
+        let at = receiver.local_addr().unwrap();
+        let drain = std::thread::spawn(move || {
+            let (mut buffer, mut count) = ([0u8; 2048], 0u32);
+            while receiver.recv(&mut buffer).is_ok() {
+                count += 1;
+            }
+            count
+        });
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket.connect(at).unwrap();
+        let mirror = Mirror { socket, tracks: Mutex::new(vec![track(true), track(false)]), started: Instant::now(), wants_picture: AtomicBool::new(true), heard: AtomicBool::new(false), stopped: AtomicBool::new(false), stats: Mutex::new(Stats::default()) };
+        let measure = |label: &str, size: usize, key: bool, video: bool, burst: usize| {
+            let data = vec![7u8; size];
+            let (mut pack, mut send) = (Acc::default(), Acc::default());
+            for _ in 0..60 {
+                let t = Instant::now();
+                let packets = {
+                    let mut tracks = mirror.tracks.lock().unwrap();
+                    let t = tracks.iter_mut().find(|t| t.video == video).unwrap();
+                    t.frame(key, 0, &data)
+                };
+                pack.add(ms(t.elapsed()));
+                let t = Instant::now();
+                mirror.send_in_bursts(&packets, burst);
+                send.add(ms(t.elapsed()));
+            }
+            println!("{label:<34} packing {:>13} ms   sending {:>13} ms   ({} packets)", pack.text(), send.text(), size.div_ceil(MOST_PAYLOAD).max(1));
+        };
+        println!("average / worst over 60 frames");
+        // The first picture must be a whole one.
+        mirror.tracks.lock().unwrap()[0].frame(true, 0, &[0; 10]);
+        for burst in [20, 40, 1_000_000] {
+            let name = if burst == 1_000_000 { "no rests".to_string() } else { format!("a rest every {burst} packets") };
+            println!("-- {name}");
+            measure("whole picture, 150 KB", 150_000, true, true, burst);
+            measure("next picture, 25 KB", 25_000, false, true, burst);
+        }
+        measure("20 ms of sound", 320, true, false, BURST);
+        drop(mirror);
+        println!("packets that reached the socket: {}", drain.join().unwrap());
+    }
+
+    #[test]
+    fn the_cast_delay_follows_the_setting() {
+        assert_eq!((delay_for("lowest"), delay_for("fast"), delay_for("balanced"), delay_for("smooth")), (50, 90, 150, 300));
+        assert_eq!(delay_for("something else"), 150, "an unknown choice keeps the usual delay");
+        set_delay("fast");
+        assert_eq!(DELAY_MS.load(Ordering::Relaxed), 90);
+        set_delay("balanced");
     }
 
     fn track(video: bool) -> Track {

@@ -24,12 +24,15 @@ pub const SCRIPT: &str = r#"
   const send = (m) => { try { window.ipc.postMessage(JSON.stringify(m)); } catch (error) {} };
   addEventListener('mouseover', (e) => {
     if (!e.isTrusted) return;
-    const a = e.composedPath().find((n) => n.tagName === 'A' && typeof n.href === 'string' && n.href) || null;
+    let a = e.composedPath().find((n) => n.tagName === 'A' && typeof n.href === 'string' && n.href) || null;
+    // A link to the site you are already on cannot lead you astray.
+    const site = (h) => h.split('.').slice(-2).join('.');
+    try { if (a && a.hostname && site(a.hostname) === site(location.hostname)) a = null; } catch (error) {}
     if (a === over) return;
     if (over) send({ cmd: 'link-leave' });
     over = a;
     clearTimeout(timer);
-    if (a) timer = setTimeout(() => { if (fresh(a.href)) send({ cmd: 'link-check', url: a.href.slice(0, 2000), text: (a.innerText || a.textContent || '').trim().slice(0, 200) }); }, 400);
+    if (a) timer = setTimeout(() => { if (fresh(a.href)) send({ cmd: 'link-check', url: a.href.slice(0, 2000), text: (a.innerText || a.textContent || '').trim().slice(0, 200), focused: document.hasFocus() }); }, 400);
   }, true);
   const highlighted = () => {
     const t = String(getSelection()).trim();
@@ -40,7 +43,7 @@ pub const SCRIPT: &str = r#"
     // Held a moment, so a selection still being dragged does not ask anything. It speaks up only when
     // something is wrong, like pointing at a link. The full card opens from Check link.
     clearTimeout(pickTimer);
-    pickTimer = setTimeout(() => { if (String(getSelection()).trim() === t && fresh(t)) send({ cmd: 'link-check', url: /^https?:/i.test(t) ? t : 'https://' + t, text: '' }); }, 700);
+    pickTimer = setTimeout(() => { if (String(getSelection()).trim() === t && fresh(t)) send({ cmd: 'link-check', url: /^https?:/i.test(t) ? t : 'https://' + t, text: '', focused: document.hasFocus() }); }, 700);
   };
   addEventListener('mouseup', (e) => { if (e.isTrusted) setTimeout(highlighted, 30); }, true);
   addEventListener('keyup', (e) => { if (e.isTrusted && e.shiftKey) highlighted(); }, true);
@@ -296,6 +299,48 @@ impl App {
         let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons});
         let x = self.edge() + self.left_w() + 8.0;
         self.show_overlay(Mode::LinkTip, x, h - self.edge() - 108.0, 380.0, 100.0, format!("showLink({o})"));
+        // The page had the keyboard, so it keeps it: a highlight stays blue and Ctrl+C still copies it.
+        if v.get("focused").and_then(Value::as_bool).unwrap_or(false) {
+            self.focus_content();
+        }
+    }
+
+    /// A pop-up was stopped. Say so once in a while, and offer to let it through after a check.
+    pub(crate) fn ask_about_popup(&mut self, tab: u32, url: &str) {
+        if tab != self.active || !crate::store::is_web_url(url) || !matches!(self.mode, Mode::None | Mode::LinkTip) || crate::family::window_is_kid() {
+            return;
+        }
+        let Some(i) = self.tab_index(tab) else { return };
+        let page = crate::shields::host_of(&self.tabs[i].url);
+        let key = web::registrable(&page);
+        if key.is_empty() || self.pop_asked.as_ref().is_some_and(|(k, t)| *k == key && t.elapsed() < std::time::Duration::from_secs(60)) {
+            return;
+        }
+        self.pop_asked = Some((key, std::time::Instant::now()));
+        let to = crate::shields::host_of(url);
+        let text = format!("{page} tried to open {to} in a new window. Thoren stopped it. If you trust this site, the address is checked first and then opens.");
+        self.ask_bar("Pop-up blocked", &text, &[("pop-once", "Allow once"), ("pop-trust", "Always trust"), ("close", "Keep blocking")]);
+    }
+
+    /// The answer to that question. The address is scanned before anything opens.
+    pub(crate) fn popup_answer(&mut self, act: &str) {
+        let Some(i) = self.tab_index(self.active) else { return };
+        let (url, private) = (std::mem::take(&mut self.tabs[i].redirect), self.tabs[i].private);
+        self.tabs[i].redirects = 0;
+        self.hide_overlay(false);
+        if crate::store::is_web_url(&url) && !pages::is_internal(&url) {
+            let verdict = judge(&url, "", &self.nav.blocked);
+            if verdict.level == 2 {
+                let why = verdict.reasons.first().cloned().unwrap_or_default();
+                self.ask_bar("Not opened", &format!("Thoren checked {} first and it looks dangerous. {why}", verdict.host), &[("close", "OK")]);
+            } else {
+                if act == "pop-trust" {
+                    self.set_site_redirects(false);
+                }
+                self.open_tab(&url, private);
+            }
+        }
+        self.push_state();
     }
 
     /// A click on the lock in the address bar: what is known about the site you are on, with

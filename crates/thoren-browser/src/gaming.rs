@@ -111,7 +111,7 @@ impl App {
 
     /// The sidebar is on: with gaming mode, or by its own switch in Settings (off unless chosen).
     pub(crate) fn side_active(&self) -> bool {
-        self.gaming_on() || self.settings.b("side_on")
+        (self.gaming_on() && !self.settings.b("gx_side_hidden")) || self.settings.b("side_on")
     }
 
     /// Gaming mode is on and the limiters apply right now.

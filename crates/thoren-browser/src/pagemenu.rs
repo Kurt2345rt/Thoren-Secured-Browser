@@ -87,7 +87,7 @@ pub const SCRIPT: &str = r#"
       if (!v) return;
       if (!floating) {
         floating = castButton('20');
-        floating.style.cssText = 'position:fixed;z-index:2147483647;width:36px;height:36px;border:0;border-radius:8px;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;';
+        floating.style.cssText = 'all:initial;position:fixed;z-index:2147483647;box-sizing:border-box;width:36px;height:36px;border:1px solid rgba(255,255,255,.22);border-radius:10px;background:rgba(24,26,32,.82);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0;opacity:.92;box-shadow:0 2px 8px rgba(0,0,0,.35);outline:none;';
       }
       const home = document.fullscreenElement && document.fullscreenElement.tagName !== 'VIDEO' ? document.fullscreenElement : document.documentElement;
       if (floating.parentNode !== home) home.appendChild(floating);

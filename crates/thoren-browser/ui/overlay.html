@@ -753,12 +753,14 @@ const brand = (name, close) => '<div class="brand"><img src="/logo.png" alt=""><
   (close ? '<button class="sfx" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : '') + '</div>';
 // A question or a warning: the words, then its buttons on their own strip.
 const note = (name, title, body, foot, sign) => '<div class="nt"><div class="nin">' + brand(name) + '<div class="nhead">' + (sign || '') + '<div class="ntitle">' + esc(title) + '</div></div>' + body + '</div><div class="nfoot">' + foot + '</div></div>';
+// The window may still be changing size when the words go in, so the height is measured again a moment later.
+const fitAsk = () => { const send = () => { const c = $('ask').firstElementChild; if (c) post({ cmd: 'ask-height', h: c.offsetHeight + 2 }); }; send(); setTimeout(send, 90); };
 window.showAsk = (o) => {
   mode = 'ask'; show('ask');
   $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>' + (o.pick || []).filter((p) => p.items.length).map((p) => '<div class="pk"><b>' + esc(p.label) + '</b>' + [''].concat(p.items).map((n, i) => '<label class="po" title="' + esc(n || 'Default') + '"><input type="radio" name="pick-' + p.key + '" value="' + esc(n) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(n || 'Default (set in Windows)') + '</span></label>').join('') + '</div>').join('') + (o.check ? '<label class="never"><input type="checkbox" id="askchk"> ' + esc(o.check) + '</label>' : ''),
     o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : /-never$/.test(b.cmd) ? ' quiet' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
   // The window is made as tall as the words need.
-  post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
+  fitAsk();
 };
 // The card behind the Update button.
 window.showUpdate = (o) => {
@@ -774,7 +776,7 @@ window.showUpdate = (o) => {
     '<p class="ntext">' + esc(words) + '</p>' + (o.can ? '<label class="never"><input type="checkbox" id="autoup"' + (o.auto ? ' checked' : '') + '> Update automatically from now on</label>' : ''),
     '<button class="nlink" data-cmd="update-notes">What\'s new</button><button class="nbtn" data-cmd="close">Later</button>' + main);
   if (o.can) $('autoup').onchange = (e) => { if (e.isTrusted) post({ cmd: 'update-auto', value: e.target.checked }); };
-  post({ cmd: 'ask-height', h: $('ask').firstElementChild.offsetHeight + 2 });
+  fitAsk();
 };
 $('ask').addEventListener('click', (e) => { const b = e.target.closest('[data-cmd]'); if (b && e.isTrusted) post({ cmd: b.dataset.cmd, check: !!($('askchk') && $('askchk').checked), mic: (document.querySelector('input[name=pick-mic]:checked') || {}).value || '', cam: (document.querySelector('input[name=pick-cam]:checked') || {}).value || '' }); });
 const SHIELD = ['M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM12 8v5M12 16.500h.01', 'M12 3l8 3v6c0 5-3.500 8-8 9-4.500-1-8-4-8-9V6zM9 9.500l6 6M15 9.500l-6 6'];

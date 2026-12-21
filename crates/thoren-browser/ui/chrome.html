@@ -109,6 +109,7 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #addr { text-overflow: ellipsis; }
 #zoomchip { display: none; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--hover); color: var(--sub); font-size: 11.5px; font-weight: 600; }
 #zoomchip.show { display: block; }
+#castbtn.casting { color: var(--accent); }
 #bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #bat:hover { background: var(--hover); }
 #who { padding: 0; }
@@ -287,7 +288,8 @@ document.addEventListener('load', (e) => {
   <button id="gxside" class="icon" title="Expand or collapse the sidebar"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
   <button id="bmk" class="icon" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
   <button id="bat" title="Battery"><svg viewBox="0 0 24 24"><rect x="2.500" y="7.500" width="16" height="9" rx="2"/><path d="M21 10.500v3"/><rect class="lvl" id="batlvl" x="4" y="9" width="13" height="6" rx="1"/></svg><span id="batv"></span></button>
-  <button id="castbtn" class="icon" title="Casting: click to see or stop" style="display:none;color:var(--accent)"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
+  <button id="castbtn" class="icon" title="Cast to a TV or speaker"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
+  <button id="ext" class="icon" title="Extensions"><svg viewBox="0 0 24 24"><path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/></svg></button>
     <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
   <button id="who" class="icon" title="Profiles"><span></span></button>
@@ -509,7 +511,10 @@ function render() {
   document.body.dataset.tabs = S.settings.tab_style; document.body.dataset.xshow = S.settings.close_button;
   $('shields').style.display = S.settings.show_shields_btn ? '' : 'none';
   $('pwkey').style.display = S.logins ? '' : 'none';
-  $('castbtn').style.display = S.casting ? '' : 'none';
+  $('castbtn').style.display = S.settings.show_cast_btn === false ? 'none' : '';
+  $('castbtn').classList.toggle('casting', !!S.casting);
+  $('castbtn').title = S.casting ? 'Casting: click to see or stop' : 'Cast to a TV or speaker';
+  $('ext').style.display = S.settings.show_extensions_btn === false ? 'none' : '';
   /* Only a laptop has a battery to show. */
   const bat = S.battery;
   $('bat').style.display = bat ? 'flex' : 'none';
@@ -905,6 +910,7 @@ function shieldShows(n, tab) {
 $('pwkey').onclick = () => { const r = $('pwkey').getBoundingClientRect(); post({ cmd: 'passwords', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('tsearch').onclick = () => post({ cmd: 'tabsearch' });
 $('castbtn').onclick = () => post({ cmd: 'cast' });
+$('ext').onclick = () => post({ cmd: 'ext-btn' });
 $('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cmd: 'power', x: r.right, y: r.bottom + 6 }); };
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });

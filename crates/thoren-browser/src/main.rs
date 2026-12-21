@@ -191,6 +191,8 @@ pub enum Ev {
     PageClose(u32),
     /// One of the browser's own views or a page was given the keyboard (usually by a click).
     ClickedAway,
+    /// The engine that draws every page stopped.
+    EngineDied,
     /// A tab or a sidebar app was given the keyboard.
     PageFocused(u32),
     /// The sidebar's cleaner finished.
@@ -266,6 +268,10 @@ pub enum Ev {
     PageCode(u32, String, String),
     /// The installed extensions, for the settings tab that asked.
     Extensions(u32, Value),
+    /// An extension downloaded from a store and checked, or why not: the tab that asked.
+    ExtensionFile(u32, Result<PathBuf, String>),
+    /// "Add to Chrome" was pressed on a store page: the tab, the store and the extension's id.
+    StoreInstall(u32, &'static str, String),
     /// Weather, headlines and city search results for the new tab page.
     Weather(String, Value),
     News(String, Value),
@@ -581,6 +587,14 @@ struct App {
     blocked_before: u64,
     /// 0: the last run ended normally. 1: it did not, and the question is waiting. 2: asked.
     crash_offer: u8,
+    /// How many checks in a row found the page not where it should be.
+    heal_misses: u8,
+    engine_restarting: bool,
+    /// The site a pop-up question was last asked for, and when.
+    pop_asked: Option<(String, Instant)>,
+    /// The extension a store page offered, as (store, id), and the one last offered.
+    ext_offer: Option<(&'static str, String)>,
+    ext_seen: String,
     blocked_saved: u64,
     media_pick: std::collections::HashMap<String, (String, String)>,
     /// The tab where you are choosing an element to block.
@@ -1074,7 +1088,7 @@ impl App {
                     let _ = p3.send_event(Ev::OpenFile(id, vec![path]));
                     return NewWindowResponse::Deny;
                 }
-                let how = guard::Move { new_window: true, sized: features.size.is_some(), clicked: nav_w.tabs.was_clicked(id, &u), just_opened: false };
+                let how = guard::Move { new_window: true, sized: features.size.is_some(), clicked: nav_w.tabs.was_clicked(id, &u) || nav_w.tabs.acted_within(id, Duration::from_millis(1500)), just_opened: false };
                 nav_w.tabs.opening(id);
                 if shared_w.stops(&nav_w.tabs.source(id), &u, how) {
                     let _ = p3.send_event(Ev::RedirectBlocked(id, u));
@@ -1100,6 +1114,13 @@ impl App {
             .with_download_started_handler(move |u, path| {
                 if nav_d.kid.read().unwrap().as_ref().is_some_and(|(rules, _)| !rules.downloads) {
                     let _ = p6.send_event(Ev::KidBlocked(id, u, "download"));
+                    return false;
+                }
+                // "Add to Chrome" on a store page: the engine starts a download of its own that can
+                // never finish here, and it would sit in the list as a failed or blocked file. Thoren
+                // stops it and does the install itself: gets the extension, checks it, asks, adds it.
+                if let Some((store, extension)) = extensions::store_install_link(&u) {
+                    let _ = p6.send_event(Ev::StoreInstall(id, store, extension));
                     return false;
                 }
                 // Thoren's own first layer: refused at once, before anything is saved.
@@ -1176,7 +1197,7 @@ impl App {
         let language = pagemenu::LANGUAGES.iter().find(|(c, _)| *c == self.settings.s("translate_to")).map_or("English", |(_, n)| *n);
         pagemenu::watch(&core, id, language.to_string(), self.proxy.clone());
         watch_failures(&core, id, self.nav.clone(), self.proxy.clone());
-        unreachable::watch_crashes(&core);
+        unreachable::watch_crashes(&core, self.proxy.clone());
         pagetools::guard_app_links(&core, self.proxy.clone());
         windows_host::watch_keys(&view.controller(), self.proxy.clone());
         windows_host::watch_focus(&view.controller(), self.proxy.clone());
@@ -2842,6 +2863,7 @@ impl App {
             "gaming" => self.toggle_gaming(),
             "gaming-side" => self.toggle_side_panel(),
             "cast" if !from_drawer => self.toggle_cast(),
+            "ext-btn" if !from_drawer => self.open_settings("extensions"),
             "site-info" if !from_drawer => self.site_info(),
             "voice" if !from_drawer => self.voice_typing(None),
             // window controls (the browser has no system title bar)
@@ -3077,6 +3099,8 @@ impl App {
             "pw-save" | "pw-never" if self.mode == Mode::Notice => self.password_answer(&s("cmd")),
             "pw-trust" if self.mode == Mode::Notice => self.password_trust(),
             "dl-allow" | "dl-trust" | "dl-block" if self.mode == Mode::Notice => self.download_answer(&s("cmd"), b("check")),
+            "pop-once" | "pop-trust" if self.mode == Mode::Notice => self.popup_answer(&s("cmd")),
+            "ext-store-add" | "ext-store-settings" if self.mode == Mode::Notice => self.store_answer(&s("cmd")),
             "cap-raise" | "cap-keep" if self.mode == Mode::Notice => self.cap_answer(&s("cmd"), b("check")),
             "ocr-again" if self.mode == Mode::Notice => self.start_ocr(),
             "ocr-pick" if self.mode == Mode::Ocr => self.ocr_pick(&v),
@@ -3442,6 +3466,7 @@ impl App {
                 }
             }
             Ev::PageFullscreen(id, on) => self.page_fullscreen(id, on),
+            Ev::EngineDied => self.engine_died(),
             Ev::RedirectBlocked(id, url) => self.redirect_blocked(id, url),
             // A page may close its own tab, never the whole browser.
             Ev::PageClose(id) => {
@@ -3540,6 +3565,8 @@ impl App {
             Ev::MaxHover(on) => self.strip_script(&format!("window.maxHover && maxHover({on})")),
             Ev::MaxClick => self.on_chrome(r#"{"cmd":"maximize"}"#, false),
             Ev::Extensions(tab, list) => self.tab_script(tab, &format!("window.extList && extList({list})")),
+            Ev::ExtensionFile(tab, file) => self.extension_file_ready(tab, file),
+            Ev::StoreInstall(tab, store, extension) => self.extension_from_store(tab, store, extension),
             Ev::Weather(key, value) => self.weather_arrived(key, value),
             Ev::News(key, value) => self.news_arrived(key, value),
             Ev::Places(found) => self.places_arrived(found),
@@ -3583,6 +3610,12 @@ impl App {
         if let Some(u) = t.view.url() {
             t.url = u;
         }
+        // A web store page for an extension: offer to add it here.
+        if t.url.contains("chromewebstore.google.com") || t.url.contains("chrome.google.com/webstore") || t.url.contains("microsoftedge.microsoft.com/addons") || !self.ext_seen.is_empty() {
+            let (id, url) = (t.id, t.url.clone());
+            self.offer_store_extension(id, &url);
+        }
+        let t = &mut self.tabs[i];
         t.can_back = t.view.can_go_back().unwrap_or(false) || from_home;
         t.can_fwd = t.view.can_go_forward().unwrap_or(false);
         // The tab went from Settings or History to a website, or back: the zoom follows.
@@ -3629,7 +3662,70 @@ impl App {
         }
     }
 
+    /// A page that stops short of its area, or sits off to one side, is put back. Whatever moved it
+    /// (a window that changed size while hidden, a view that missed a message), this notices.
+    fn heal_layout(&mut self) {
+        if self.window.is_minimized() || self.drawer_anim.is_some() || self.modes.slide.is_some() || self.gx.side_anim.is_some() || self.gx.slide.is_some() {
+            self.heal_misses = 0;
+            return;
+        }
+        let (w, h) = self.size();
+        if w < 2.0 || h < 2.0 {
+            return;
+        }
+        let scale = self.window.scale_factor();
+        let off = self.active_tab().and_then(|t| {
+            let (now, want) = (t.view.bounds()?, self.page_rect(t.id));
+            let (a, b) = (now.size.to_physical::<f64>(scale), want.size.to_physical::<f64>(scale));
+            let (p, q) = (now.position.to_physical::<f64>(scale), want.position.to_physical::<f64>(scale));
+            Some((a.width - b.width).abs().max((a.height - b.height).abs()).max((p.x - q.x).abs()).max((p.y - q.y).abs()))
+        });
+        // The toolbar too: a strip that has lost its width cannot be clicked.
+        let chrome_off = self.chrome.bounds().ok().map(|now| {
+            let (e, top) = (self.edge(), self.top_h());
+            let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
+            let want = rect(e, e + y, w - 2.0 * e, tall);
+            let (a, b) = (now.size.to_physical::<f64>(scale), want.size.to_physical::<f64>(scale));
+            let (p, q) = (now.position.to_physical::<f64>(scale), want.position.to_physical::<f64>(scale));
+            (a.width - b.width).abs().max((a.height - b.height).abs()).max((p.x - q.x).abs()).max((p.y - q.y).abs())
+        });
+        let off = match (off, chrome_off) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        };
+        match off {
+            Some(d) if d > 3.0 => {
+                self.heal_misses += 1;
+                if self.heal_misses >= 2 {
+                    self.heal_misses = 0;
+                    thoren_core::log::write(format!("Thoren Browser: the page was {d:.0} px out of place; put back"));
+                    self.layout();
+                    self.refit_overlay();
+                }
+            }
+            _ => self.heal_misses = 0,
+        }
+    }
+
+    /// The engine behind every page stopped. Nothing in the window can answer, so Thoren starts
+    /// again with the tabs back. Not within seconds of starting, so it can never go round for ever.
+    fn engine_died(&mut self) {
+        if self.engine_restarting || self.started.elapsed() < Duration::from_secs(20) {
+            return;
+        }
+        self.engine_restarting = true;
+        thoren_core::log::write("Thoren Browser: the page engine stopped; starting again with the tabs back");
+        self.save_session(true);
+        if let Ok(exe) = std::env::current_exe() {
+            if std::process::Command::new(exe).arg("--restore").arg(format!("--after={}", std::process::id())).spawn().is_ok() {
+                std::process::exit(0);
+            }
+        }
+    }
+
     fn tick(&mut self) {
+        self.heal_layout();
+        self.release_side();
         self.ai_auto_off();
         self.offer_main_browser();
         self.ai_reminders();
@@ -3796,7 +3892,22 @@ impl App {
     }
 }
 
+/// Waits for the program that is stopping (the engine died, and a new Thoren starts in its place).
+fn wait_for_exit(pid: u32) {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, WaitForSingleObject, PROCESS_SYNCHRONIZE};
+    unsafe {
+        if let Ok(h) = OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
+            let _ = WaitForSingleObject(h, 8000);
+            let _ = CloseHandle(h);
+        }
+    }
+}
+
 fn main() {
+    if let Some(pid) = std::env::args().find_map(|a| a.strip_prefix("--after=").and_then(|p| p.parse::<u32>().ok())) {
+        wait_for_exit(pid);
+    }
     // 1 ms timer resolution so animations step every few milliseconds instead of every 15.
     unsafe {
         windows::Win32::Media::timeBeginPeriod(1);
@@ -3913,6 +4024,7 @@ fn main() {
     };
 
     windows_host::watch_focus(&chrome.controller(), proxy.clone());
+    unreachable::watch_crashes(&chrome.webview(), proxy.clone());
 
     let shared = shields::Shared::new(settings.b("block_ads"), &settings.shields_off);
     *shared.no_scripts.write().unwrap() = settings.scripts_off.iter().cloned().collect();
@@ -4065,6 +4177,11 @@ fn main() {
         dl_ready: None,
         blocked_before: store::load_blocked_total(),
         crash_offer: 0,
+        heal_misses: 0,
+        engine_restarting: false,
+        pop_asked: None,
+        ext_offer: None,
+        ext_seen: String::new(),
         blocked_saved: 0,
         media_pick: Default::default(),
         picking: None,
@@ -4132,6 +4249,14 @@ fn main() {
         app.open_tab(&home, false);
     } else {
         app.open_tab(NEWTAB, false);
+    }
+    // Started again by itself after the engine stopped: the tabs come back without asking.
+    if std::env::args().any(|a| a == "--restore") {
+        thoren_core::log::write(format!("Thoren Browser: started again after the engine stopped (crash offer {}, first window {}, saved tabs {})", app.crash_offer, app.mark.first, store::load_crash_session().0.len()));
+    }
+    if app.crash_offer == 1 && std::env::args().any(|a| a == "--restore") {
+        app.crash_offer = 0;
+        app.restore_after_crash();
     }
     app.restoring = false;
     app.layout();

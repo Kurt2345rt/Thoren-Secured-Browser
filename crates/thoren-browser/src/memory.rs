@@ -144,6 +144,10 @@ impl Page {
     fn with(&self, act: impl FnOnce(&WebView) -> wry::Result<()>) -> wry::Result<()> {
         self.mine().map_or(Ok(()), act)
     }
+    /// Where the engine really has this page.
+    pub fn bounds(&self) -> Option<Rect> {
+        self.mine().and_then(|v| v.bounds().ok())
+    }
     pub fn set_bounds(&self, bounds: Rect) -> wry::Result<()> {
         self.with(|v| v.set_bounds(bounds))
     }
@@ -253,6 +257,7 @@ impl App {
             .build_as_child(&self.window)
             .ok()?;
         crate::windows_host::watch_keys(&view.controller(), self.proxy.clone());
+        crate::unreachable::watch_crashes(&view.webview(), self.proxy.clone());
         crate::windows_host::watch_focus(&view.controller(), self.proxy.clone());
         crate::windows_host::watch_shared_focus(&view.controller(), owner.clone(), self.proxy.clone());
         let _ = view.set_visible(false);

@@ -1820,14 +1820,20 @@
     chip.title = p ? `${p.name}, your companion` + (G.unseen > 0 ? ` (${G.unseen} new treat${G.unseen === 1 ? '' : 's'})` : need ? ' (someone needs care)' : '') : 'A wolf egg is waiting for you';
     chip.setAttribute('aria-label', chip.title);
   }
+  let off = null;
   function ensureChip() {
     if (chip) return;
     chip = document.createElement('button');
     chip.id = 'cchip'; chip.type = 'button'; chip.className = 'cchipbtn';
     chip.onclick = openPanel;
     document.body.appendChild(chip);
+    // Point at it and a small cross appears: one click turns the companion off, everywhere.
+    off = document.createElement('button');
+    off.id = 'cchipx'; off.type = 'button'; off.title = 'Turn the companion off'; off.setAttribute('aria-label', 'Turn the companion off'); off.textContent = '\u00d7';
+    off.onclick = () => { send({ cmd: 'nt-set', key: 'newtab_companion', value: false }); removeChip(); setTimeout(() => window.__refresh && __refresh(), 300); };
+    document.body.appendChild(off);
   }
-  function removeChip() { if (chip) { chip.remove(); chip = null; } if (panel) { panel.remove(); panel = null; clearInterval(idleT); } }
+  function removeChip() { if (off) { off.remove(); off = null; } if (chip) { chip.remove(); chip = null; } if (panel) { panel.remove(); panel = null; clearInterval(idleT); } }
 
   /* The page calls this after every state read. */
   async function sync(S) {

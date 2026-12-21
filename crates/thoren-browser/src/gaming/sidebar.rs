@@ -232,6 +232,14 @@ impl App {
         }
     }
 
+    /// A sidebar that is switched off lets go of its page, and with it a process and its memory.
+    pub(crate) fn release_side(&mut self) {
+        let s = &self.gx.side;
+        if s.view.is_some() && s.to == 0.0 && s.at == 0.0 && self.gx.side_anim.is_none() && s.apps.is_empty() {
+            self.gx.side.view = None;
+        }
+    }
+
     fn ensure_side(&mut self) {
         if self.gx.side.view.is_some() {
             return;
@@ -682,9 +690,8 @@ impl App {
         items.push(json!({"label": "Panel mode", "sub":radio("gx-mode", "gx_mode", &[("multitask", "Multitask (side by side)"), ("overlay", "Overlay (over the page)")])}));
         if self.gaming_on() {
             items.push(item("settings", "gaming", "Gaming settings", ""));
-        } else {
-            items.push(item("gx-hide", "", "Hide sidebar", ""));
         }
+        items.push(item("gx-hide", "", "Hide sidebar", ""));
         let (e, top) = (self.edge(), self.top_h());
         // Beside the strip of icons, never over it.
         self.show_menu(items, e + x.max(RAIL + 4.0), e + top + y);
@@ -715,10 +722,21 @@ impl App {
             "gx-size" => self.set_side_option("gx_icon_size", arg),
             "gx-mode" => self.set_side_option("gx_mode", arg),
             "gx-addpage" => self.add_current_page(),
-            "gx-hide" => self.change_setting("side_on", &json!(false)),
+            "gx-hide" => {
+                if self.gaming_on() {
+                    self.change_setting("gx_side_hidden", &json!(true));
+                } else {
+                    self.change_setting("side_on", &json!(false));
+                }
+            }
             "gx-sidebar" => {
-                let on = !self.settings.b("side_on");
-                self.change_setting("side_on", &json!(on));
+                if self.gaming_on() {
+                    let hide = !self.settings.b("gx_side_hidden");
+                    self.change_setting("gx_side_hidden", &json!(hide));
+                } else {
+                    let on = !self.settings.b("side_on");
+                    self.change_setting("side_on", &json!(on));
+                }
             }
             "gx-limits" => {
                 if !(self.gx.side.open && self.gx.side.panel == "control") {

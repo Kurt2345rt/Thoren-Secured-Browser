@@ -7,12 +7,12 @@ use serde_json::{json, Map, Value};
 use crate::store::Settings;
 
 /// Toolbar buttons that can be moved, by their ids in chrome.html.
-const BUTTONS: &[&str] = &["shields", "gx", "bmk", "dl", "who"];
+const BUTTONS: &[&str] = &["shields", "gx", "bmk", "dl", "cast", "ext", "who"];
 
 /// What a saved look remembers, and what "Restore default look" puts back.
 pub const KEYS: &[&str] = &[
     "theme", "accent", "c_bg", "c_bar", "c_tab", "c_line", "c_text", "density", "ui_font", "tab_mark", "high_contrast", "tab_style", "tab_width", "close_button",
-    "animations", "toolbar_order", "show_shields_btn", "show_bookmarks_btn", "show_downloads_btn", "show_gaming_btn", "show_profile_btn", "show_home", "newtab_background", "newtab_dim", "rgb_lights",
+    "animations", "toolbar_order", "show_shields_btn", "show_bookmarks_btn", "show_downloads_btn", "show_gaming_btn", "show_profile_btn", "show_cast_btn", "show_extensions_btn", "show_home", "newtab_background", "newtab_dim", "rgb_lights",
 ];
 
 const MOST_LOOKS: usize = 12;
@@ -35,11 +35,21 @@ fn colour(text: &str) -> Option<&str> {
 /// The buttons in your order; any you left out keep their usual place at the end.
 pub fn order(saved: &str) -> Vec<&'static str> {
     let mut all: Vec<&'static str> = Vec::new();
-    for name in saved.split(',').chain(BUTTONS.iter().copied()) {
+    for name in saved.split(',') {
         if let Some(b) = BUTTONS.iter().find(|b| **b == name) {
             if !all.contains(b) {
                 all.push(b);
             }
+        }
+    }
+    for b in BUTTONS {
+        if all.contains(b) {
+            continue;
+        }
+        // A button added later sits before the profile picture, where it is meant to be.
+        match all.iter().position(|x| *x == "who") {
+            Some(at) if matches!(*b, "cast" | "ext") => all.insert(at, b),
+            _ => all.push(b),
         }
     }
     all
@@ -99,9 +109,10 @@ pub fn css(s: &Settings) -> String {
         out.push_str("html body #toolbar .icon{width:30px;height:30px}html body #omni{height:30px}html body #omni .icon{width:26px;height:26px}html body #omni #lock{height:22px}html body.gaming #gx{box-shadow:0 0 5px #ff2d7880}html body:not(.column) #strip #newtab{width:26px;height:26px}");
     }
     // The gaps between the movable buttons and the rest stay as they were.
-    out.push_str("#toolbar>.sep{order:9}#toolbar>#gxside,#toolbar>#bat,#toolbar>#castbtn{order:20}#toolbar>#unfocus,#toolbar>#menu{order:30}#toolbar>#movegrip{order:35}#toolbar>#wc{order:40}html body.vtabs #toolbar>#wc{align-self:stretch;height:auto}");
+    out.push_str("#toolbar>.sep{order:9}#toolbar>#gxside,#toolbar>#bat{order:20}#toolbar>#unfocus,#toolbar>#menu{order:30}#toolbar>#movegrip{order:35}#toolbar>#wc{order:40}html body.vtabs #toolbar>#wc{align-self:stretch;height:auto}");
     for (at, name) in order(s.s("toolbar_order")).iter().enumerate() {
-        out.push_str(&format!("#toolbar>#{name}{{order:{}}}", 10 + at));
+        let id = if *name == "cast" { "castbtn" } else { name };
+        out.push_str(&format!("#toolbar>#{id}{{order:{}}}", 10 + at));
     }
     if !s.b("rgb_lights") {
         out.push_str("html body #neon{display:none!important}html body.gaming #gx{background:var(--hover);color:var(--accent-2);box-shadow:none}body .gxwolf .rgb,body .tagline b,body.gaming .brand h1 .gx{animation:none!important}body .tagline i{box-shadow:none}");
@@ -236,7 +247,9 @@ mod tests {
 
     #[test]
     fn toolbar_order_keeps_every_button() {
-        assert_eq!(order("dl,shields,nonsense,dl"), ["dl", "shields", "gx", "bmk", "who"]);
+        assert_eq!(order("dl,shields,nonsense,dl"), ["dl", "shields", "gx", "bmk", "cast", "ext", "who"]);
+        // Saved before the newer buttons existed: they come in before the profile picture.
+        assert_eq!(order("shields,gx,bmk,dl,who"), ["shields", "gx", "bmk", "dl", "cast", "ext", "who"]);
         assert_eq!(order(""), BUTTONS);
         assert_eq!(heights("compact"), (36.0, 38.0));
     }

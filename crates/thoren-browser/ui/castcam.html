@@ -9,7 +9,10 @@ const canvas = document.createElement('canvas');
 canvas.width = 1280;
 canvas.height = 720;
 const g = canvas.getContext('2d');
-let part = null, out = null, recorder = null, take = 0, sending = Promise.resolve();
+let part = null, out = null, recorder = null, take = 0, sending = Promise.resolve(), soundTrack = null, pictureOn = false;
+// The older way of casting records a stream made from the canvas. It is made only for a device that
+// asks for it: left running for nothing it costs the picture a whole extra copy, every frame.
+function makeOut() { if (!out) out = new MediaStream([canvas.captureStream(30).getVideoTracks()[0], soundTrack]); return out; }
 
 window.crop = (p) => { part = p; };
 
@@ -28,13 +31,27 @@ function draw(video) {
 // ---- live casting: each frame goes to the browser as soon as it is packed, and from there to the TV.
 
 let wanted = false, keyWanted = true;
+// Pictures made but not yet taken in by the browser. A late picture is worth nothing on a live
+// screen, so past a few the new ones are dropped and a whole picture is made next, which the TV
+// can start from.
+let waiting = 0;
+// For each picture in the encoder: when the screen made it, and when the encoder was given it.
+const born = new Map();
 function sender(video) {
   let queue = Promise.resolve();
   return (chunk) => {
+    let times = '';
+    if (video) {
+      const b = born.get(chunk.timestamp);
+      born.delete(chunk.timestamp);
+      if (b) { const now = performance.now(); times = '&l=' + Math.max(0, now - b.screen).toFixed(1) + '&e=' + Math.max(0, now - b.given).toFixed(1); }
+      if (waiting >= 3 && chunk.type !== 'key') { keyWanted = true; return; }
+      waiting += 1;
+    }
     const body = new Uint8Array(chunk.byteLength);
     chunk.copyTo(body);
-    const to = '/live?v=' + (video ? 1 : 0) + '&k=' + (chunk.type === 'key' ? 1 : 0);
-    queue = queue.then(() => fetch(to, { method: 'POST', body })).then((r) => r.text()).then((t) => { if (t === 'k') keyWanted = true; }).catch(() => {});
+    const to = '/live?v=' + (video ? 1 : 0) + '&k=' + (chunk.type === 'key' ? 1 : 0) + times;
+    queue = queue.then(() => fetch(to, { method: 'POST', body })).then((r) => r.text()).then((t) => { if (t === 'k') keyWanted = true; }).catch(() => {}).then(() => { if (video) waiting -= 1; });
   };
 }
 
@@ -43,10 +60,13 @@ function livePicture() {
   const encoder = new VideoEncoder({ output: sender(true), error: () => {} });
   encoder.configure({ codec: 'vp8', width: canvas.width, height: canvas.height, bitrate: 6000000, framerate: 30, latencyMode: 'realtime' });
   let frames = 0;
-  return () => {
+  return (screenTime) => {
     // Behind: skip this one rather than queue it.
     if (encoder.state !== 'configured' || encoder.encodeQueueSize > 1) return;
-    const frame = new VideoFrame(canvas, { timestamp: Math.round(performance.now() * 1000) });
+    const given = performance.now();
+    const frame = new VideoFrame(canvas, { timestamp: Math.round(given * 1000) });
+    born.set(frame.timestamp, { screen: screenTime || given, given });
+    if (born.size > 60) born.delete(born.keys().next().value);
     const keyFrame = keyWanted || frames % 300 === 0;
     keyWanted = false;
     frames += 1;
@@ -111,7 +131,8 @@ function record() {
 // Asked for only by a device that fetches the stream the older way.
 window.restart = () => {
   wanted = true;
-  if (!out) return;
+  if (!pictureOn || !soundTrack) return;
+  makeOut();
   if (recorder && recorder.state !== 'inactive') recorder.stop();
   record();
 };
@@ -132,9 +153,25 @@ window.go = async (source, p) => {
     await video.play();
     draw(video);
     const send = livePicture();
-    setInterval(() => { draw(video); send(); }, 33);
-    out = new MediaStream([canvas.captureStream(30).getVideoTracks()[0], sounds()]);
-    if (wanted) record();
+    let last = 0, ticking = false;
+    let screenTime = 0;
+    const frame = () => { draw(video); send(screenTime); last = performance.now(); screenTime = 0; };
+    // Packed the moment the screen makes a new picture, not at the next tick of a timer: that waits
+    // up to a whole frame for nothing. A still screen makes no new pictures, so one is repeated now
+    // and then to keep the TV playing. If this engine never reports pictures, the timer takes over.
+    video.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none';
+    document.body.appendChild(video);
+    if ('requestVideoFrameCallback' in video) {
+      const next = () => video.requestVideoFrameCallback((now, meta) => { ticking = true; screenTime = meta.captureTime || meta.presentationTime || now; frame(); next(); });
+      next();
+      setInterval(() => { if (ticking && performance.now() - last > 200) frame(); }, 100);
+      setTimeout(() => { if (!ticking) setInterval(frame, 33); }, 1500);
+    } else {
+      setInterval(frame, 33);
+    }
+    soundTrack = sounds();
+    pictureOn = true;
+    if (wanted) { makeOut(); record(); }
   } catch (e) {
     post({ cmd: 'failed', why: String(e) });
   }

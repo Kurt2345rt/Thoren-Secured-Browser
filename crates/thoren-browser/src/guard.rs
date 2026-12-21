@@ -67,6 +67,21 @@ fn is_sign_in(to: &str, host: &str) -> bool {
         || ["/oauth", "/authorize", "/__/auth/"].iter().any(|p| path.contains(p))
 }
 
+/// Hosts that only ever sign people in. A page there that sends the person back to the site they came
+/// from is finishing the sign-in, not advertising.
+fn is_identity(host: &str) -> bool {
+    ["accounts.google.com", "accounts.youtube.com", "login.microsoftonline.com", "login.live.com", "login.windows.net", "appleid.apple.com", "id.twitch.tv"].iter().any(|s| web::is_within(host, s))
+        || ["accounts.", "login.", "auth.", "sso.", "signin.", "id."].iter().any(|p| host.starts_with(p))
+}
+
+/// What the address of a sign-in step looks like: who asks, where the answer goes, or the answer.
+fn oauth_marks(to: &str) -> bool {
+    let Ok(u) = url::Url::parse(to) else { return false };
+    let keys: Vec<String> = u.query_pairs().map(|(k, _)| k.to_ascii_lowercase()).collect();
+    let has = |k: &str| keys.iter().any(|x| x == k);
+    has("client_id") || has("redirect_uri") || has("response_type") || has("access_token") || has("id_token") || (has("code") && has("state")) || u.fragment().is_some_and(|f| f.contains("access_token=") || f.contains("id_token="))
+}
+
 /// Is the address one that is there to advertise?
 fn is_ad_destination(from: &str, to: &str, host: &str) -> bool {
     is_redirect_network(host) || filters::is_popup_host(host) || filters::blocks(to, from, "document")
@@ -150,7 +165,7 @@ impl Guard {
             }
             return true;
         }
-        let sign_in = is_sign_in(to, &there);
+        let sign_in = is_sign_in(to, &there) || oauth_marks(to) || is_identity(&shields::host_of(from));
         // A new window is also checked against the lists' pop-up rules and for marks of advertising,
         // even after a click: a fake play or download button is how most of them are opened.
         if popups && !sign_in && (has_ad_marks(to) || filters::is_popup(to, from)) {
@@ -800,6 +815,7 @@ impl App {
     /// A redirect or pop-up was stopped. The notice goes to the page that tried it.
     pub(crate) fn redirect_blocked(&mut self, id: u32, url: String) {
         let opener = self.nav.tabs.opener(id);
+        let asked = url.clone();
         if let Some(i) = self.tab_index(opener.unwrap_or(id)) {
             self.tabs[i].redirects += 1;
             self.tabs[i].redirect = url;
@@ -809,6 +825,7 @@ impl App {
             self.close_tab(id);
         }
         self.push_state();
+        self.ask_about_popup(opener.unwrap_or(id), &asked);
     }
 
     pub(crate) fn redirect_menu(&mut self, x: f64, y: f64) {
@@ -937,6 +954,20 @@ mod tests {
         // Two numeric addresses are two sites, even when they end alike.
         assert_eq!(site("http://10.0.0.1/"), "10.0.0.1");
         assert_ne!(site("http://10.0.0.1/"), site("http://192.168.0.1/"));
+    }
+
+    #[test]
+    fn coming_back_from_a_sign_in_is_not_a_redirect_ad() {
+        let g = guard();
+        g.popups.store(true, Ordering::Relaxed);
+        // A sign-in page sending the person back to the site that asked, with no click and no known name.
+        assert!(!g.stops("https://accounts.google.com/signin/oauth", "https://play.example-game.test/callback?code=1&state=2", WINDOW));
+        assert!(!g.stops("https://accounts.google.com/signin/oauth", "https://play.example-game.test/home", HERE));
+        // A site asking for the sign-in, however it is named.
+        assert!(!g.stops("https://play.example-game.test/", "https://idp.other.test/go?client_id=a&redirect_uri=b", WINDOW));
+        // An ordinary page opening an unknown site on its own is still stopped.
+        assert!(g.stops("https://news.test/a", "https://other.test/", WINDOW));
+        assert!(!oauth_marks("https://x.test/?q=code"));
     }
 
     #[test]

@@ -39,7 +39,9 @@ pub fn record_from(hear: impl Fn(&[u8]) + Send + 'static, only: Option<u32>) -> 
         let capture = only.and_then(|pid| super::process::open(pid).ok()).or_else(|| open().ok());
         let (started, mut sent) = (Instant::now(), 0u64);
         while !theirs.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(5));
+            // Windows hands over sound in pieces of about 10 ms. Looking every 2 ms (rather than 5)
+            // takes up to 3 ms off how late a piece is picked up, for next to no work.
+            std::thread::sleep(Duration::from_millis(2));
             if let Some((_, capture)) = &capture {
                 while capture.GetNextPacketSize().is_ok_and(|n| n > 0) {
                     let (mut data, mut frames, mut flags) = (std::ptr::null_mut(), 0u32, 0u32);

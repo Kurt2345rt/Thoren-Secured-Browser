@@ -331,7 +331,17 @@ const LEVELS = [
 const levelCards = (now) => '<div class=\"levels u\" data-kw=\"protection level preset less secured default highly strict security\">' + LEVELS.map(([id, name, lead, has]) =>
   '<button class=\"level' + (now === id ? ' on' : '') + '\" data-level=\"' + id + '\" aria-pressed=\"' + (now === id) + '\"><b>' + name + '</b><span>' + lead + '</span><ul>' + has.map((h) => '<li>' + h + '</li>').join('') + '</ul><em>' + (now === id ? 'In use' : 'Use this') + '</em></button>').join('') +
   '</div>' + (now === 'custom' ? '<p class=\"lead\">You have changed some switches yourself, so none of these is marked. Pick one to set them all again.</p>' : '');
-const buttonOrder = () => [...new Set((S.settings.toolbar_order || '').split(',').concat(['shields', 'gx', 'bmk', 'dl', 'who']))].filter((b) => ['shields', 'gx', 'bmk', 'dl', 'who'].includes(b));
+const TOOLBAR_BUTTONS = ['shields', 'gx', 'bmk', 'dl', 'cast', 'ext', 'who'];
+/* Your order first; any button you have not placed yet comes in before the profile picture. */
+const buttonOrder = () => {
+  const out = (S.settings.toolbar_order || '').split(',').filter((b, i, all) => TOOLBAR_BUTTONS.includes(b) && all.indexOf(b) === i);
+  for (const b of TOOLBAR_BUTTONS) {
+    if (out.includes(b)) continue;
+    const who = out.indexOf('who');
+    if ((b === 'cast' || b === 'ext') && who >= 0) out.splice(who, 0, b); else out.push(b);
+  }
+  return out;
+};
 /* Two big pages keep their parts under tabs; older links still land on the right one. */
 const TABS = { appearance: [['themes', 'Themes'], ['studio', 'Personalization Studio'], ['newtab', 'New tab page']],
   privacy: [['security', 'Security'], ['shields', 'Shields'], ['privacy', 'Privacy'], ['sites', 'Site permissions']] };
@@ -390,7 +400,9 @@ const PAGES = {
       '<h2>Toolbar buttons</h2>' + card(
         tog('show_shields_btn', 'Shields button', 'The shield with the number of blocked items'),
         tog('show_bookmarks_btn', 'Bookmarks button', 'Opens the bookmarks panel'),
-        tog('show_downloads_btn', 'Downloads button', 'Opens the downloads panel')) +
+        tog('show_downloads_btn', 'Downloads button', 'Opens the downloads panel'),
+        tog('show_cast_btn', 'Cast button', 'Always in the toolbar: cast this page or its sound to a TV or speaker'),
+        tog('show_extensions_btn', 'Extensions button', 'Opens your extensions')) +
       '<h2>Motion</h2>' + card(tog('animations', 'Smooth animations', 'Tabs, panels and menus slide and fade. Turn off for instant changes')) +
       '<h2>New tab page</h2>' + card(
         tog('newtab_clock', 'Show clock and greeting', 'The time and date above the search box'),
@@ -412,14 +424,16 @@ const PAGES = {
     const themed = { c_bg: '--bg', c_bar: '--panel', c_tab: '--panel', c_line: '--line', c_text: '--text' };
     const inUse = (k) => { const v = getComputedStyle(document.documentElement).getPropertyValue(themed[k]).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : '#202124'; };
     const colour = (k, title, text) => row(title, text, '<input type="color" data-colour="' + k + '" aria-label="' + title + ' colour" value="' + (s[k] || inUse(k)) + '">' + (s[k] ? '<button class="btn" data-clear="' + k + '">Reset</button>' : '<span class="val">Default</span>'));
-    const names = { shields: 'Shields', gx: 'Gaming mode', bmk: 'Bookmarks', dl: 'Downloads', who: 'Profiles' };
-    const flags = { shields: 'show_shields_btn', gx: 'show_gaming_btn', bmk: 'show_bookmarks_btn', dl: 'show_downloads_btn', who: 'show_profile_btn' };
+    const names = { shields: 'Shields', gx: 'Gaming mode', bmk: 'Bookmarks', dl: 'Downloads', cast: 'Cast', ext: 'Extensions', who: 'Profiles' };
+    const flags = { shields: 'show_shields_btn', gx: 'show_gaming_btn', bmk: 'show_bookmarks_btn', dl: 'show_downloads_btn', cast: 'show_cast_btn', ext: 'show_extensions_btn', who: 'show_profile_btn' };
     const art = (d) => '<svg viewBox="0 0 24 24">' + d + '</svg>';
     const icons = {
       shields: art('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
       gx: art('<path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3M15.500 10.500v.01M17.500 12.500v.01"/>'),
       bmk: art('<path d="M6 3h12v18l-6-4-6 4z"/>'),
       dl: art('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'),
+      cast: art('<path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/>'),
+      ext: art('<path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/>'),
       who: art('<circle cx="12" cy="9" r="3.500"/><path d="M5 20c1.2-3.6 4-5 7-5s5.800 1.400 7 5"/>'),
     };
     const still = (d) => '<span class="tbfix">' + art(d) + '</span>';
@@ -428,7 +442,7 @@ const PAGES = {
       buttonOrder().filter((b) => s[flags[b]]).map((b) => '<button class="tbbtn" data-tb="' + b + '" title="' + names[b] + '" aria-label="' + names[b] + ', drag or use the arrow keys to move">' + icons[b] + '</button>').join('') +
       '</span>' + still('<path d="M4 7h16M4 12h16M4 17h16"/>') + '</div>';
     const shows = '<div class="tbshow">' + buttonOrder().map((b) => '<span class="tbchip">' + names[b] + sw(flags[b]) + '</span>').join('') + '<span class="tbchip">Home' + sw('show_home') + '</span></div>';
-    const editor = '<div class="u" data-kw="toolbar buttons order move hide show drag shields gaming bookmarks downloads profiles home"><p class="tbhint">Drag the outlined buttons left or right. Use the switches to show or hide them.</p>' + bar + shows + '</div>';
+    const editor = '<div class="u" data-kw="toolbar buttons order move hide show drag shields gaming bookmarks downloads cast extensions profiles home"><p class="tbhint">Drag the outlined buttons left or right. Use the switches to show or hide them.</p>' + bar + shows + '</div>';
     let looks = [];
     try { looks = JSON.parse(s.looks || '[]'); } catch (e) {}
     return head('Personalization Studio', 'Changes show on this page and the toolbar as you make them.') +
@@ -589,6 +603,7 @@ const PAGES = {
       : count ? row('Locked', 'Windows Hello is asked before your sites, emails and passwords are shown', '<button class="btn primary" data-pw="pw-unlock">Unlock with Windows Hello</button>') : none;
     return head('Passwords', 'Encrypted on this PC by Windows. Filled only when you click the key in the address bar, and only on the exact site they were saved on.') +
       card(tog('autofill_offer', 'Offer saved accounts when I click a sign-in box', 'A small list appears under the box. Nothing is filled until you pick one'),
+        tog('autofill_enter', 'Sign in right after filling', 'When you pick an account, the form is sent for you. Turn off to look at it first'),
         tog('save_passwords', 'Offer to save passwords', 'Thoren asks every time, and asks again when a password changes. Never in private tabs'),
         S.win ? tog('password_lock', 'Also lock filling with Windows Hello', 'Your face, finger or PIN before a password is filled in. Stays open for 5 minutes') : '') +
       (S.win ? '<h2>Password safety</h2>' + card(
@@ -617,7 +632,8 @@ const PAGES = {
       (waiting ? '<div class="note">Restart the browser to finish turning extensions on.</div>' : '') +
       (S.settings.extensions_on && !waiting ? '<h2>Installed</h2><div class="card">' + (list.length ? list.map((x) => '<div class="row u"><div class="t"><b>' + esc(x.name) + '</b><span>' + (x.on ? 'On' : 'Off') + '</span></div>' +
         (x.page && x.on ? '<button class="btn" data-ext="ext-open" data-id="' + esc(x.id) + '">Open</button>' : '') + '<button class="btn" data-ext="ext-toggle" data-id="' + esc(x.id) + '">' + (x.on ? 'Turn off' : 'Turn on') + '</button><button class="btn danger" data-ext="ext-remove" data-id="' + esc(x.id) + '">Remove</button></div>').join('') : '<div class="empty">No extensions yet.</div>') +
-        row('Add an extension', 'Pick the .zip or .crx file of the extension, or an unzipped folder that has manifest.json in it. The Add button in the Chrome Web Store cannot install into Thoren, and some extensions will not work here', '<button class="btn primary" data-pw="ext-add-file">Add .zip or .crx</button><button class="btn" data-pw="ext-add">Add folder</button>') + '</div>' : '');
+        row('Add from a store', 'Paste a link to an extension on the Chrome Web Store or Edge Add-ons. Thoren downloads it, checks that it is the publisher\'s own unchanged file, shows what it can do, and adds it. You can also open its store page and answer the question that appears', '<input class="inp" id="extLink" placeholder="https://chromewebstore.google.com/detail/..." spellcheck="false"><button class="btn primary" data-pw="ext-store">Check and add</button>') +
+        row('Add an extension', 'Pick the .zip or .crx file of the extension, or an unzipped folder that has manifest.json in it. The Add button on a Chrome Web Store or Edge Add-ons page works too: Thoren gets the extension itself, checks it and asks you first. Some extensions will not work here', '<button class="btn primary" data-pw="ext-add-file">Add .zip or .crx</button><button class="btn" data-pw="ext-add">Add folder</button>') + '</div>' : '');
   },
   search() {
     const cs = S.settings.search === 'custom';
@@ -661,6 +677,7 @@ const PAGES = {
       '<h2>Pages</h2>' + card(
         tog('force_dark_sites', 'Dark mode for websites', 'Makes light websites dark. Needs a restart'),
         S.win ? row('While casting, this PC', 'Casting sends only the sound of Thoren to the TV or speaker, not other programs. Windows cannot keep that sound for the TV and silence just Thoren, so Quiet turns this PC\'s speakers down while you cast (every program on this PC), and puts them back when you stop', seg('cast_mute', [['pc', 'Quiet'], ['off', 'Keep playing']])) : '',
+        row('Cast delay', 'How far behind the TV plays. Lowest and Fast react quickest but can stutter on weak Wi-Fi, and a TV may not follow the lowest. Smooth is steadier but a little later. Applies the next time you start casting', seg('cast_delay', [['lowest', 'Lowest'], ['fast', 'Fast'], ['balanced', 'Balanced'], ['smooth', 'Smooth']])),
         S.win ? row('Screenshot to text', 'Press Ctrl+Shift and this letter, then drag a box around the words to copy them. Thoren reads them on this PC with the text reader in Windows, so nothing is sent anywhere', seg('ocr_key', [['X', 'X'], ['E', 'E'], ['S', 'S'], ['Y', 'Y'], ['Z', 'Z'], ['K', 'K'], ['U', 'U'], ['M', 'M']])) : '',
         S.win ? row('Clarity', 'Sharpens videos and large pictures on websites. Stronger settings make the graphics card work harder', seg('clarity', [['off', 'Off'], ['soft', 'Soft'], ['sharp', 'Sharp'], ['ultra', 'Ultra']])) : '',
         tog('autoplay_block', 'Block autoplay', 'Videos and audio wait until you click. Needs a restart'),
@@ -683,6 +700,7 @@ const PAGES = {
         row('Sound', 'Made by Thoren', seg('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
         (S.win ? tog('gx_clicks', 'Sound when I click', 'A soft mouse click on web pages') : '') + '</div>' +
       '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        (S.win ? tog('gx_side_hidden', 'Hide the sidebar', 'Takes the strip away. Gaming mode still limits tabs and background load. Show it again from the menu, Show sidebar') : '') +
         (S.win ? tog('gx_autohide', 'Auto-hide the sidebar', 'It shrinks to a thin edge. Move the pointer to the edge to bring it back') : '') +
         row('Panel mode', 'Multitask puts the panel beside the page. Overlay floats it over the page and closes it when you go back', seg('gx_mode', [['multitask', 'Multitask'], ['overlay', 'Overlay']])) +
         row('Icon position', 'Where the app and tool icons sit. The arrow stays at the top; History, Downloads, Settings and + stay at the bottom',seg('gx_apps_place', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])) +
@@ -872,7 +890,7 @@ document.addEventListener('click', (e) => {
   }
   if ((el = q('[data-sub]'))) { sub[cur] = el.dataset.sub; renderPage(true); return; }
   if ((el = q('[data-pw="pw-hide"]'))) { delete SHOWN[el.dataset.origin + '\n' + el.dataset.user]; renderPage(false); }
-  else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id }); }
+  else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id, link: el.dataset.pw === 'ext-store' ? (document.getElementById('extLink') || {}).value || '' : undefined }); }
   else if ((el = q('[data-perm]'))) { if (e.isTrusted) post({ cmd: el.dataset.perm, origin: el.dataset.origin, kind: +el.dataset.kind }); }
   else if ((el = q('[data-fix]'))) {
     // The password lock waits for Windows Hello, so it is not shown as on before the answer.

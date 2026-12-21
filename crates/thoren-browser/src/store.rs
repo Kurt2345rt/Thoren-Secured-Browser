@@ -183,6 +183,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("lan_guard", Kind::Bool, "true"),
     // offer saved accounts under a sign-in box (vault.rs)
     ("autofill_offer", Kind::Bool, "true"),
+    ("autofill_enter", Kind::Bool, "true"),
     // laptops: calm the pages while on battery (power.rs)
     ("power_saving", Kind::Choice(&["auto", "on", "off"]), "auto"),
     // downloads
@@ -247,6 +248,11 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // Screenshot to text (ocr.rs): the letter after Ctrl+Shift
     // While casting: does this PC go quiet ("pc") or keep playing ("off")? (cast/process.rs)
     ("cast_mute", Kind::Choice(&["pc", "off"]), "pc"),
+    // how far behind the TV plays: fast, balanced or smooth (cast/live.rs)
+    ("cast_delay", Kind::Choice(&["lowest", "fast", "balanced", "smooth"]), "balanced"),
+    // toolbar buttons that can be shown, hidden and moved (looks.rs)
+    ("show_cast_btn", Kind::Bool, "true"),
+    ("show_extensions_btn", Kind::Bool, "true"),
     // What a box drawn with the OCR tool does.
     ("ocr_mode", Kind::Choice(&["select", "copy", "qr"]), "select"),
     ("ocr_key", Kind::Choice(&["X", "E", "S", "Y", "Z", "K", "U", "M"]), "X"),
@@ -279,6 +285,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_tab_cap", Kind::Bool, "true"),
     // the sidebar shrinks to a thin edge until the pointer is on it
     ("gx_autohide", Kind::Bool, "false"),
+    ("gx_side_hidden", Kind::Bool, "false"),
     // typing sounds (gaming/keys.rs)
     ("gx_keys", Kind::Bool, "true"),
     ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade"]), "soft"),

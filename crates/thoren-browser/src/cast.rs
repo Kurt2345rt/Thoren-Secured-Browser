@@ -353,6 +353,7 @@ impl App {
 
     /// Opens the little cast window and looks for devices.
     pub(crate) fn open_cast(&mut self) {
+        live::set_delay(self.settings.s("cast_delay"));
         self.cast.shown = true;
         self.cast.opened = Some(Instant::now());
         self.cast.note = None;
@@ -673,7 +674,7 @@ impl App {
         // this window carries for the moment.
         let wanted = if tab { format!("ThorenCast{}", &server.shared.secret[..12]) } else { "creen".to_string() };
         let args = format!(
-            "--auto-select-desktop-capture-source={wanted} --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,CalculateNativeWinOcclusion --disable-background-timer-throttling --disable-renderer-backgrounding --no-pings --disable-domain-reliability"
+            "--auto-select-desktop-capture-source={wanted} --autoplay-policy=no-user-gesture-required --disable-features=msWebOOUI,msPdfOOUI,CalculateNativeWinOcclusion,AudioServiceOutOfProcess --enable-features=NetworkServiceInProcess2 --disable-background-timer-throttling --disable-renderer-backgrounding --no-pings --disable-domain-reliability"
         );
         let mut context = WebContext::new(Some(store::browser_dir().join(if !picture { "CastSound" } else if tab { "CastTab" } else { "CastScreen" })));
         let (assets, shared, pcm, proxy) = (self.assets.clone(), server.shared.clone(), self.cast.pcm.clone(), self.proxy.clone());
@@ -703,11 +704,14 @@ impl App {
                 "/live" => {
                     let query = req.uri().query().unwrap_or("");
                     let (video, key) = (query.contains("v=1"), query.contains("k=1"));
+                    // What the page measured for this picture: screen to encoded, and encoding.
+                    let number = |name: &str| query.split('&').find_map(|p| p.strip_prefix(name)).and_then(|v| v.parse::<f64>().ok());
+                    let page = number("l=").zip(number("e="));
                     let mut mirrors = shared.live.lock().unwrap();
                     mirrors.retain(|m| !m.stopped());
                     let mut whole = false;
                     for m in mirrors.iter() {
-                        m.frame(video, key, req.body());
+                        m.frame(video, key, req.body(), page);
                         whole |= video && m.wants_picture();
                     }
                     reply(if whole { b"k".to_vec() } else { Vec::new() })

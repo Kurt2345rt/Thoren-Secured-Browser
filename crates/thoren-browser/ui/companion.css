@@ -10,6 +10,10 @@
 .cchipbtn { position: fixed; left: 16px; bottom: 16px; z-index: 30; width: 50px; height: 50px; padding: 0; border: 0; border-radius: 50%; cursor: pointer; color: var(--text);
   background: conic-gradient(from 0deg, var(--accent) calc(var(--p, 0) * 1%), var(--line-soft) 0); box-shadow: 0 6px 18px #0007; transition: transform .15s; }
 .cchipbtn:hover { transform: scale(1.06); }
+#cchipx { position: fixed; left: 50px; bottom: 54px; z-index: 31; width: 20px; height: 20px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--panel); color: var(--sub); font-size: 14px; line-height: 17px; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity 160ms; }
+.cchipbtn:hover ~ #cchipx, #cchipx:hover { opacity: 1; pointer-events: auto; }
+#cchipx:hover { color: var(--text); background: var(--hover); }
+body.kid #cchipx, body.private #cchipx { display: none; }
 .cchipbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 .cchipin { position: absolute; inset: 3px; border-radius: 50%; overflow: hidden; background: radial-gradient(circle at 50% 30%, #2b3f78, #121933 75%); }
 .cchipin svg { position: absolute; inset: 0; width: 100%; height: 100%; }

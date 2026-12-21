@@ -254,14 +254,18 @@ pub fn count_for(url: &str) -> usize {
 
 /// Puts one account into the page. The origin is checked again inside the page, so a page that
 /// moved on in the meantime gets nothing.
-fn fill_script(l: &Login) -> String {
+fn fill_script(l: &Login, enter: bool) -> String {
     format!(
         "(()=>{{if(location.origin!=={origin})return;const shown=(e)=>e.getClientRects().length>0&&!e.disabled&&!e.readOnly;\
          const set=(e,v)=>{{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,v);e.dispatchEvent(new Event('input',{{bubbles:true}}));e.dispatchEvent(new Event('change',{{bubbles:true}}))}};\
          const pw=[...document.querySelectorAll('input[type=password]')].find(shown);const all=[...(pw&&pw.form||document).querySelectorAll('input')];\
          let name=null;for(let i=(pw?all.indexOf(pw):all.length)-1;i>=0;i--){{if(/^(text|email|tel)$/.test(all[i].type)&&shown(all[i])){{name=all[i];break}}}}\
-         if(name&&{user})set(name,{user});if(pw){{set(pw,{pass});pw.focus()}}}})()",
+         if(name&&{user})set(name,{user});if(pw){{set(pw,{pass});pw.focus()}}\
+         if({enter}){{setTimeout(()=>{{const box=pw||name;if(!box)return;const form=box.form;\
+         const go=[...(form||document).querySelectorAll('button,input[type=submit],[role=button]')].find((b)=>shown(b)&&/log\\s?in|sign\\s?in|continue|next|submit|verify|connect/i.test((b.textContent||b.value||'')));\
+         if(go)go.click();else if(form&&form.requestSubmit)form.requestSubmit();else box.dispatchEvent(new KeyboardEvent('keydown',{{key:'Enter',code:'Enter',keyCode:13,bubbles:true}}))}},250)}}}})()",
         origin = json!(l.origin),
+        enter = enter,
         user = json!(l.user),
         pass = json!(l.pass),
     )
@@ -544,7 +548,7 @@ impl App {
             return;
         }
         if let Some(l) = load().unwrap_or_default().logins.iter().find(|l| l.origin == origin && l.user == user) {
-            self.tab_script(tab, &fill_script(l));
+            self.tab_script(tab, &fill_script(l, self.settings.b("autofill_enter")));
         }
     }
 
@@ -724,8 +728,19 @@ mod tests {
         let all = [l("https://a.test", "same"), l("https://b.test", "same"), l("https://c.test", "same"), l("https://d.test", "other")];
         assert_eq!(elsewhere(&all, "https://a.test", "same"), ["b.test", "c.test"]);
         assert_eq!(named(&elsewhere(&all, "https://a.test", "same")), "b.test and 1 more");
-        let js = fill_script(&Login { origin: "https://a.test".into(), user: "</script>".into(), pass: "x');alert(1);//".into() });
+        let js = fill_script(&Login { origin: "https://a.test".into(), user: "</script>".into(), pass: "x');alert(1);//".into() }, true);
         assert!(js.starts_with("(()=>{if(location.origin!==\"https://a.test\")return;"));
         assert!(js.contains(r#""x');alert(1);//""#));
+        assert!(fill_script(&Login { origin: "https://a.test".into(), user: "u".into(), pass: "p".into() }, false).contains("if(false){setTimeout"));
+    }
+
+    /// Writes the fill script for a look at it in a real page (THOREN_OUT=<folder>).
+    #[test]
+    #[ignore]
+    fn write_the_fill_script() {
+        if let Some(dir) = std::env::var_os("THOREN_OUT") {
+            let l = Login { origin: "https://a.test".into(), user: "me@a.test".into(), pass: "secret".into() };
+            std::fs::write(std::path::Path::new(&dir).join("fill-enter.js"), fill_script(&l, true)).unwrap();
+        }
     }
 }

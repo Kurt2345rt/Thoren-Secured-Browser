@@ -157,6 +157,12 @@ fn kind_of(ctx: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> &'static str {
     }
 }
 
+/// Hosts that serve video and music pieces and nothing else.
+fn streaming_host(uri: &str) -> bool {
+    let host = uri.split("://").nth(1).and_then(|r| r.split(['/', ':', '?']).next()).unwrap_or("");
+    [".googlevideo.com", ".nflxvideo.net", ".ttvnw.net", ".twitchcdn.net", ".dmcdn.net", ".mux.com", ".fbcdn.net"].iter().any(|s| host.ends_with(s))
+}
+
 /// Per-tab counters the window reads.
 #[derive(Default)]
 pub struct TabStats {
@@ -176,7 +182,9 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
             }
         }
         if let Ok(s4) = webview.Settings().and_then(|s| s.cast::<ICoreWebView2Settings4>()) {
-            let _ = s4.SetIsPasswordAutosaveEnabled(save_passwords);
+            // Thoren has its own saved passwords and its own list under the box. The engine's would sit
+            // on top of it, and save every password a second time.
+            let _ = (save_passwords, s4.SetIsPasswordAutosaveEnabled(false), s4.SetIsGeneralAutofillEnabled(false));
         }
         if let Ok(s) = webview.Settings() {
             let _ = s.SetIsStatusBarEnabled(true);
@@ -202,6 +210,11 @@ pub fn attach(webview: &ICoreWebView2, shared: Arc<Shared>, stats: Arc<TabStats>
             }
             let mut ctx = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
             args.ResourceContext(&mut ctx)?;
+            // Video and music arrive in thousands of pieces, each asking this thread for a verdict. Those
+            // hosts only serve media, so nothing is gained by judging every piece and buffering is lost.
+            if ctx == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA || streaming_host(&uri) {
+                return Ok(());
+            }
             // Global Privacy Control (and Do Not Track): tell sites not to sell or share your data.
             if let Ok(h) = request.Headers() {
                 if shared.gpc.load(Ordering::Relaxed) {
