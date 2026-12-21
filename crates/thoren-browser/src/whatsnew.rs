@@ -2,16 +2,14 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "New Tor window, Thoren x Tor: every page goes through the Tor network, nothing is kept, and it is found in the main menu. Tor is fetched in the background and kept up to date, and it only runs while a Tor window is open.",
-    "Discord presence has switches for what friends see, with a preview of exactly what is sent. A Tor window shows only that you are using Thoren with Tor.",
-    "Your screen's real refresh rate is read from Windows, so 180 Hz screens are listed correctly.",
-    "Calm sounds and music are smoother (no more crackle), and the Sound panel is cleaner. Two new keyboard sounds, Kalimba and Bamboo, make an even grid.",
-    "The profile menu and the Update, mic and star buttons in the address bar are lined up."
+    "Tor rework: a new animated Thoren x Tor logo with the official Tor onion. The two logos glide together and merge with a soft pulse. The wolf tears up as the onion comes close, and its eyes heat up when they merge. Hover over the logo to see it again.",
+    "The Tor page has a new background: a quiet network of relays, with a line that crosses it now and then. The text stays easy to read.",
+    "The Tor button and menu entry now use the real Tor onion."
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.1.19";
+pub const FOR: &str = "2.0.1.21";
 
 #[cfg(test)]
 mod tests {
