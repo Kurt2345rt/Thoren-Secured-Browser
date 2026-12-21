@@ -2,18 +2,16 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "New Home panel in the sidebar, and a Black hole new tab scene that is drawn again from scratch.",
-    "Customize new tab is reorganised into Page and Background, and the frame rate of moving backgrounds is a slider that snaps to your screen's rate, up to Match screen.",
-    "Switches can be dragged as well as clicked. Every slider has a reset button, and the ad blocker has an Off, Standard and Strict slider.",
-    "Choose the download folder in Windows' own folder window, instead of typing a path.",
-    "Rounded page corners, slim scrollbars, vertical tab options with a grow-in animation, and the mouse pointer hides while you type.",
-    "Graphite is the first theme and amber is the new default accent. Five new keyboard sounds and six click sounds, shown in an even grid.",
-    "Reset settings now needs a 3 second hold, so a slip of the mouse does not undo everything."
+    "New Tor window, Thoren x Tor: every page goes through the Tor network, nothing is kept, and it is found in the main menu. Tor is fetched in the background and kept up to date, and it only runs while a Tor window is open.",
+    "Discord presence has switches for what friends see, with a preview of exactly what is sent. A Tor window shows only that you are using Thoren with Tor.",
+    "Your screen's real refresh rate is read from Windows, so 180 Hz screens are listed correctly.",
+    "Calm sounds and music are smoother (no more crackle), and the Sound panel is cleaner. Two new keyboard sounds, Kalimba and Bamboo, make an even grid.",
+    "The profile menu and the Update, mic and star buttons in the address bar are lined up."
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.18";
+pub const FOR: &str = "2.0.1.19";
 
 #[cfg(test)]
 mod tests {

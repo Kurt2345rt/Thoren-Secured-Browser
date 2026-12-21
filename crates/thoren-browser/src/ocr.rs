@@ -418,6 +418,9 @@ impl App {
 
     /// The lines on the picture, into the language chosen for translating. Only the words are sent.
     fn ocr_translate(&mut self) {
+        if crate::tor::is_window() {
+            return;
+        }
         let (lines, to) = (self.ocr_lines.clone(), crate::translate::service_code(self.settings.s("translate_to")).to_string());
         let (proxy, version) = (self.proxy.clone(), self.ocr_version);
         std::thread::spawn(move || {

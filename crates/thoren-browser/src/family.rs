@@ -382,7 +382,7 @@ pub fn window_kid() -> Option<Kid> {
 /// What a kids window does not do, by the names the menus, buttons and keys use.
 pub fn refuses(act: &str) -> bool {
     const GROWN_UPS: &[&str] = &[
-        "newprivate", "tab-newprivate", "win-private", "tab-private", "bm-private", "private", "cleardata", "clear-data", "clear", "devtools", "devtools-ok", "openfile", "open-file", "gaming", "gaming-side", "gaming-on",
+        "newprivate", "tab-newprivate", "win-private", "win-tor", "tor-newid", "tor-about", "tab-private", "bm-private", "private", "cleardata", "clear-data", "clear", "devtools", "devtools-ok", "openfile", "open-file", "gaming", "gaming-side", "gaming-on",
         "settings", "set", "pw-manage", "engine", "ai", "antivirus", "tab-shields", "tab-shieldsview", "tab-forget", "redir-allow", "site-shields", "site-clear", "site-trust", "site-ads", "site-scripts", "site-forget", "site-redirects",
     ];
     GROWN_UPS.contains(&act) || act.starts_with("ai-") || act.starts_with("gx-") || act.starts_with("ext-")

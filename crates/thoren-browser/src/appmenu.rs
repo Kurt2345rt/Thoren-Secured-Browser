@@ -105,6 +105,7 @@ impl App {
             row("window", item("win-new", "", "New window", "Ctrl+N")),
             row("mask", item("tab-newprivate", "", "New private tab", "")),
             row("maskwin", item("win-private", "", "New private window", "Ctrl+Shift+N")),
+            row("tor", item("win-tor", "", "New Tor window", "")),
             sep(),
             row("shield", item("shields", "", "Thoren Shields", "")),
             row("game", item("gaming", "", if self.gaming_on() { "Turn off gaming mode" } else { "Turn on gaming mode" }, "Ctrl+Shift+G")),
@@ -198,6 +199,9 @@ impl App {
             "win-new" => self.open_window(false),
             "gaming" => self.toggle_gaming(),
             "win-private" => self.open_window(true),
+            "win-tor" => self.open_tor_window(),
+            "tor-newid" => self.tor_new_identity(),
+            "tor-about" => self.open_tab("https://support.torproject.org/", true),
             "win-restart" => self.restart(),
             "win-close" => self.quit(),
             "shields" => self.show_drawer("shields"),
@@ -262,8 +266,35 @@ impl App {
             message_box("Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
             return;
         }
+        // From a Tor window, every new window is a Tor window too: nobody leaves Tor by accident.
+        if crate::tor::is_window() {
+            return self.open_tor_window();
+        }
         if let Ok(exe) = std::env::current_exe() {
             let _ = std::process::Command::new(exe).arg(if private && !crate::family::window_is_kid() { "--private-window" } else { "--new-window" }).args(crate::profiles::args()).spawn();
+        }
+    }
+
+    /// A window where every page goes through the Tor network.
+    pub(crate) fn open_tor_window(&mut self) {
+        if crate::family::window_is_kid() {
+            return;
+        }
+        if self.restart_needed {
+            message_box("Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
+            return;
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = std::process::Command::new(exe).arg("--tor-window").args(crate::profiles::args()).spawn();
+        }
+    }
+
+    /// New paths through the Tor network for what is opened from now on.
+    pub(crate) fn tor_new_identity(&mut self) {
+        let done = crate::tor::new_identity();
+        let said = if done { "New Tor paths made. Sites you open from now on cannot be linked to the ones before." } else { "Tor is not ready yet." };
+        if let Some(t) = self.active_tab() {
+            let _ = t.view.evaluate_script(&format!("(()=>{{const d=document.createElement('div');d.textContent={};d.style.cssText='position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;padding:10px 18px;border-radius:20px;background:#000c;color:#fff;font:600 13px Segoe UI,sans-serif;pointer-events:none';(document.fullscreenElement||document.documentElement).appendChild(d);setTimeout(()=>d.remove(),3200)}})()", json!(said)));
         }
     }
 

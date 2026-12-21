@@ -117,7 +117,8 @@ pub fn pieces(text: &str) -> Vec<String> {
 impl App {
     /// The page is turned into the chosen language, in place.
     pub(crate) fn translate_here(&mut self, tab: u32, to: &str) {
-        if !self.settings.ai_may("translate") {
+        // The text would go to a translation service from this PC, outside Tor.
+        if crate::tor::is_window() || !self.settings.ai_may("translate") {
             return;
         }
         let name = pagemenu::language_name_of(to).unwrap_or("English");

@@ -313,6 +313,9 @@ fn public(u: &Url) -> bool {
 
 /// Fetches text without cookies, checking every step of a redirect. (where it ended up, the text)
 fn download(from: &Url, limit: u64) -> Result<(Url, String), String> {
+    if crate::tor::is_window() {
+        return Err("A Tor window does not fetch pages from this PC, because that would not go through Tor.".into());
+    }
     // Asks the way the browser itself does: some scam pages show scanners something harmless.
     let agent = ureq::AgentBuilder::new().redirects(0).timeout(Duration::from_secs(10)).user_agent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0").build();
     let mut at = from.clone();

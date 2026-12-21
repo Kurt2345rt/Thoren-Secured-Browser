@@ -117,6 +117,10 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #extpins .icon .ph { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; background: var(--line); color: var(--sub); font-size: 11px; font-weight: 600; }
 #bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #bat:hover { background: var(--hover); }
+#tor { display: none; flex: none; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border-radius: 13px; color: var(--accent); font-size: 11.5px; font-weight: 650; white-space: nowrap; }
+#tor:hover { background: var(--hover); }
+#tor.wait { color: var(--sub); }
+#tor svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 #who { padding: 0; }
 #who span { flex: none; width: 22px; height: 22px; border-radius: 50%; overflow: hidden; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
 #who img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
@@ -143,7 +147,13 @@ body.glancing .gchip { display: inline-flex; }
 #upd { display: none; flex: none; align-items: center; height: 22px; padding: 0 10px; border-radius: 6px; background: #eeb42b; color: #1c1400; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 /* The smallest window keeps its room for the address (zoom stays in the menu). */
 @media (max-width: 640px) { #zoomchip.show, .sep { display: none; } #omni { margin: 0 2px; } body.gaming #home { display: none !important; } }
-#star { width: 28px; height: 28px; }
+/* The three things at the right end of the address bar share one centre line: the same 28px box for both
+   buttons, and a chip that is an even 24px, so nothing sits a pixel high or low. */
+#omni #mic, #omni #star { width: 28px; height: 28px; border-radius: 14px; flex: none; }
+#omni #mic svg, #omni #star svg { width: 18px; height: 18px; display: block; }
+/* The star's points sit a little above the middle of its square; this puts its middle where the mic's is. */
+#omni #star svg { translate: 0 .35px; }
+#omni #upd { height: 24px; padding: 0 11px; border-radius: 12px; line-height: 24px; }
 #star.on { color: var(--amber); }
 #star.on svg { fill: var(--amber); animation: pop var(--dur) var(--ease); }
 #shields { position: relative; width: 38px; }
@@ -298,6 +308,7 @@ document.addEventListener('load', (e) => {
   <button id="ext" class="icon" title="Extensions"><svg viewBox="0 0 24 24"><path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/></svg></button>
     <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
+  <button id="tor" title="Tor window"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.500"/></svg><span id="torv">Tor</span></button>
   <button id="who" class="icon" title="Profiles"><span></span></button>
   <button id="menu" class="icon" title="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <div id="movegrip" title="Drag to move the window"></div>
@@ -533,6 +544,15 @@ function render() {
     $('bat').title = (bat.plugged ? 'Plugged in, ' : 'On battery, ') + bat.percent + '%' + (bat.saving ? '. Power saving is on' : '') + '. Click for power saving';
   }
   $('who').style.display = S.profile ? '' : 'none';
+  {
+    const T = S.tor || {};
+    $('tor').style.display = T.on ? 'flex' : 'none';
+    if (T.on) {
+      $('tor').classList.toggle('wait', T.phase !== 'ready');
+      $('torv').textContent = T.phase === 'ready' ? 'Tor' : T.phase === 'starting' ? 'Tor ' + T.percent + '%' : T.phase === 'downloading' ? 'Getting Tor' : T.phase === 'failed' ? 'Tor stopped' : 'Tor not set up';
+      $('tor').title = T.phase === 'ready' ? 'Connected to Tor' : 'Tor window';
+    }
+  }
   if (S.profile && $('who').dataset.shown !== JSON.stringify(S.profile)) {
     const p = S.profile, face = $('who').firstElementChild;
     $('who').dataset.shown = JSON.stringify(p);
@@ -938,7 +958,8 @@ $('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cm
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });
 $('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu' });
-$('who').onclick = () => { const r = $('who').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'profiles', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
+$('tor').onclick = () => { const r = $('tor').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'tor', x: Math.max(0, r.right - 244), y: underBar() }); };
+$('who').onclick = () => { const r = $('who').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'profiles', x: Math.max(0, r.right - 244), y: underBar() }); };
 $('gx').onclick = () => post({ cmd: 'gaming' });
 $('gxside').onclick = () => post({ cmd: 'gaming-side' });
 $('bookmarks').addEventListener('mouseup', (e) => {

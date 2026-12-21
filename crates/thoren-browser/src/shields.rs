@@ -364,6 +364,9 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
         features.push("WebContentsForceDark");
     }
     args.push(format!("--enable-features={}", features.join(",")));
+    if crate::tor::is_window() {
+        args.extend(crate::tor::browser_args());
+    }
     if s.b("autoplay_block") {
         args.push("--autoplay-policy=document-user-activation-required".into());
     }

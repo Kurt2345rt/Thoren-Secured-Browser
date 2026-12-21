@@ -4,6 +4,7 @@
 
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use base64::Engine;
@@ -116,6 +117,9 @@ pub fn genuine_release(manifest: &[u8], signature: &[u8], public_key_xml: &str, 
     signed(manifest, signature, public_key_xml) && manifest == release_manifest(version, installer).as_bytes()
 }
 
+/// Set by a window that must not connect to anything outside its own network (the Tor window).
+pub static OFFLINE: AtomicBool = AtomicBool::new(false);
+
 /// Fetches a file over HTTPS only, up to 32 MB.
 pub fn download(url: &str) -> Result<Vec<u8>, String> {
     download_up_to(url, MAX_BYTES, Duration::from_secs(30))
@@ -123,6 +127,9 @@ pub fn download(url: &str) -> Result<Vec<u8>, String> {
 
 /// The same for a bigger file, such as an installer.
 pub fn download_up_to(url: &str, limit: u64, time: Duration) -> Result<Vec<u8>, String> {
+    if OFFLINE.load(Ordering::Relaxed) {
+        return Err("This window does not connect to the internet outside its own network.".into());
+    }
     let agent = ureq::AgentBuilder::new().timeout(time).redirects(3).https_only(true).user_agent(&format!("Thoren/{}", crate::VERSION)).build();
     let resp = agent.get(url).call().map_err(|e| e.to_string())?;
     if !resp.get_url().starts_with("https://") {

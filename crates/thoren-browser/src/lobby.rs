@@ -54,7 +54,7 @@ pub fn choose() -> bool {
         profiles::use_profile(&id);
     } else {
         // Started with something to do: that is not the moment to ask who.
-        let busy = crate::switch("--tear") || crate::switch("--new-window") || crate::switch("--private-window") || std::env::args().skip(1).any(|a| store::is_web_url(&a));
+        let busy = crate::switch("--tear") || crate::switch("--new-window") || crate::switch("--private-window") || crate::switch("--tor-window") || std::env::args().skip(1).any(|a| store::is_web_url(&a));
         let new_here = !people.welcomed && !root.join("browser.json").exists() && !root.join("history.log").exists();
         if !busy && new_here {
             run(Screen::Welcome);

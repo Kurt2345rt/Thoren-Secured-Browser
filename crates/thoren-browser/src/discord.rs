@@ -95,6 +95,11 @@ fn plain(site: &str) -> Card {
     Card { details: "Browsing".into(), state: String::new(), link: None, picture: None, kind: 0, site: site.into() }
 }
 
+/// What a Tor window shows: that it is open, and nothing about what is in it.
+fn tor_card() -> Card {
+    Card { details: "Using Thoren with Tor".into(), state: "Private browsing".into(), link: None, picture: None, kind: 0, site: "tor".into() }
+}
+
 /// A site that is only named, with a way to its front page.
 fn named(host: String) -> Card {
     let link = (!NO_LINK.iter().any(|w| host.contains(w)) && host.len() <= 100).then(|| format!("https://{host}/"));
@@ -158,15 +163,56 @@ pub fn card(address: &str, title: &str, private: bool) -> Option<Card> {
     Some(Card { details: fit(&clean), state: format!("on {name}"), link: Some(link), picture, kind, site: host })
 }
 
-fn activity(card: &Card, since: u64) -> Value {
+/// What may be added to the card. Each one is a switch of its own in Settings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Extras {
+    /// Ads and trackers stopped this session (0: not shown).
+    pub blocked: u64,
+    pub gaming: bool,
+    /// Tabs open (0: not shown).
+    pub tabs: usize,
+    pub button: bool,
+    pub timer: bool,
+}
+
+/// A count that changed every few seconds would change the card just as often, so it is shown in steps.
+fn steps(n: u64) -> Option<String> {
+    const STEPS: &[(u64, &str)] = &[(10, "10+"), (50, "50+"), (100, "100+"), (250, "250+"), (500, "500+"), (1000, "1,000+"), (2500, "2,500+"), (5000, "5,000+"), (10000, "10,000+")];
+    STEPS.iter().rev().find(|(at, _)| n >= *at).map(|(_, text)| (*text).to_string())
+}
+
+/// The card with what the person chose to add. A page that is hidden gets nothing added.
+pub fn decorate(mut card: Card, ex: &Extras) -> Card {
+    if card.site == "hidden" {
+        return card;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    if !card.state.is_empty() {
+        parts.push(card.state.clone());
+    }
+    if ex.gaming {
+        parts.push("Gaming mode".into());
+    }
+    if ex.tabs > 1 {
+        parts.push(format!("{} tabs", ex.tabs));
+    }
+    if let Some(n) = steps(ex.blocked) {
+        parts.push(format!("{n} blocked"));
+    }
+    card.state = parts.join(" \u{b7} ").chars().take(128).collect();
+    card
+}
+fn activity(card: &Card, since: u64, ex: &Extras) -> Value {
     let mut a = json!({
         // Always "playing": Discord leaves "watching" and "listening" out from under your name
         // in a voice channel.
         "type": 0,
         "details": card.details,
-        "timestamps": {"start": since},
         "assets": {"large_image": LOGO, "large_text": "Thoren Browser"},
     });
+    if ex.timer {
+        a["timestamps"] = json!({"start": since});
+    }
     if !card.state.is_empty() {
         a["state"] = card.state.clone().into();
     }
@@ -184,7 +230,7 @@ fn activity(card: &Card, since: u64) -> Value {
             (_, visit) if visit.chars().count() <= 32 => visit,
             _ => "Visit this site".to_string(),
         };
-        a["buttons"] = json!([{"label": label, "url": link}, {"label": "Get Thoren Browser", "url": DOWNLOAD}]);
+        a["buttons"] = if ex.button { json!([{"label": label, "url": link}, {"label": "Get Thoren Browser", "url": DOWNLOAD}]) } else { json!([{"label": label, "url": link}]) };
         // Newer Discord also opens it from the title and the picture.
         a["details_url"] = link.clone().into();
         a["assets"]["large_url"] = link.clone().into();
@@ -274,31 +320,90 @@ pub struct Presence {
     tx: Option<Sender<Option<Value>>>,
     last: Option<Card>,
     since: u64,
+    timer: bool,
+    button: bool,
+    /// The last real web page, as the card would show it: what Settings previews.
+    web: Option<Card>,
 }
 
 impl App {
+    fn presence_extras(&self) -> Extras {
+        let s = &self.settings;
+        Extras {
+            blocked: if s.b("discord_stats") { self.shared.total_blocked.load(std::sync::atomic::Ordering::Relaxed) } else { 0 },
+            gaming: s.b("discord_gaming") && self.gaming_on(),
+            tabs: if s.b("discord_tabs") { self.tabs.len() } else { 0 },
+            button: s.b("discord_button"),
+            timer: s.b("discord_timer"),
+        }
+    }
+
+    /// Exactly what friends would see, for Settings: the card's text, without any picture.
+    pub(crate) fn discord_preview(&self) -> Value {
+        let ex = self.presence_extras();
+        let base = self.presence.web.clone().unwrap_or_else(|| named("example.com".into()));
+        let base = if self.settings.b("discord_sites") { base } else { Card { details: "Browsing".into(), state: "with Thoren Browser".into(), link: None, picture: None, kind: 0, site: String::new() } };
+        let shown = decorate(base, &ex);
+        let a = activity(&shown, 0, &ex);
+        let buttons: Vec<Value> = a.get("buttons").and_then(Value::as_array).map(|b| b.iter().map(|x| x["label"].clone()).collect()).unwrap_or_default();
+        json!({"details": a["details"], "state": a.get("state").cloned().unwrap_or(Value::Null), "timer": a.get("timestamps").is_some(), "buttons": buttons})
+    }
+
     /// Called every tick: hands Discord the tab in front, when it changed.
     pub(crate) fn update_presence(&mut self) {
-        if APP_ID.is_empty() || !self.settings.b("discord_presence") {
-            self.presence = Presence::default();
+        if APP_ID.is_empty() {
             return;
         }
-        let now = self.active_tab().and_then(|t| {
+        let tab = self.active_tab().map(|t| {
             let title = if t.title.is_empty() { shields::host_of(&t.url) } else { t.title.clone() };
             card(&t.url, &title, t.private)
         });
-        if self.presence.tx.is_some() && self.presence.last == now {
+        // Remembered for the preview in Settings, which is a page of Thoren's own and would show nothing.
+        if let Some(Some(c)) = &tab {
+            if !c.site.is_empty() {
+                self.presence.web = Some(c.clone());
+            }
+        }
+        if !self.settings.b("discord_presence") {
+            self.presence.tx = None;
+            self.presence.last = None;
+            self.presence.since = 0;
+            return;
+        }
+        let ex = self.presence_extras();
+        let sites = self.settings.b("discord_sites");
+        // A Tor window says only that it is open: never a site, a title, a count or a link.
+        if crate::tor::is_window() {
+            let card = tor_card();
+            if self.presence.tx.is_some() && self.presence.last.as_ref() == Some(&card) && self.presence.timer == ex.timer {
+                return;
+            }
+            if self.presence.since == 0 {
+                self.presence.since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+            }
+            let shown = activity(&card, self.presence.since, &ex);
+            let _ = self.presence.tx.get_or_insert_with(run).send(Some(shown));
+            self.presence.last = Some(card);
+            self.presence.timer = ex.timer;
+            return;
+        }
+        let now = tab.flatten().map(|c| {
+            // Without the sites, only that Thoren is open.
+            let c = if sites || c.site.is_empty() || c.site == "hidden" { c } else { Card { details: "Browsing".into(), state: "with Thoren Browser".into(), link: None, picture: None, kind: 0, site: String::new() } };
+            decorate(c, &ex)
+        });
+        if self.presence.tx.is_some() && self.presence.last == now && self.presence.timer == ex.timer && self.presence.button == ex.button {
             return;
         }
         if self.presence.since == 0 || self.presence.last.as_ref().map(|c| &c.site) != now.as_ref().map(|c| &c.site) {
             self.presence.since = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
         }
-        let shown = now.as_ref().map(|c| activity(c, self.presence.since));
+        let shown = now.as_ref().map(|c| activity(c, self.presence.since, &ex));
         let _ = self.presence.tx.get_or_insert_with(run).send(shown);
         self.presence.last = now;
+        (self.presence.timer, self.presence.button) = (ex.timer, ex.button);
     }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -345,5 +450,33 @@ mod tests {
         assert_eq!(blank_drugs("Weed, meth and a method"), "\u{2022}\u{2022}\u{2022}, \u{2022}\u{2022}\u{2022} and a method");
         let c = card("https://youtu.be/abc", "How shabu is made", false).unwrap();
         assert_eq!(c.details, "How \u{2022}\u{2022}\u{2022} is made");
+    }
+    #[test]
+    fn extras_are_added_in_steps_and_never_to_a_hidden_page() {
+        let ex = Extras { blocked: 137, gaming: true, tabs: 6, button: true, timer: true };
+        let c = decorate(card("https://www.youtube.com/", "YouTube", false).unwrap(), &ex);
+        assert_eq!(c.state, "with Thoren Browser \u{b7} Gaming mode \u{b7} 6 tabs \u{b7} 100+ blocked");
+        // The same card for 137 and 190 blocked: the card is not changed every few seconds.
+        assert_eq!(decorate(card("https://www.youtube.com/", "YouTube", false).unwrap(), &Extras { blocked: 190, ..ex.clone() }), c);
+        let hidden = card("https://somepornsite.com/v/1", "x", false).unwrap();
+        assert_eq!(decorate(hidden.clone(), &ex), hidden);
+        assert_eq!(decorate(plain(""), &Extras::default()).state, "");
+    }
+
+    #[test]
+    fn a_tor_window_shows_only_that_it_is_open() {
+        let a = activity(&tor_card(), 5, &Extras { button: true, timer: true, blocked: 500, gaming: true, tabs: 9 });
+        assert_eq!(a["details"], "Using Thoren with Tor");
+        assert!(a.get("buttons").is_none() && a.get("details_url").is_none());
+        let text = a.to_string();
+        assert!(!text.contains("google.com") && !text.contains("blocked") && !text.contains("tabs"), "{text}");
+    }
+    #[test]
+    fn the_timer_and_the_download_button_can_be_left_out() {
+        let c = card("https://www.youtube.com/watch?v=abc123", "A song - YouTube", false).unwrap();
+        let on = activity(&c, 5, &Extras { button: true, timer: true, ..Default::default() });
+        assert!(on.get("timestamps").is_some() && on["buttons"].as_array().unwrap().len() == 2);
+        let off = activity(&c, 5, &Extras::default());
+        assert!(off.get("timestamps").is_none() && off["buttons"].as_array().unwrap().len() == 1);
     }
 }

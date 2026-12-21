@@ -44,6 +44,7 @@ mod volume;
 mod translate;
 mod devices;
 mod discord;
+mod tor;
 mod ocr;
 mod voice;
 mod tasks;
@@ -270,6 +271,8 @@ pub enum Ev {
     Extensions(u32, Value),
     /// Words from inside an extension's small window under its button (a JSON text).
     ExtPop(String),
+    /// Tor was downloaded, started, or moved on.
+    Tor,
     /// An extension downloaded from a store and checked, or why not: the tab that asked.
     ExtensionFile(u32, Result<PathBuf, String>),
     /// "Add to Chrome" was pressed on a store page: the tab, the store and the extension's id.
@@ -708,6 +711,22 @@ fn round_corners(view: &WebView, width: f64, height: f64, radius: f64, scale: f6
         let region = (radius > 0.0).then(|| CreateRoundRectRgn(0, 0, px(width) + 1, px(height) + 1, round, round));
         // The window owns the region from now on.
         SetWindowRgn(h, region, true);
+    }
+}
+
+/// The refresh rate the screen this window is on is running at now (180 for a 180 Hz screen), or 0.
+fn screen_hz(window: &Window) -> u32 {
+    use windows::core::PCWSTR;
+    use windows::Win32::Graphics::Gdi::{EnumDisplaySettingsW, GetMonitorInfoW, MonitorFromWindow, DEVMODEW, ENUM_CURRENT_SETTINGS, MONITORINFO, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST};
+    unsafe {
+        let monitor = MonitorFromWindow(hwnd_of(window), MONITOR_DEFAULTTONEAREST);
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(monitor, &mut info as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
+            return 0;
+        }
+        let mut mode = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+        if EnumDisplaySettingsW(PCWSTR(info.szDevice.as_ptr()), ENUM_CURRENT_SETTINGS, &mut mode).as_bool() { mode.dmDisplayFrequency } else { 0 }
     }
 }
 
@@ -1565,8 +1584,12 @@ impl App {
             self.stop_cast();
             std::thread::sleep(Duration::from_millis(500));
         }
-        self.save_session(true);
-        store::closed_on_purpose();
+        if tor::is_window() {
+            tor::stop();
+        } else {
+            self.save_session(true);
+            store::closed_on_purpose();
+        }
         self.forget_chosen_sites();
         // Closing one of several windows must not sign the others out.
         let others = self.mark.release();
@@ -1676,7 +1699,7 @@ impl App {
     }
 
     fn save_session(&mut self, force: bool) {
-        if !self.mark.first {
+        if !self.mark.first || tor::is_window() {
             return;
         }
         let kept: Vec<&Tab> = self.tabs.iter().filter(|t| !t.private && (store::is_web_url(&t.url) || t.url.starts_with(NEWTAB) || t.url.starts_with(SETTINGS) || t.url.starts_with(HISTORY) || t.url.starts_with(ARCADE))).collect();
@@ -2571,6 +2594,7 @@ impl App {
             item("tab-new", "", "New tab", "Ctrl+T"),
             item("tab-newprivate", "", "New private tab", ""),
             item("win-private", "", "New private window", "Ctrl+Shift+N"),
+            item("win-tor", "", "New Tor window", ""),
             sep(),
             item_x("tab-reopen", "", "Reopen closed tab", "Ctrl+Shift+T", false, self.closed.is_empty()),
             item("tab-search", "", "Search tabs", "Ctrl+Shift+A"),
@@ -2603,6 +2627,30 @@ impl App {
         items.push(sep());
         items.push(item("who-manage", "", if kid { "Adults: switch profile…" } else { "Add or edit profiles…" }, ""));
         self.show_menu(items, x, y);
+    }
+
+    /// What the Tor button on the toolbar opens.
+    fn tor_menu(&mut self, x: f64, y: f64) {
+        let st = tor::state_json();
+        let ready = st["phase"] == "ready";
+        let line = match st["phase"].as_str().unwrap_or("") {
+            "ready" => "Connected to Tor. Every page in this window goes through three Tor relays.".to_string(),
+            "starting" => format!("Starting Tor, {}%. Pages open when it is ready.", st["percent"]),
+            "downloading" => "Downloading Tor.".to_string(),
+            "needs" => "Tor is not on this PC yet. Open a new tab to download it.".to_string(),
+            _ => "Tor is not running. Open a new tab and press Try again.".to_string(),
+        };
+        let items = vec![json!({"head": "Thoren \u{d7} Tor"}), json!({"note": line}), sep(), item_x("tor-newid", "", "New Tor paths", "", false, !ready), item("tor-about", "", "About Tor", "")];
+        self.show_menu(items, x, y);
+    }
+
+    fn tor_notify(&self) -> tor::Notify {
+        let proxy = Mutex::new(self.proxy.clone());
+        Arc::new(move || {
+            if let Ok(p) = proxy.lock() {
+                let _ = p.send_event(Ev::Tor);
+            }
+        })
     }
 
     /// The chooser, for adding, renaming and removing profiles.
@@ -3004,6 +3052,12 @@ impl App {
                             self.opened("who");
                         }
                     }
+                    "tor" if !from_drawer && tor::is_window() => {
+                        if self.button_opens("tor") {
+                            self.tor_menu(ox, oy);
+                            self.opened("tor");
+                        }
+                    }
                     // A press on the button while the menu is open closes it instead of reopening it.
                     "appmenu" if !from_drawer => {
                         if self.app_menu_open {
@@ -3394,6 +3448,8 @@ impl App {
                 self.lists_changed();
             }
             // The "Customize" panel on the new tab page may only change how that page looks.
+            "tor-install" if internal("newtab") && tor::is_window() => tor::install(self.tor_notify()),
+            "tor-retry" if internal("newtab") && tor::is_window() => tor::retry(self.tor_notify()),
             "nt-set" if internal("newtab") => {
                 let key = s("key");
                 let gaming = key == "gx_background" && self.gaming_on();
@@ -3641,6 +3697,14 @@ impl App {
                 }
             }
             Ev::ExtPop(msg) => self.on_ext_pop(&msg),
+            Ev::Tor => {
+                self.last_state.clear();
+                self.push_state();
+                // The new tab page shows the progress.
+                for t in self.tabs.iter().filter(|t| t.url.starts_with(NEWTAB)) {
+                    let _ = t.view.evaluate_script("window.__refresh && __refresh()");
+                }
+            }
             Ev::ExtensionFile(tab, file) => self.extension_file_ready(tab, file),
             Ev::StoreInstall(tab, store, extension) => self.extension_from_store(tab, store, extension),
             Ev::Weather(key, value) => self.weather_arrived(key, value),
@@ -3895,6 +3959,8 @@ impl App {
             "canFwd": active.map(|t| t.can_fwd).unwrap_or(false),
             "bookmarked": active.map(|t| self.settings.is_bookmarked(&t.url)).unwrap_or(false),
             "zoom": active.map(|t| (t.zoom * 100.0).round()).unwrap_or(100.0),
+            "screenHz": screen_hz(&self.window),
+            "discordPreview": self.discord_preview(),
             "drawer": self.drawer_open,
             "maximized": self.window.is_maximized(),
             "settings": self.settings.shown_json(),
@@ -3927,6 +3993,7 @@ impl App {
             "redirectGuard": active.map(|t| self.shared.guard.guards(&guard::site(&t.url))).unwrap_or(false),
             "version": updates::VERSION,
             "profile": self.profile_shown(),
+            "tor": tor::state_json(),
             "downloadSites": self.download_sites_json(),
             "protection": self.protection_json(),
             "battery": self.power.map(|p| json!({"percent": p.percent, "plugged": p.plugged, "minutes": p.minutes, "saving": self.power_saving})),
@@ -4014,12 +4081,17 @@ fn main() {
     // Before the engine starts, so its processes are born inside the job the CPU limiter caps.
     limits::join_job();
 
+    // A window where every page goes through Tor. Decided first: the engine starts with the proxy.
+    if switch("--tor-window") && !family::window_is_kid() {
+        tor::set_window();
+    }
+    tor::sweep_old();
     let mark = windows_host::WindowMark::new(profiles::current());
     // Started for a tab dragged out of another window.
     let torn = tearoff::receive();
-    let private_window = !family::window_is_kid() && (switch("--private-window") || torn.as_ref().is_some_and(|t| t.private));
+    let private_window = !family::window_is_kid() && (switch("--private-window") || tor::is_window() || torn.as_ref().is_some_and(|t| t.private));
     let settings = Settings::load();
-    let profile = store::browser_dir().join("Profile");
+    let profile = if tor::is_window() { tor::session_dir().join("Profile") } else { store::browser_dir().join("Profile") };
     if mark.first && settings.b("clear_on_exit") && profile.is_dir() && !thoren_core::paths::is_reparse_point(&profile) {
         let _ = std::fs::remove_dir_all(&profile); // in case clearing at exit did not finish
     }
@@ -4049,7 +4121,7 @@ fn main() {
         updates::check(proxy.clone());
     }
     let window = WindowBuilder::new()
-        .with_title("Thoren Browser")
+        .with_title(if tor::is_window() { "Thoren \u{d7} Tor" } else { "Thoren Browser" })
         .with_decorations(false)
         .with_inner_size(tao::dpi::LogicalSize::new(1320.0, 860.0))
         // Fills the screen from the start; a tab torn off keeps a window of its own size.
@@ -4280,6 +4352,11 @@ fn main() {
     };
     app.load_downloads();
     app.ensure_column();
+    if tor::is_window() {
+        tor::begin(app.tor_notify());
+    } else if !family::window_is_kid() && app.settings.b("tor_prefetch") {
+        tor::prefetch();
+    }
     if app.settings.s("newtab_sites") == "recent" && !app.settings.b("clear_on_exit") {
         app.recent = store::load_recent();
     } else if app.mark.first {
@@ -4298,7 +4375,7 @@ fn main() {
 
     let start: Vec<String> = std::env::args().skip(1).filter(|a| store::is_web_url(a) && !pages::is_internal(a)).collect();
     app.restoring = true;
-    let crashed = app.mark.first && store::started_after_crash();
+    let crashed = app.mark.first && !tor::is_window() && store::started_after_crash();
     app.crash_offer = u8::from(crashed && torn.is_none() && start.is_empty() && !store::load_crash_session().0.is_empty());
     if let Some(t) = torn {
         app.open_tab_ex(&t.url, t.private, t.pinned, true);
@@ -4314,7 +4391,7 @@ fn main() {
         for u in start {
             app.open_tab(&u, false);
         }
-    } else if !app.mark.first {
+    } else if !app.mark.first || tor::is_window() {
         app.open_tab(NEWTAB, false);
     } else if startup == "continue" && app.crash_offer != 1 {
         let (tabs, _titles, active, saved) = store::load_session();

@@ -78,9 +78,17 @@ input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
 .snap .ticks span:hover { color: var(--text); }
 .snap .ticks span.on { color: var(--text); font-weight: 650; }
 .row > .seg.grid { display: flex; flex-wrap: wrap; justify-content: center; flex: 1 1 100%; gap: 6px; padding: 6px; }
-.row > .seg.grid button { flex: 0 0 calc(20% - 6px); height: 40px; min-height: 40px; padding: 0 8px; display: grid; place-items: center; text-align: center; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.row > .seg.grid button { flex: 1 0 calc(20% - 6px); height: 40px; min-height: 40px; padding: 0 8px; display: grid; place-items: center; text-align: center; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
 .row > .seg.grid button.on { box-shadow: none; }
 .row > .seg.grid.three button { flex-basis: calc(33.333% - 6px); }
+.dpv { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: var(--field); border: 1px solid var(--line-soft); }
+.dpv-h { font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); margin-bottom: 10px; }
+.dpv-c { border-radius: 10px; background: var(--hover); padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+.dpv-c b { display: block; font-size: 12px; color: var(--sub); font-weight: 600; margin-bottom: 4px; }
+.dpv-s { color: var(--sub); font-size: 12.5px; }
+.dpv-b { display: flex; gap: 8px; margin-top: 10px; }
+.dpv-b span { flex: 1; text-align: center; padding: 6px 8px; border-radius: 6px; background: var(--field); font-size: 12px; font-weight: 600; }
+.dpv-n { margin-top: 10px; font-size: 12px; color: var(--sub); line-height: 1.45; }
 .row > .seg.grid button:not(.on):hover { background: var(--hover); color: var(--text); }.val { width: 54px; text-align: right; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
 .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px 0; }
 .th { border: 2px solid var(--line-soft); border-radius: 12px; padding: 8px; cursor: pointer; text-align: center; font-size: 12.5px; color: var(--sub); transition: border-color var(--dur), transform var(--dur) var(--ease); }
@@ -355,8 +363,9 @@ const slider = (k, title, text, min, max, step, unit) => {
 /* A slider that stops only at the choices, with each one named underneath. */
 const seg = (k, opts) => '<div class="seg">' + opts.map(([v, l]) => '<button data-seg="' + k + '" data-v="' + v + '" class="' + (S.settings[k] === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
 let HZ = 60;
+const hzNow = () => S.screenHz || HZ;
 const SNAPS = {
-  wallpaper_fps: { stops: () => [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < HZ - 1).map((r) => [String(r), String(r)]).concat([['max', 'Match screen']]), get: () => String(S.settings.wallpaper_fps), set: (v) => setv('wallpaper_fps', v) },
+  wallpaper_fps: { stops: () => [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < hzNow() - 1).map((r) => [String(r), String(r)]).concat([['max', 'Match screen']]), get: () => String(S.settings.wallpaper_fps), set: (v) => setv('wallpaper_fps', v) },
   ad_level: { stops: () => [['off', 'Off'], ['standard', 'Standard'], ['strict', 'Strict']], get: () => (S.settings.block_ads ? S.settings.block_strength : 'off'), set: (v) => { setv('block_ads', v !== 'off'); if (v !== 'off') setv('block_strength', v); } },
 };
 const snap = (k, title, text) => {
@@ -430,7 +439,20 @@ function tabbed(id, title, lead, shelves) {
   if (query) return head(title, lead) + Object.entries(shelves).map(([k, html]) => '<div data-shelf="' + k + '">' + html + '</div>').join('');
   return head(title, lead) + '<div class="subtabs" role="tablist">' + TABS[id].map(([k, n]) => '<button role="tab" aria-selected="' + (sub[id] === k) + '" data-sub="' + k + '" class="' + (sub[id] === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' + shelves[sub[id]];
 }
-const PAGES = {
+const discordSection = () => {
+  const on = S.settings.discord_presence, p = S.discordPreview;
+  const preview = on && p ? '<div class="dpv"><div class="dpv-h">What your friends see</div><div class="dpv-c"><b>Thoren Browser</b>' + (p.details ? '<div>' + esc(p.details) + '</div>' : '') + (p.state ? '<div class="dpv-s">' + esc(p.state) + '</div>' : '') + (p.timer ? '<div class="dpv-s">00:00 elapsed</div>' : '') +
+    '<div class="dpv-b">' + (p.buttons || []).map((b) => '<span>' + esc(b) + '</span>').join('') + '</div></div><div class="dpv-n">This is exactly what is sent to the Discord program on this PC, and nothing else. Private tabs show nothing. Adult pages show only a timer. Thoren sends nothing over the internet for this.</div></div>' : '';
+  return '<h2>Discord</h2>' + card(
+    tog('discord_presence', 'Show on Discord what I am watching', 'Off by default. Friends see the site and can click to open it. Videos, music and public game pages also show the title and open that page; other sites open only their front page'),
+    on ? tog('discord_sites', 'Show the sites I visit', 'Off shows only "Browsing with Thoren Browser", never a site name or link') : '',
+    on ? tog('discord_stats', 'Show what Thoren blocked', 'Adds a rounded count, such as "250+ blocked", of the ads and trackers stopped this session') : '',
+    on ? tog('discord_gaming', 'Show Gaming mode', 'Adds "Gaming mode" while it is on') : '',
+    on ? tog('discord_tabs', 'Show how many tabs are open', 'Adds a count such as "6 tabs", never their names') : '',
+    on ? tog('discord_timer', 'Show how long I have been on a site', 'A timer that starts again when you change site') : '',
+    on ? tog('discord_button', 'Show the Get Thoren Browser button', 'Lets friends find the download page') : '') + preview +
+    (on ? '<p class="note">A Tor window shows only "Using Thoren with Tor". Never a site, a title or a link.</p>' : '');
+};const PAGES = {
   ai() {
     const thoren = S.settings.ai_block && !(S.settings.ai_allowed || '').split(',').includes('assistant') ? '' : pick(blocks(PAGES.privacyAll()), ['Thoren AI']);
     return PAGES.aiAll() + thoren;
@@ -485,7 +507,7 @@ const PAGES = {
         S.gaming
           ? '<div class="row u bgrow"><div class="t"><b>Gaming background</b><span>Gaming mode is on, so these show behind the search box. Your normal background comes back when it is off</span></div>' + gamingPicker('data-seg="gx_background"', S.settings.gx_background) + '</div>'
           : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
-        snap('wallpaper_fps', 'Moving background frame rate', 'Match screen follows your screen (' + HZ + ' Hz here) with no limit. A lower number gives the graphics card less to do'),
+        snap('wallpaper_fps', 'Moving background frame rate', 'Match screen follows your screen (' + hzNow() + ' Hz here) with no limit. A lower number gives the graphics card less to do'),
         row('Your own picture', 'A JPG, PNG, WebP, GIF or BMP from this PC', '<button class="btn" data-act="bg-choose">Choose picture</button>'),
         slider('newtab_dim', 'Soften the background', 'Darkens it in dark themes and lightens it in the light one, so text stays easy to read', 0, 80, 5, '%'));
   },
@@ -578,8 +600,9 @@ const PAGES = {
         S.win ? tog('link_check', 'Check links before you click', 'Warns when you point at or highlight a risky link. Checked on this PC, nothing is sent') : '',
         S.win ? tog('devtools_warning', 'Warn before developer tools', 'Asks every time, because scammers get people to paste code there that steals their accounts') : '',
         S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
-        S.win ? tog('discord_presence', 'Show on Discord what I am watching', 'Off by default. Friends see the site and can click to open it. Videos, music and public game pages also show the title and open that page; other sites open only their front page. Adult pages show only a timer and private tabs show nothing') : '',
         S.win ? row('Keep history for', 'Older visits are deleted when the browser starts', seg('history_keep', [['forever', 'Forever'], ['3months', '3 months'], ['month', '1 month'], ['week', '1 week'], ['day', '1 day']])) : tog('save_passwords', 'Offer to save passwords', 'Off by default. A password manager is safer')) +
+      (S.win ? discordSection() : '') +
+      (S.win && !(S.tor && S.tor.on) ? '<h2>Tor</h2>' + card(tog('tor_prefetch', 'Keep Tor ready and up to date', 'Gets Tor in the background (about 24 MB) and checks once a day for a newer one, so a Tor window opens at once. Each file is checked against the fingerprint the Tor Project publishes. Nothing runs until you open a Tor window, and Tor stops when it closes')) : '') +
       (S.win ? '<h2>Stop being followed</h2>' + card(
         tog('block_3p_cookies', 'Block third-party cookies', 'Other companies inside a page cannot keep a cookie on you. Turn off if a sign-in box inside a page fails. Needs a restart'),
         tog('clean_links', 'Remove tracking tags from links', 'Takes codes like utm_ and fbclid off an address before the page opens'),
@@ -766,7 +789,7 @@ const PAGES = {
       '<h2>Typing sounds</h2><div class="card' + (on ? '' : ' locked') + '">' +
         tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects'),
       tog('gx_keys', 'Sound while I type', 'A key sound while you type in a text box, only in gaming mode') +
-        row('Sound', 'Made by Thoren', segGrid('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade'], ['cream', 'Cream'], ['linear', 'Linear'], ['glass', 'Glass'], ['marble', 'Marble'], ['droplet', 'Droplet']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
+        row('Sound', 'Made by Thoren', segGrid('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade'], ['cream', 'Cream'], ['linear', 'Linear'], ['glass', 'Glass'], ['marble', 'Marble'], ['droplet', 'Droplet'], ['kalimba', 'Kalimba'], ['bamboo', 'Bamboo']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
         (S.win ? tog('gx_clicks', 'Sound when I click', 'A mouse click on web pages') : '') + (S.win ? row('Click sound', 'How the mouse button sounds', segGrid('gx_click_sound', [['tick', 'Tick'], ['soft', 'Soft'], ['pop', 'Pop'], ['snap', 'Snap'], ['clack', 'Clack'], ['glass', 'Glass']])) : '') + '</div>' +
       '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
         (S.win ? tog('gx_side_hidden', 'Hide the sidebar', 'Takes the strip away. Gaming mode still limits tabs and background load. Show it again from the menu, Show sidebar') : '') +
@@ -993,7 +1016,7 @@ document.addEventListener('click', (e) => {
   else if (q('[data-askgx], .card.locked')) askGaming(true);
   else if ((el = q('[data-go]'))) go(el.dataset.go);
   else if ((el = q('[data-sw="password_lock"]'))) { if (e.isTrusted) post({ cmd: 'set', key: 'password_lock', value: !S.settings.password_lock }); }
-  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check') renderPage(false); if (k === 'ai_block') { renderPage(false); setTimeout(() => load(false), 250); } if (k === 'password_health') setTimeout(ask, 250); if (/^show_(home|.*_btn)$/.test(k)) renderPage(false); }
+  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check' || k === 'discord_presence') renderPage(false); if (k.startsWith('discord_')) setTimeout(() => load(false), 1500); if (k === 'ai_block') { renderPage(false); setTimeout(() => load(false), 250); } if (k === 'password_health') setTimeout(ask, 250); if (/^show_(home|.*_btn)$/.test(k)) renderPage(false); }
   else if ((el = q('[data-gxapp]'))) { if (S.gaming) { el.classList.toggle('on'); post({ cmd: 'gx-app', id: el.dataset.gxapp }); } }
   else if ((el = q('[data-theme]'))) { setv('theme', el.dataset.theme); setTimeout(() => load(false), 120); }
   else if ((el = q('[data-accent]'))) { setv('accent', el.dataset.accent); setTimeout(() => load(false), 120); }

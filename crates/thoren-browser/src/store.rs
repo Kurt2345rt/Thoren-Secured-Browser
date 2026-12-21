@@ -181,6 +181,15 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("tunnel_warn", Kind::Bool, "true"),
     // Off until asked for: tells the Discord program on this PC what is open (discord.rs).
     ("discord_presence", Kind::Bool, "false"),
+    // What may be added to the card, each on its own switch. The site names can be turned off too.
+    ("discord_sites", Kind::Bool, "true"),
+    ("discord_stats", Kind::Bool, "true"),
+    ("discord_gaming", Kind::Bool, "true"),
+    ("discord_tabs", Kind::Bool, "false"),
+    ("discord_timer", Kind::Bool, "true"),
+    ("discord_button", Kind::Bool, "true"),
+    // Gets Tor ready in the background, so a Tor window opens at once. Nothing runs until one is opened.
+    ("tor_prefetch", Kind::Bool, "true"),
     // all traffic goes through this proxy: http://host:port or socks5://host:port. Empty is none
     ("proxy_server", Kind::Text(120), ""),
     // ask before a download a page starts by itself (dlguard.rs)
@@ -296,7 +305,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_side_hidden", Kind::Bool, "false"),
     // typing sounds (gaming/keys.rs)
     ("gx_keys", Kind::Bool, "true"),
-    ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet"]), "soft"),
+    ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet", "kalimba", "bamboo"]), "soft"),
     ("gx_click_sound", Kind::Choice(&["tick", "soft", "pop", "snap", "clack", "glass"]), "tick"),
     ("gx_clicks", Kind::Bool, "true"),
     ("gx_keys_volume", Kind::Num(5, 100), "60"),
@@ -618,12 +627,22 @@ impl Settings {
     }
 
     pub fn b(&self, key: &str) -> bool {
+        if crate::tor::is_window() {
+            if let Some(v) = crate::tor::forced_bool(key) {
+                return v;
+            }
+        }
         if Self::behind(key).is_some_and(|f| !self.ai_may(f)) {
             return false;
         }
         self.map.get(key).and_then(Value::as_bool).unwrap_or(false)
     }
     pub fn s(&self, key: &str) -> &str {
+        if crate::tor::is_window() {
+            if let Some(v) = crate::tor::forced_str(key) {
+                return v;
+            }
+        }
         if key == "ai_engine" && !self.ai_may("models") {
             return "basic";
         }

@@ -225,16 +225,26 @@ h3:first-child { margin-top: 2px; }
 #themes .bgc i { height: 58px; border-radius: 8px; }
 #themes .bgc.on { border-color: var(--gx2); font-weight: 600; }
 #themes .bgc.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--gx2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 1px 5px #000a; }
-#amgrid, #mugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 12px; }
+#amgrid, #mugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 14px; }
 #ambient h4 { margin: 16px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #ambient .set { margin-bottom: 8px; }
 #amstop { margin-top: 18px; width: 100%; }
-.amb { display: flex; align-items: center; gap: 9px; padding: 10px 10px; min-width: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; text-align: left; transition: border-color .15s, background .15s; }
-.amb:hover { background: var(--hover); }
-.amb.on { border-color: var(--accent-2, #22c5eb); background: color-mix(in srgb, var(--accent-2, #22c5eb) 16%, transparent); }
-.amb i { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; flex: none; font-style: normal; font-size: 15px; background: var(--hover); }
-.amb.on i { animation: ambp 1.6s ease-in-out infinite; }
-@keyframes ambp { 50% { transform: scale(1.12); } }
+.amb { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; padding: 0 12px; min-width: 0; border-radius: 8px; border: 1px solid var(--line-soft); background: transparent; color: var(--sub, var(--text)); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; text-align: left; transition: border-color .15s, background .15s, color .15s; }
+#amgrid > .amb:last-child:nth-child(odd), #mugrid > .amb:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.amb span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amb:hover { background: var(--hover); color: var(--text); }
+.amb.on { border-color: var(--gx2); background: color-mix(in srgb, var(--gx2) 12%, transparent); color: var(--text); }
+/* Three thin bars that move while the sound plays. */
+.amb em { display: none; flex: none; align-items: flex-end; gap: 2px; width: 12px; height: 12px; }
+.amb.on em { display: flex; }
+.amb em b { flex: 1; background: var(--gx2); border-radius: 1px; height: 40%; animation: eq 1s ease-in-out infinite; }
+.amb em b:nth-child(2) { animation-delay: -.35s; }
+.amb em b:nth-child(3) { animation-delay: -.7s; }
+@keyframes eq { 50% { height: 100%; } }
+@media (prefers-reduced-motion: reduce) { .amb em b { animation: none; height: 70%; } }
+#ambient .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 0; font-size: 12.5px; color: var(--text); }
+#ambient .row .sw { margin-left: auto; }
+#ambient .small { margin: 6px 0 0; }
 #amtimer { height: 30px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised, #1b1f2e); color: var(--text); padding: 0 8px; font: inherit; }
 img.fav.pale { background: #2a3554 !important; }
 </style>
@@ -387,7 +397,7 @@ document.addEventListener('load', (e) => {
     <div class="set"><span>Volume booster</span><input type="range" data-k="gx_boost" min="100" max="300" step="10" aria-label="Volume booster"><b id="v-gx_boost"></b></div>
     <p class="lead small">Makes quiet videos louder, up to 3 times. Very high settings can sound rough.</p>
     <h4>Calm sounds</h4>
-    <p class="lead">Calm sounds and soft music, made on your PC. Nothing is downloaded, and they are off until you press one. Pick one sound and one tune to mix them.</p>
+    <p class="lead small">Made on this PC, nothing is downloaded. Off until you press one. Choose one nature sound and one tune to play them together.</p>
     <h4>Nature</h4>
     <div id="amgrid"></div>
     <div class="set"><span>Volume</span><input type="range" id="amvol" min="5" max="100" step="5" value="40" aria-label="Nature volume"><b id="amvolv">40%</b></div>
@@ -396,7 +406,7 @@ document.addEventListener('load', (e) => {
     <div class="set"><span>Volume</span><input type="range" id="muvol" min="5" max="100" step="5" value="50" aria-label="Music volume"><b id="muvolv">50%</b></div>
     <h4>Timer</h4>
     <div class="set"><span>Stop after</span><select id="amtimer" aria-label="Stop after"><option value="0">Never</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="120">2 hours</option></select></div>
-    <label class="set" style="margin-top:10px"><span>Fade out for videos</span><input type="checkbox" id="amduck" aria-label="Fade out for videos"></label>
+    <label class="row"><span>Fade out when a video plays</span><span class="sw"><input type="checkbox" id="amduck" aria-label="Fade out when a video plays"><i></i></span></label>
     <button class="btn" id="amstop" disabled>Stop the sound</button>
     <p id="amnote" class="muted"></p>
   </div>
@@ -736,15 +746,26 @@ const MUSIC = [
   ['lofi', 'Lo-fi chill', '\u{1F3A7}'], ['piano', 'Quiet piano', '\u{1F3B9}'], ['box', 'Music box', '\u{1F3BC}'],
   ['dream', 'Dream synth', '\u{1F30C}'], ['focus', 'Deep focus', '\u{1F9E0}'], ['pad', 'Soft pads', '\u{1F3B5}'],
 ];
-const AM_LOOK = 120;
+// Notes are placed this many seconds ahead. Short enough to keep the graph small, long enough that a busy page cannot starve it.
+const AM_LOOK = 30;
 const layers = { nature: null, music: null };
 let actx = null, amMaster = null, amNoise = null, amEnd = 0, amWatch = 0;
 const amVol = (layer) => (+$(layer === 'nature' ? 'amvol' : 'muvol').value) / 100 * (layer === 'nature' ? 0.8 : 1.5);
 
+/* The last stage before the speakers: a limiter, so a loud moment is pressed down instead of clipping, and a soft
+   roll-off of the very top, which is where harshness lives. */
+function amMasterChain(ctx, from) {
+  const lim = ctx.createDynamicsCompressor();
+  lim.threshold.value = -7; lim.knee.value = 8; lim.ratio.value = 14; lim.attack.value = 0.004; lim.release.value = 0.25;
+  const top = ctx.createBiquadFilter(); top.type = 'lowpass'; top.frequency.value = 12000; top.Q.value = 0.5;
+  from.connect(lim); lim.connect(top);
+  return top;
+}
 function amCtx() {
   if (!actx) {
-    actx = new (window.AudioContext || window.webkitAudioContext)();
-    amMaster = actx.createGain(); amMaster.gain.value = amDucked ? 0 : 1; amMaster.connect(actx.destination);
+    // A bigger buffer: a PC that is busy with a game does not make the sound stutter.
+    actx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' });
+    amMaster = actx.createGain(); amMaster.gain.value = amDucked ? 0 : 1; amMasterChain(actx, amMaster).connect(actx.destination);
     // A page that goes to the background must not take the sound with it.
     actx.onstatechange = () => { if (actx.state !== 'running' && (layers.nature || layers.music)) actx.resume().catch(() => {}); };
   }
@@ -768,7 +789,7 @@ function amTools(ctx, out, stops, timers) {
   const gain = (v) => { const g = ctx.createGain(); g.gain.value = v; return g; };
   const lfo = (rate, depth, target, base) => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = rate; g.gain.value = depth; o.connect(g); g.connect(target); if (base != null) target.value = base; o.start(); stops.push(o); return o; };
   // Calls make(time) for events on the audio clock, two minutes ahead, and keeps that filled.
-  const every = (step, make) => { let n = 0, next = ctx.currentTime + 0.1; const run = () => { while (next < ctx.currentTime + AM_LOOK) { make(next, n); next += step(n) / 1000; n++; } }; run(); timers.push(setInterval(run, 4000)); };
+  const every = (step, make) => { let n = 0, next = ctx.currentTime + 0.1; const run = () => { while (next < ctx.currentTime + AM_LOOK) { make(next, n); next += step(n) / 1000; n++; } }; run(); timers.push(setInterval(run, 2000)); };
   return { filt, gain, lfo, every };
 }
 
@@ -846,13 +867,15 @@ function amMusic(kind, ctx, out, stops, timers) {
     lp.connect(g); g.connect(bus);
   };
   const kick = (t, v) => {
-    const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(125, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
-    g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28); o.connect(g); g.connect(out); note(o, t, 0.3);
+    const o = ctx.createOscillator(), g = ctx.createGain(), lp = filt('lowpass', 220); o.frequency.setValueAtTime(110, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * 0.8, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(lp); lp.connect(g); g.connect(out); note(o, t, 0.32);
   };
+  // A soft brush of noise: it rises over a few thousandths of a second, so it never clicks, and the top is rolled off.
   const tick = (t, v, hp, len) => {
     const s = ctx.createBufferSource(); s.buffer = amNoise || (amNoise = amNoiseBuf(ctx, 'white'));
-    const g = ctx.createGain(), h = filt('highpass', hp); g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
-    s.connect(h); h.connect(g); g.connect(out); s.start(t, Math.random() * 4, len + 0.05);
+    const g = ctx.createGain(), h = filt('bandpass', hp, 0.6), soft = filt('lowpass', 9000);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.004 + len);
+    s.connect(h); h.connect(soft); soft.connect(g); g.connect(out); s.start(t, Math.random() * 4, len + 0.1);
   };
   const walk = (scale, at, reach) => Math.max(0, Math.min(scale.length - 1, at + Math.round((Math.random() - 0.5) * reach)));
 
@@ -865,8 +888,8 @@ function amMusic(kind, ctx, out, stops, timers) {
       const when = t + (pos % 2 ? eighth * 0.16 : 0);   // a lazy swing
       if (pos === 0) { c.v.forEach((m, i) => epiano(m, when + i * 0.03, 0.5, 3, bus)); epiano(c.bass, when, 0.7, 1.4); kick(when, 0.5); }
       if (pos === 4) { epiano(c.bass + (Math.random() < 0.5 ? 7 : 0), when, 0.5, 1); kick(when, 0.35); }
-      if (pos === 2 || pos === 6) tick(when, 0.05, 1800, 0.09);
-      tick(when, 0.015 + Math.random() * 0.012, 7500, 0.04);
+      if (pos === 2 || pos === 6) tick(when, 0.035, 2200, 0.1);
+      tick(when, 0.008 + Math.random() * 0.006, 6000, 0.05);
       if (pos !== 1 && Math.random() < 0.34) { at = walk(scale, at, 3); epiano(scale[at], when, 0.32 + Math.random() * 0.15, 1.4); last = at; }
     });
   } else if (kind === 'piano') {
@@ -931,7 +954,7 @@ function amStopLayer(layer) {
   setTimeout(() => { L.stops.forEach((s) => { try { s.stop(); } catch (e) {} }); try { L.out.disconnect(); } catch (e) {} }, 700);
 }
 function amPaint() {
-  for (const b of document.querySelectorAll('.amb')) b.classList.toggle('on', !!(layers.nature && layers.nature.kind === b.dataset.k) || !!(layers.music && layers.music.kind === b.dataset.k));
+  for (const b of document.querySelectorAll('.amb')) { const on = !!(layers.nature && layers.nature.kind === b.dataset.k) || !!(layers.music && layers.music.kind === b.dataset.k); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
   const any = !!(layers.nature || layers.music);
   $('amstop').disabled = !any;
   const m = +$('amtimer').value;
@@ -960,7 +983,7 @@ function amSetTimer() {
   amEnd = m ? Date.now() + m * 60000 : 0;
   amPaint();
 }
-const amTile = ([k, n, e]) => '<button class="amb" data-k="' + k + '"><i>' + e + '</i><span>' + n + '</span></button>';
+const amTile = ([k, n]) => '<button class="amb" data-k="' + k + '" aria-pressed="false"><span>' + n + '</span><em aria-hidden="true"><b></b><b></b><b></b></em></button>';
 $('amgrid').innerHTML = NATURE.map(amTile).join('');
 $('mugrid').innerHTML = MUSIC.map(amTile).join('');
 for (const id of ['amgrid', 'mugrid']) $(id).addEventListener('click', (e) => { const b = e.target.closest('.amb'); if (b && e.isTrusted) amPlay(b.dataset.k); });

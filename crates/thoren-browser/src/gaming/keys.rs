@@ -153,6 +153,10 @@ fn sound(style: &str, kind: u8, variant: u32, volume: i64, click: &str) -> Vec<i
                     phase += (1500.0 - 9000.0 * t).max(380.0) * pitch / RATE as f32;
                     (std::f32::consts::TAU * phase).sin() * fade(12.0) * 0.8 * (t * 600.0).min(1.0)
                 }
+                // A plucked metal tongue: a clear note with a soft overtone.
+                "kalimba" => tone(880.0) * fade(26.0) * 0.5 + tone(2640.0) * fade(10.0) * 0.18 + (hiss - low) * fade(0.8) * 0.2,
+                // A hollow bamboo knock.
+                "bamboo" => tone(340.0) * fade(15.0) * 0.55 + tone(1020.0) * fade(6.0) * 0.25 + low * fade(2.0) * 0.5,
                 // A muted thud.
                 _ => low * fade(7.0) * 1.5 + tone(160.0) * fade(14.0) * 0.55,
             };
@@ -310,7 +314,7 @@ mod tests {
 
     #[test]
     fn every_key_sound_is_short_and_audible() {
-        for style in ["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet"] {
+        for style in ["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet", "kalimba", "bamboo"] {
             for kind in 0..=CLICK {
                 let samples = sound(style, kind, 0, 60, "tick");
                 let peak = samples.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(0);
