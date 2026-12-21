@@ -73,7 +73,7 @@ pub const AI_FEATURES: &[&str] = &["assistant", "models", "web_answers", "transl
 pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // appearance
     ("theme", Kind::Choice(THEMES), "graphite"),
-    ("accent", Kind::Color, "#3d7bff"),
+    ("accent", Kind::Color, "#f5a524"),
     ("animations", Kind::Bool, "true"),
     ("tab_width", Kind::Num(120, 320), "232"),
     ("show_bookmarks_bar", Kind::Bool, "true"),
@@ -81,6 +81,10 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // tabs in a column on the left, and that column narrowed to icons
     ("vertical_tabs", Kind::Bool, "false"),
     ("vertical_small", Kind::Bool, "false"),
+    ("vertical_right", Kind::Bool, "false"),
+    ("vertical_width", Kind::Num(160, 320), "220"),
+    ("rounded_content", Kind::Bool, "false"),
+    ("corner_radius", Kind::Num(4, 18), "10"),
     ("newtab_sites", Kind::Choice(&["shortcuts", "bookmarks", "recent", "off"]), "shortcuts"),
     ("newtab_stats", Kind::Bool, "true"),
     ("newtab_companion", Kind::Bool, "true"),
@@ -114,7 +118,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("my_days", Kind::Text(1200), ""),
     ("newtab_background", Kind::Choice(BACKGROUNDS), "live-night"),
     // frames a second of a moving background; "max" follows the screen
-    ("wallpaper_fps", Kind::Choice(&["15", "30", "60", "max"]), "max"),
+    ("wallpaper_fps", Kind::Choice(&["15", "30", "60", "90", "120", "144", "165", "240", "max"]), "max"),
     ("newtab_dim", Kind::Num(0, 80), "20"),
     // start and search
     ("startup", Kind::Choice(STARTUP), "continue"),
@@ -123,6 +127,10 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("custom_search", Kind::Text(300), ""),
     // shields and privacy
     ("block_ads", Kind::Bool, "true"),
+    // Strict also stops other sites' requests that look like tracking or adverts, even when no list knows them.
+    ("block_strength", Kind::Choice(&["standard", "strict"]), "standard"),
+    ("hide_cursor_typing", Kind::Bool, "true"),
+    ("thin_scrollbars", Kind::Bool, "true"),
     // cut YouTube's video ads out, remove its \"ad blockers not allowed\" box, skip what is left (guard.rs)
     ("youtube_skip", Kind::Bool, "true"),
     ("copy_guard", Kind::Bool, "true"),
@@ -288,7 +296,8 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gx_side_hidden", Kind::Bool, "false"),
     // typing sounds (gaming/keys.rs)
     ("gx_keys", Kind::Bool, "true"),
-    ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade"]), "soft"),
+    ("gx_keys_sound", Kind::Choice(&["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet"]), "soft"),
+    ("gx_click_sound", Kind::Choice(&["tick", "soft", "pop", "snap", "clack", "glass"]), "tick"),
     ("gx_clicks", Kind::Bool, "true"),
     ("gx_keys_volume", Kind::Num(5, 100), "60"),
     ("gx_background", Kind::List(GAMING_BACKGROUNDS), "live-night"),

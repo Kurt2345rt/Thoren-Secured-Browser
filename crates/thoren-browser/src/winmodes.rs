@@ -13,7 +13,8 @@ use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB, BOOKMARKS
 pub const FOCUS_H: f64 = 4.0;
 /// How long the toolbar and tab column take to slide in or out of focus mode, in seconds.
 const SLIDE: f64 = 0.18;
-const COLUMN_W: f64 = 220.0;
+/// How long the tab column takes to grow in when tabs are made vertical.
+const COLUMN_OPEN: f64 = 0.34;
 const COLUMN_SMALL_W: f64 = 52.0;
 /// Between the two pages of split view. Dragging it changes their widths.
 const GAP: f64 = 6.0;
@@ -39,8 +40,12 @@ pub struct Modes {
     /// Where the pointer is: on the toolbar, on the tab column.
     over_bar: bool,
     over_column: bool,
-    pub name: String,
-    pub split: Option<Split>,
+    /// The tab column growing in when tabs are made vertical: how much of its width is still to come
+    /// (1 just after it was asked for, 0 once it is all there), and the animation doing it.
+    pub(crate) col_grow: f64,
+    pub(crate) col_slide: Option<(std::time::Instant, f64)>,
+    was_vertical: Option<bool>,
+    pub name: String,    pub split: Option<Split>,
     /// A link being glanced at: its tab, and the page it came from.
     pub glance: Option<(u32, u32)>,
     /// The divider is being dragged, and where the pointer last was.
@@ -63,12 +68,42 @@ impl App {
 
     /// The width of the tab column when it is all there, 0 when tabs are along the top.
     fn column_full_w(&self) -> f64 {
-        if !self.vertical() || self.fullscreen {
+        let base = if !self.vertical() || self.fullscreen {
             0.0
         } else if self.settings.b("vertical_small") {
             COLUMN_SMALL_W
         } else {
-            COLUMN_W
+            self.settings.n("vertical_width") as f64
+        };
+        base * (1.0 - self.modes.col_grow)
+    }
+
+    /// Called whenever settings change: when tabs have just been made vertical the column grows in.
+    pub(crate) fn note_vertical(&mut self) {
+        let now = self.vertical();
+        if now && self.modes.was_vertical == Some(false) && self.settings.b("animations") {
+            self.modes.col_grow = 1.0;
+            self.modes.col_slide = Some((std::time::Instant::now(), 1.0));
+        } else if !now {
+            (self.modes.col_grow, self.modes.col_slide) = (0.0, None);
+        }
+        self.modes.was_vertical = Some(now);
+    }
+
+    /// Whether the tab column is on the right of the window.
+    pub(crate) fn column_right(&self) -> bool {
+        self.vertical() && self.settings.b("vertical_right")
+    }
+
+    /// Where the column starts, from the left of the pages area (without the window edge). `full`
+    /// is its whole width, `width` how much of it shows. It slides in from its own side.
+    fn column_left(&self, full: f64, width: f64) -> f64 {
+        if self.column_right() {
+            let (w, _) = self.size();
+            let dw = if self.drawer_shown() { self.drawer_w() * self.drawer_frac } else { 0.0 };
+            w - 2.0 * self.edge() - dw - width
+        } else {
+            self.left_w() - (full - width)
         }
     }
 
@@ -125,7 +160,7 @@ impl App {
             let (e, top) = (self.edge(), self.page_top());
             // Sliding: the column keeps its width and comes in from the left.
             let full = if self.modes.focus && self.modes.reveal <= 0.0 { width } else { self.column_full_w() };
-            let _ = v.set_bounds(rect(e + self.left_w() - (full - width), e + top, full, h - 2.0 * e - top));
+            let _ = v.set_bounds(rect(e + self.column_left(full, width), e + top, full, h - 2.0 * e - top));
         }
         let _ = v.set_visible(width > 0.0);
     }
@@ -154,7 +189,7 @@ impl App {
                 return;
             }
             "ctx" => {
-                let (dx, dy) = (self.left_w(), self.page_top());
+                let (dx, dy) = (self.column_left(self.column_full_w(), self.column_w()), self.page_top());
                 let x = v.get("x").and_then(Value::as_f64).unwrap_or(0.0);
                 let y = v.get("y").and_then(Value::as_f64).unwrap_or(0.0);
                 v["x"] = json!(x + dx);
@@ -211,7 +246,15 @@ impl App {
 
     /// One frame of the slide.
     pub(crate) fn step_focus(&mut self) {
-        let Some((start, from, to)) = self.modes.slide else { return };
+        if let Some((start, from)) = self.modes.col_slide {
+            let p = (start.elapsed().as_secs_f64() / COLUMN_OPEN).min(1.0);
+            // Slows down as it arrives.
+            self.modes.col_grow = from * (1.0 - (1.0 - (1.0 - p).powi(4)));
+            if p >= 1.0 {
+                (self.modes.col_grow, self.modes.col_slide) = (0.0, None);
+            }
+            self.layout();
+        }        let Some((start, from, to)) = self.modes.slide else { return };
         let p = (start.elapsed().as_secs_f64() / SLIDE).min(1.0);
         self.modes.reveal = from + (to - from) * (1.0 - (1.0 - p).powi(3));
         if p >= 1.0 {

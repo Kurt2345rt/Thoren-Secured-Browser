@@ -64,7 +64,8 @@ fn spend(have: f32, waited: f32) -> (f32, bool) {
 }
 
 /// One key sound: 16 bit, one channel.
-fn sound(style: &str, kind: u8, variant: u32, volume: i64) -> Vec<i16> {
+/// `click` is the sound of the mouse button (tick, soft, pop, snap, clack or glass).
+fn sound(style: &str, kind: u8, variant: u32, volume: i64, click: &str) -> Vec<i16> {
     // No two keys of a real keyboard are struck exactly alike.
     let strength = 1.0 - 0.18 * ((variant * 5 % VARIANTS) as f32 / VARIANTS as f32);
     let level = 0.6 * volume.clamp(0, 100) as f32 / 100.0 * if kind == 0 { strength } else { 1.0 };
@@ -80,7 +81,7 @@ fn sound(style: &str, kind: u8, variant: u32, volume: i64) -> Vec<i16> {
         (CLICK, _) => (0.03, 1.0),
         (2, _) => (0.095, 2.0),
         (1, _) => (0.07, 1.3),
-        (_, "thock" | "blue" | "typewriter") => (0.065, 1.0),
+        (_, "thock" | "blue" | "typewriter" | "cream" | "marble") => (0.065, 1.0),
         _ => (0.045, 1.0),
     };
     let n = (RATE as f32 * length) as usize;
@@ -100,8 +101,23 @@ fn sound(style: &str, kind: u8, variant: u32, volume: i64) -> Vec<i16> {
             let later = |at_ms: f32, ms: f32| if t * 1000.0 >= at_ms { (-(t * 1000.0 - at_ms) / ms).exp() } else { 0.0 };
             let x = match style {
                 // The mouse button: a small crisp tick and its spring a moment later.
-                _ if kind == CLICK => (hiss - low) * (fade(1.1) + later(9.0, 0.8) * 0.35) + tone(3400.0) * fade(2.0) * 0.35 + tone(900.0) * fade(3.0) * 0.2,
-                // A deep, rounded mechanical key.
+                _ if kind == CLICK => match click {
+                    // A rounded, quiet press.
+                    "soft" => low * fade(2.4) * 1.1 + tone(1400.0) * fade(3.0) * 0.3 + tone(380.0) * fade(6.0) * 0.25,
+                    // A small bubble that pops.
+                    "pop" => {
+                        phase += (720.0 + 7000.0 * t) / RATE as f32;
+                        (std::f32::consts::TAU * phase).sin() * fade(5.0) * 0.8 * (t * 900.0).min(1.0)
+                    }
+                    // A dry, bright snap.
+                    "snap" => (hiss - low) * fade(0.8) + tone(5200.0) * fade(1.6) * 0.4 + tone(2100.0) * fade(2.4) * 0.25,
+                    // A firm press and its release.
+                    "clack" => (hiss - low) * (fade(1.6) + later(8.0, 1.4) * 0.6) + tone(1800.0) * fade(4.0) * 0.35 + tone(420.0) * fade(7.0) * 0.3,
+                    // A clear little chime.
+                    "glass" => tone(2600.0) * fade(9.0) * 0.5 + tone(3900.0) * fade(6.0) * 0.3 + (hiss - low) * fade(0.8) * 0.3,
+                    // The classic: a crisp tick and its spring.
+                    _ => (hiss - low) * (fade(1.1) + later(9.0, 0.8) * 0.35) + tone(3400.0) * fade(2.0) * 0.35 + tone(900.0) * fade(3.0) * 0.2,
+                },                // A deep, rounded mechanical key.
                 "thock" => low * (fade(5.0) * 1.6 + later(30.0, 3.0) * 0.5) + tone(105.0) * fade(16.0) * 0.55 + tone(235.0) * fade(9.0) * 0.3,
                 // A switch that clicks, then lands.
                 "blue" => (hiss - low) * (fade(1.4) * 0.7 + later(13.0, 1.6)) + tone(3900.0) * later(13.0, 3.0) * 0.3 + low * later(15.0, 6.0) * 0.9 + tone(210.0) * later(15.0, 10.0) * 0.3,
@@ -124,6 +140,19 @@ fn sound(style: &str, kind: u8, variant: u32, volume: i64) -> Vec<i16> {
                     phase += (520.0 + 5200.0 * t) * pitch / RATE as f32;
                     (if phase.fract() < 0.5 { 0.4 } else { -0.4 }) * fade(18.0)
                 }
+                // A creamy, deep key: round and quiet.
+                "cream" => low * (fade(6.0) * 1.3 + later(26.0, 3.0) * 0.4) + tone(140.0) * fade(14.0) * 0.5 + tone(520.0) * fade(5.0) * 0.18,
+                // A smooth switch: a light, even tap.
+                "linear" => low * fade(4.0) * 1.2 + tone(260.0) * fade(9.0) * 0.4 + (hiss - low) * fade(1.2) * 0.25,
+                // Crystal: bright and short.
+                "glass" => tone(2100.0) * fade(10.0) * 0.5 + tone(3300.0) * fade(7.0) * 0.3 + tone(5100.0) * fade(4.0) * 0.15 + (hiss - low) * fade(0.9) * 0.3,
+                // A marble dropped on stone.
+                "marble" => tone(520.0) * fade(7.0) * 0.55 + tone(1330.0) * fade(5.0) * 0.3 + tone(2750.0) * fade(3.0) * 0.15 + (hiss - low) * fade(1.0) * 0.4,
+                // A water drop that falls in pitch.
+                "droplet" => {
+                    phase += (1500.0 - 9000.0 * t).max(380.0) * pitch / RATE as f32;
+                    (std::f32::consts::TAU * phase).sin() * fade(12.0) * 0.8 * (t * 600.0).min(1.0)
+                }
                 // A muted thud.
                 _ => low * fade(7.0) * 1.5 + tone(160.0) * fade(14.0) * 0.55,
             };
@@ -141,7 +170,7 @@ struct Voice {
 }
 
 pub struct Player {
-    made_for: (String, i64),
+    made_for: (String, i64, String),
     sounds: Vec<Vec<i16>>,
     voices: Vec<Voice>,
     next: usize,
@@ -190,14 +219,14 @@ fn close(voice: &mut Voice) {
 }
 
 impl Player {
-    fn new(style: &str, volume: i64) -> Option<Player> {
+    fn new(style: &str, volume: i64, click: &str) -> Option<Player> {
         let voices: Vec<Voice> = (0..VOICES).filter_map(|_| open_voice()).collect();
         if voices.is_empty() {
             return None; // no speakers or headphones
         }
-        let sounds = (0..VARIANTS).map(|v| sound(style, 0, v, volume)).chain((1..=CLICK).map(|kind| sound(style, kind, 0, volume))).collect();
+        let sounds = (0..VARIANTS).map(|v| sound(style, 0, v, volume, click)).chain((1..=CLICK).map(|kind| sound(style, kind, 0, volume, click))).collect();
         let hum = (0..RATE).map(|i| if i % 2 == 0 { 1 } else { -1 }).collect();
-        Some(Player { made_for: (style.to_string(), volume), sounds, voices, next: 0, letter: 0, last: None, allowance: BURST, hum, humming: None })
+        Some(Player { made_for: (style.to_string(), volume, click.to_string()), sounds, voices, next: 0, letter: 0, last: None, allowance: BURST, hum, humming: None })
     }
 
     /// False when the sound could not be played and the player should be made again.
@@ -254,13 +283,13 @@ impl App {
         if !wanted_kind {
             return;
         }
-        let wanted = (self.settings.s("gx_keys_sound").to_string(), self.settings.n("gx_keys_volume"));
+        let wanted = (self.settings.s("gx_keys_sound").to_string(), self.settings.n("gx_keys_volume"), self.settings.s("gx_click_sound").to_string());
         if self.gx.keys.as_ref().is_none_or(|p| p.made_for != wanted) {
-            self.gx.keys = Player::new(&wanted.0, wanted.1);
+            self.gx.keys = Player::new(&wanted.0, wanted.1, &wanted.2);
         }
         if self.gx.keys.as_mut().is_some_and(|p| !p.play(kind)) {
             // The sound device changed: open the new one and play there.
-            self.gx.keys = Player::new(&wanted.0, wanted.1);
+            self.gx.keys = Player::new(&wanted.0, wanted.1, &wanted.2);
             if let Some(player) = &mut self.gx.keys {
                 player.play(kind);
             }
@@ -281,16 +310,27 @@ mod tests {
 
     #[test]
     fn every_key_sound_is_short_and_audible() {
-        for style in ["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade"] {
+        for style in ["soft", "clicky", "thock", "blue", "typewriter", "bubble", "wood", "arcade", "cream", "linear", "glass", "marble", "droplet"] {
             for kind in 0..=CLICK {
-                let samples = sound(style, kind, 0, 60);
+                let samples = sound(style, kind, 0, 60, "tick");
                 let peak = samples.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(0);
                 assert!(samples.len() < RATE as usize / 10, "{style} {kind} is too long");
                 assert!(peak > 1500 && peak < 32_000, "{style} {kind} peaks at {peak}");
                 assert!(i32::from(samples[0]).abs() < 400 && i32::from(*samples.last().unwrap()).abs() < 400, "{style} {kind} would crack");
             }
         }
-        assert!(sound("soft", 0, 0, 0).iter().all(|s| *s == 0));
+        assert!(sound("soft", 0, 0, 0, "tick").iter().all(|s| *s == 0));
+    }
+
+    #[test]
+    fn every_click_sound_is_short_and_audible() {
+        for click in ["tick", "soft", "pop", "snap", "clack", "glass"] {
+            let samples = sound("soft", CLICK, 0, 60, click);
+            let peak = samples.iter().map(|s| i32::from(*s).abs()).max().unwrap_or(0);
+            assert!(samples.len() < RATE as usize / 10, "{click} is too long");
+            assert!(peak > 1500 && peak < 32_000, "{click} peaks at {peak}");
+            assert!(i32::from(samples[0]).abs() < 400 && i32::from(*samples.last().unwrap()).abs() < 400, "{click} would crack");
+        }
     }
 
     #[test]

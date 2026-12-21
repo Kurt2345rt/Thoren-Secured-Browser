@@ -2,16 +2,18 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Adding an extension is asked in a card inside the browser, always in front, instead of a Windows box. Removing one too.",
-    "Only one copy of an extension is kept: adding one you have says so, and copies you already have are removed.",
-    "At most 5 extensions can be pinned, and a narrow window shows fewer, so the toolbar stays tidy.",
-    "The Extensions panel, an extension window and the Cast window open at the same distance under the toolbar, and only one is open at a time.",
-    "The Thoren Pearl and Thoren Tint themes of 2.0.0.16 are taken out again."
+    "New Home panel in the sidebar, and a Black hole new tab scene that is drawn again from scratch.",
+    "Customize new tab is reorganised into Page and Background, and the frame rate of moving backgrounds is a slider that snaps to your screen's rate, up to Match screen.",
+    "Switches can be dragged as well as clicked. Every slider has a reset button, and the ad blocker has an Off, Standard and Strict slider.",
+    "Choose the download folder in Windows' own folder window, instead of typing a path.",
+    "Rounded page corners, slim scrollbars, vertical tab options with a grow-in animation, and the mouse pointer hides while you type.",
+    "Graphite is the first theme and amber is the new default accent. Five new keyboard sounds and six click sounds, shown in an even grid.",
+    "Reset settings now needs a 3 second hold, so a slip of the mouse does not undo everything."
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.17";
+pub const FOR: &str = "2.0.0.18";
 
 #[cfg(test)]
 mod tests {

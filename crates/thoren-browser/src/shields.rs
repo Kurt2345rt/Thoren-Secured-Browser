@@ -91,6 +91,8 @@ pub struct Shared {
     pub ads_ok: RwLock<HashSet<String>>,
     /// Hosts whose pages run no scripts.
     pub no_scripts: RwLock<HashSet<String>>,
+    /// Strict ad blocking is chosen.
+    pub strict: AtomicBool,
     pub total_blocked: AtomicU64,
     pub guard: crate::guard::Guard,
     pub privacy: crate::privacy::Switches,
@@ -98,7 +100,7 @@ pub struct Shared {
 
 impl Shared {
     pub fn new(enabled: bool, off: &[String]) -> Arc<Shared> {
-        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), lan_guard: AtomicBool::new(true), site_off: RwLock::new(off.iter().cloned().collect()), ads_ok: Default::default(), no_scripts: Default::default(), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
+        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), lan_guard: AtomicBool::new(true), site_off: RwLock::new(off.iter().cloned().collect()), ads_ok: Default::default(), no_scripts: Default::default(), strict: AtomicBool::new(false), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
     }
 
     /// Copies the Redirect Guard switch and site lists from the settings.
@@ -127,7 +129,7 @@ impl Shared {
             && !crate::pages::is_internal(page)
             && !self.site_off.read().unwrap().contains(&page_host)
             && !self.ads_ok.read().unwrap().iter().any(|a| crate::web::is_within(&page_host, a))
-            && (should_block(&req_host, &page_host) || crate::filters::blocks(uri, page, kind))
+            && (should_block(&req_host, &page_host) || crate::filters::blocks(uri, page, kind) || (self.strict.load(Ordering::Relaxed) && strict_blocks(uri, kind, &req_host, &page_host)))
     }
 
     fn count(&self, stats: &TabStats, uri: &str) {
@@ -295,6 +297,42 @@ pub fn proxy_arg(text: &str) -> Option<String> {
     ok.then(|| format!("--proxy-server={t}"))
 }
 
+/// Hides the mouse pointer while you type in a box on a page; moving the mouse brings it back.
+pub const TYPING_SCRIPT: &str = r#"(() => {
+  if (window.top !== window) return;
+  // The page has no root element yet when this runs, so the rule is added the first time it is needed.
+  let hidden = false, x = -1, y = -1, style = null;
+  const editing = () => { const a = document.activeElement; return !!a && (a.isContentEditable || (a.tagName === 'TEXTAREA') || (a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|range|color|file|reset|image)$/i.test(a.type))); };
+  const show = () => { if (hidden) { hidden = false; document.documentElement.classList.remove('__thoren_typing'); } };
+  addEventListener('keydown', (e) => {
+    if (hidden || e.ctrlKey || e.metaKey || e.altKey || e.key === 'Tab' || e.key === 'Escape' || (e.key.startsWith('F') && e.key.length > 1) || !editing()) return;
+    if (!style) { style = document.createElement('style'); style.textContent = 'html.__thoren_typing, html.__thoren_typing * { cursor: none !important; }'; document.documentElement.appendChild(style); }
+    hidden = true; document.documentElement.classList.add('__thoren_typing');
+  }, true);
+  addEventListener('mousemove', (e) => { if (hidden && (Math.abs(e.screenX - x) > 2 || Math.abs(e.screenY - y) > 2)) show(); x = e.screenX; y = e.screenY; }, true);
+  addEventListener('mousedown', show, true);
+  addEventListener('wheel', show, true);
+  addEventListener('blur', show);
+})();"#;
+
+/// The last two parts of a host name, or three under names like example.co.uk.
+fn site_of(host: &str) -> String {
+    let parts: Vec<&str> = host.split('.').collect();
+    let two = parts.len() >= 3 && parts[parts.len() - 1].len() == 2 && ["co", "com", "org", "net", "gov", "ac", "edu"].contains(&parts[parts.len() - 2]);
+    let keep = if two { 3 } else { 2 };
+    parts[parts.len().saturating_sub(keep)..].join(".")
+}
+
+/// Strict blocking: something another site loads whose address is made for measuring or advertising.
+pub fn strict_blocks(uri: &str, kind: &str, req_host: &str, page_host: &str) -> bool {
+    if req_host.is_empty() || page_host.is_empty() || site_of(req_host) == site_of(page_host) || matches!(kind, "document" | "main_frame") {
+        return false;
+    }
+    let lower = uri.to_lowercase();
+    let path = lower.split_once("://").map_or(lower.as_str(), |(_, rest)| rest.split_once('/').map_or("", |(_, p)| p));
+    let path = format!("/{path}");
+    ["/analytics", "/pixel", "/beacon", "/collect?", "/collect/", "/telemetry", "/adserver", "/ads/", "/adview", "/impression", "/pagead", "/gtag/", "/gtm.js", "/tracking", "/tracker", "/adsbygoogle"].iter().any(|p| path.contains(p))
+}
 pub fn browser_args(s: &crate::store::Settings) -> String {
     let mut args = vec!["--disable-features=msWebOOUI,msPdfOOUI".to_string(), "--no-pings".into(), "--disable-domain-reliability".into()];
     // Cookies set by other companies inside a page are refused, as in Brave.
@@ -318,6 +356,10 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
     }
     // Big files come down over several connections at once, as in Chrome and Edge.
     let mut features = vec!["ParallelDownloading"];
+    // Thin scrollbars that float over the page, so the page corners stay clean.
+    if s.b("thin_scrollbars") {
+        features.extend(["OverlayScrollbar", "FluentOverlayScrollbar", "msOverlayScrollbarWinStyle", "msOverlayScrollbarWinStyleAnimation"]);
+    }
     if s.b("force_dark_sites") {
         features.push("WebContentsForceDark");
     }
@@ -421,6 +463,25 @@ pub fn https_upgrade(u: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn strict_blocking_stops_tracking_addresses_from_other_sites_only() {
+        use super::strict_blocks;
+        // Another site's measuring address is stopped, with no list needing to know it.
+        assert!(strict_blocks("https://stats.unknown-cdn.net/analytics/v2.js", "script", "stats.unknown-cdn.net", "news.example.com"));
+        assert!(strict_blocks("https://x.io/pixel?id=1", "image", "x.io", "shop.example.co.uk"));
+        // The site's own address, a different part of the same site, and plain third-party files are left alone.
+        assert!(!strict_blocks("https://www.example.com/analytics/page", "script", "www.example.com", "example.com"));
+        assert!(!strict_blocks("https://cdn.example.com/ads/", "script", "cdn.example.com", "www.example.com"));
+        assert!(!strict_blocks("https://fonts.example.net/css?family=Inter", "stylesheet", "fonts.example.net", "news.example.com"));
+        assert!(!strict_blocks("https://x.io/analytics.js", "document", "x.io", "news.example.com"));
+    }
+
+    #[test]
+    fn a_site_is_its_registered_name() {
+        assert_eq!(super::site_of("a.b.example.com"), "example.com");
+        assert_eq!(super::site_of("shop.example.co.uk"), "example.co.uk");
+        assert_eq!(super::site_of("localhost"), "localhost");
+    }
     #[test]
     fn only_a_clean_proxy_address_becomes_a_switch() {
         assert_eq!(super::proxy_arg(" socks5://127.0.0.1:9050 ").as_deref(), Some("--proxy-server=socks5://127.0.0.1:9050"));

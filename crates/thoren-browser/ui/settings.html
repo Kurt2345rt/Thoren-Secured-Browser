@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Settings</title>
+<html><head><meta charset="utf-8"><title>Thoren settings</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 html, body { overflow: auto; user-select: text; }
@@ -26,8 +26,11 @@ h2 { margin: 26px 0 10px; font-size: 13px; text-transform: uppercase; letter-spa
 .dot { display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--green); }
 .dot.warn { background: var(--amber); }
 .row .t span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
-.sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--hover); flex: none; cursor: pointer; transition: background var(--dur); }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sub); transition: transform var(--dur) var(--ease), background var(--dur); }
+.sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--hover); flex: none; cursor: pointer; transition: background .22s ease; touch-action: none; user-select: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sub); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .26s cubic-bezier(.3, 1.35, .5, 1), background .22s ease ; }
+/* While the knob is dragged it follows the pointer; --p is how far across it is (0 to 1). */
+.sw.sw.drag { transition: none; background: color-mix(in srgb, var(--accent) calc(var(--p, 0) * 100%), var(--hover)); }
+.sw.sw.drag::after { transition: none; transform: translateX(calc(var(--p, 0) * 18px)); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--sub)); }
 .sw.on { background: var(--accent); }
 .sw.on::after { transform: translateX(18px); background: #fff; }
 /* Gaming settings while gaming mode is off */
@@ -48,13 +51,37 @@ nav a.dim { opacity: .5; }
 .btn:active { transform: scale(.97); }
 .btn.primary { background: var(--accent); color: var(--on-accent); }
 .btn.danger { color: #ff8793; }
+.path { word-break: break-all; color: var(--sub); }
+.two { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+/* Hold to confirm: a bar fills while the button is held, and the action happens only when it is full. */
+.hold { position: relative; overflow: hidden; user-select: none; touch-action: none; }
+.hold > i { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255, 135, 147, .28); pointer-events: none; }
+.hold > span { position: relative; }
+.hold.done > i { background: rgba(255, 135, 147, .5); }
 select, .inp { height: 36px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); padding: 0 10px; outline: 0; min-width: 200px; }
 .inp:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .inp.wide { width: 100%; }
 input[type=range] { -webkit-appearance: none; appearance: none; flex: 1 1 130px; max-width: 220px; min-width: 0; width: 220px; height: 6px; border-radius: 3px; background: var(--hover); outline: 0; cursor: pointer; }
 input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); transition: transform var(--dur); }
 input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
-.val { width: 54px; text-align: right; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
+.rg { display: flex; align-items: center; gap: 12px; flex: 1 1 300px; max-width: 460px; min-width: 0; }
+.rg input[type=range], .snap input[type=range] { flex: 1 1 auto; width: auto; max-width: none; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%)); }
+.rst { width: 30px; height: 30px; flex: none; border-radius: 8px; display: grid; place-items: center; color: var(--sub); background: var(--field); transition: background .15s, color .15s, opacity .15s; }
+.rst:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.rst:disabled { opacity: .3; cursor: default; }
+.rst svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.snap { flex: 1 1 100%; position: relative; padding: 0 36px 30px 9px; margin-top: -6px; }
+.snap input[type=range] { display: block; width: 100%; }
+.snap .ticks { position: absolute; left: 18px; right: 45px; top: 22px; height: 0; }
+.snap .ticks span { position: absolute; left: calc(100% * var(--i)); transform: translateX(-50%); font-size: 12px; color: var(--sub); white-space: nowrap; cursor: pointer; transition: color .15s; font-variant-numeric: tabular-nums; }
+.snap .ticks span::before { content: ''; position: absolute; left: 50%; top: -11px; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--line); }
+.snap .ticks span:hover { color: var(--text); }
+.snap .ticks span.on { color: var(--text); font-weight: 650; }
+.row > .seg.grid { display: flex; flex-wrap: wrap; justify-content: center; flex: 1 1 100%; gap: 6px; padding: 6px; }
+.row > .seg.grid button { flex: 0 0 calc(20% - 6px); height: 40px; min-height: 40px; padding: 0 8px; display: grid; place-items: center; text-align: center; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.row > .seg.grid button.on { box-shadow: none; }
+.row > .seg.grid.three button { flex-basis: calc(33.333% - 6px); }
+.row > .seg.grid button:not(.on):hover { background: var(--hover); color: var(--text); }.val { width: 54px; text-align: right; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
 .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; padding: 14px 0; }
 .th { border: 2px solid var(--line-soft); border-radius: 12px; padding: 8px; cursor: pointer; text-align: center; font-size: 12.5px; color: var(--sub); transition: border-color var(--dur), transform var(--dur) var(--ease); }
 .th:hover { transform: translateY(-2px); }
@@ -234,8 +261,8 @@ const GX_APPS = [
   ['Messaging', [['messenger', 'Messenger'], ['whatsapp', 'WhatsApp'], ['discord', 'Discord'], ['telegram', 'Telegram']]],
   ['Social and media', [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X'], ['twitch', 'Twitch'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['reddit', 'Reddit'], ['steam', 'Steam']]],
 ];
-const THEMES = [['thoren', 'Thoren Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['graphite', 'Thoren Graphite', '#16171a', '#232529', '#22c5eb'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
-const ACCENTS = ['#3d7bff', '#22c5eb', '#19c98f', '#8b6cff', '#f0475a', '#f5a524', '#ff6bb5', '#9aa4bd'];
+const THEMES = [['graphite', 'Thoren Graphite', '#16171a', '#232529', '#f5a524'], ['thoren', 'Thoren Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
+const ACCENTS = ['#f5a524', '#3d7bff', '#22c5eb', '#19c98f', '#8b6cff', '#f0475a', '#ff6bb5', '#9aa4bd'];
 let S = null, cur = 'start';
 /* Sections only the Windows browser has. */
 const WINDOWS_ONLY = ['passwords', 'languages', 'extensions'];
@@ -317,8 +344,46 @@ const gamingPicker = (attr, chosen) => {
 };
 const row = (title, text, ctl) => '<div class="row u"><div class="t"><b>' + title + '</b>' + (text ? '<span>' + text + '</span>' : '') + '</div>' + ctl + '</div>';
 const tog = (k, title, text) => row(title, text, sw(k));
-const slider = (k, title, text, min, max, step, unit) => row(title, text, '<input type="range" data-rg="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + S.settings[k] + '"><span class="val" id="v_' + k + '">' + S.settings[k] + unit + '</span>');
+/* The same numbers as the defaults in store.rs, so a slider can go back to them at once. */
+const DEFAULTS = { tab_width: 232, vertical_width: 220, corner_radius: 10, drawer_width: 372, newtab_dim: 20, default_zoom: 100 };
+const RESET_ICON = '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>';
+const slider = (k, title, text, min, max, step, unit) => {
+  const v = +S.settings[k], d = DEFAULTS[k], fill = ((v - min) / (max - min) * 100).toFixed(1);
+  return row(title, text, '<div class="rg"><input type="range" data-rg="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '" style="--fill:' + fill + '%"><span class="val" id="v_' + k + '">' + v + unit + '</span>' +
+    (d === undefined ? '' : '<button class="rst" data-reset="' + k + '" title="Reset to default" aria-label="Reset to default"' + (v === d ? ' disabled' : '') + '>' + RESET_ICON + '</button>') + '</div>');
+};
+/* A slider that stops only at the choices, with each one named underneath. */
 const seg = (k, opts) => '<div class="seg">' + opts.map(([v, l]) => '<button data-seg="' + k + '" data-v="' + v + '" class="' + (S.settings[k] === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+let HZ = 60;
+const SNAPS = {
+  wallpaper_fps: { stops: () => [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < HZ - 1).map((r) => [String(r), String(r)]).concat([['max', 'Match screen']]), get: () => String(S.settings.wallpaper_fps), set: (v) => setv('wallpaper_fps', v) },
+  ad_level: { stops: () => [['off', 'Off'], ['standard', 'Standard'], ['strict', 'Strict']], get: () => (S.settings.block_ads ? S.settings.block_strength : 'off'), set: (v) => { setv('block_ads', v !== 'off'); if (v !== 'off') setv('block_strength', v); } },
+};
+const snap = (k, title, text) => {
+  const stops = SNAPS[k].stops(), n = stops.length - 1, at = Math.max(0, stops.findIndex(([v]) => v === SNAPS[k].get()));
+  return row(title, text, '<div class="snap"><input type="range" data-sn="' + k + '" min="0" max="' + n + '" step="1" value="' + at + '" style="--fill:' + (at / n * 100) + '%"><div class="ticks">' +
+    stops.map(([v, l], i) => '<span data-snapgo="' + i + '" class="' + (i === at ? 'on' : '') + '" style="--i:' + i / n + '">' + l + '</span>').join('') + '</div></div>');
+};
+const paintSnap = (input) => {
+  const i = +input.value, n = +input.max;
+  input.style.setProperty('--fill', (n ? i / n * 100 : 0) + '%');
+  input.parentNode.querySelectorAll('.ticks span').forEach((s, j) => s.classList.toggle('on', j === i));
+};
+const segGrid = (k, opts) => seg(k, opts).replace('class="seg"', 'class="seg grid' + (opts.length % 5 && opts.length % 3 === 0 ? ' three' : '') + '"');
+/* How fast this screen redraws, found by counting frames. */
+(() => {
+  let n = 0, t0 = 0;
+  const frame = (t) => {
+    if (!t0) t0 = t;
+    n++;
+    if (t - t0 < 700) return requestAnimationFrame(frame);
+    const hz = (n - 1) / ((t - t0) / 1000);
+    // Only ever upwards: a window that is in the background draws slowly, and that is not the screen's speed.
+    HZ = Math.max(HZ, [60, 75, 90, 100, 120, 144, 165, 180, 240, 360].reduce((a, b) => (Math.abs(b - hz) < Math.abs(a - hz) ? b : a)));
+    if (typeof S !== 'undefined' && S && S.settings && typeof renderPage === 'function') renderPage(false);
+  };
+  requestAnimationFrame(frame);
+})();
 const card = (...r) => '<div class="card">' + r.join('') + '</div>';
 const head = (t, lead) => '<h1>' + t + '</h1><p class="lead">' + lead + '</p>';
 
@@ -389,8 +454,13 @@ const PAGES = {
       '<h2>Accent colour</h2><div class="card"><div class="swatches u" data-kw="accent colour color highlight custom picker">' + ACCENTS.map((c) => '<div class="swatch' + (s.accent.toLowerCase() === c ? ' on' : '') + '" data-accent="' + c + '" style="background:' + c + '"></div>').join('') +
         '<input type="color" id="accentPick" value="' + s.accent + '" title="Custom colour"></div></div>' +
       '<h2>Tabs and toolbar</h2>' + card(
-        S.win ? tog('vertical_tabs', 'Show tabs vertically', 'A list down the left side, handy when you have many tabs open') : '',        slider('tab_width', 'Tab width', 'How wide each tab is before they start to shrink', 120, 320, 4, ' px'),
+        S.win ? tog('vertical_tabs', 'Show tabs vertically', 'A list down the side, handy when you have many tabs open') : '',
+        S.win && S.settings.vertical_tabs ? tog('vertical_small', 'Slim tab column', 'Only the site icons show, so the page gets more room') : '',
+        S.win && S.settings.vertical_tabs ? tog('vertical_right', 'Show the tab column on the right', 'Put the list of tabs on the right side of the window') : '',
+        S.win && S.settings.vertical_tabs && !S.settings.vertical_small ? slider('vertical_width', 'Tab column width', 'How wide the list of tabs is', 160, 320, 10, ' px') : '',        slider('tab_width', 'Tab width', 'How wide each tab is before they start to shrink', 120, 320, 4, ' px'),
         row('Tab shape', 'Rounded or square tab corners', seg('tab_style', [['rounded', 'Rounded'], ['square', 'Square']])),
+        tog('rounded_content', 'Rounded page corners', 'The page has soft corners, like the rest of the window'),
+        S.settings.rounded_content ? slider('corner_radius', 'Corner roundness', 'From a slight curve to a soft one', 4, 18, 1, ' px') : '',
         row('Tab close button', 'Show the X on every tab or only when you point at one', seg('close_button', [['hover', 'On hover'], ['always', 'Always']])),
         row('Address bar shows', 'The full address, or only the site name', seg('url_display', [['full', 'Full address'], ['domain', 'Site only']])),
         tog('show_home', 'Show home button', 'A button that opens your home page'),
@@ -403,7 +473,7 @@ const PAGES = {
         tog('show_downloads_btn', 'Downloads button', 'Opens the downloads panel'),
         tog('show_cast_btn', 'Cast button', 'Always in the toolbar: cast this page or its sound to a TV or speaker'),
         tog('show_extensions_btn', 'Extensions button', 'Opens your extensions')) +
-      '<h2>Motion</h2>' + card(tog('animations', 'Smooth animations', 'Tabs, panels and menus slide and fade. Turn off for instant changes')) +
+      '<h2>Motion and pointer</h2>' + card(tog('animations', 'Smooth animations', 'Tabs, panels and menus slide and fade. Turn off for instant changes'), tog('hide_cursor_typing', 'Hide the mouse pointer while typing', 'The pointer steps aside when you type in a box on a page, and comes back when you move the mouse. Applies to pages you open next'), tog('thin_scrollbars', 'Slim scrollbars', 'Thin bars that float over the page instead of a wide strip, so page corners stay clean. Needs a restart')) +
       '<h2>New tab page</h2>' + card(
         tog('newtab_clock', 'Show clock and greeting', 'The time and date above the search box'),
         row('Sites under the search box', 'Your own list, your bookmarks, or recently visited. Add and arrange your own sites on the new tab page', seg('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hide']])),
@@ -415,7 +485,7 @@ const PAGES = {
         S.gaming
           ? '<div class="row u bgrow"><div class="t"><b>Gaming background</b><span>Gaming mode is on, so these show behind the search box. Your normal background comes back when it is off</span></div>' + gamingPicker('data-seg="gx_background"', S.settings.gx_background) + '</div>'
           : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
-        row('Moving background frame rate', 'Smoothest follows your screen. A lower number gives the graphics card less to do', seg('wallpaper_fps', [['15', '15'], ['30', '30'], ['60', '60'], ['max', 'Smoothest']])),
+        snap('wallpaper_fps', 'Moving background frame rate', 'Match screen follows your screen (' + HZ + ' Hz here) with no limit. A lower number gives the graphics card less to do'),
         row('Your own picture', 'A JPG, PNG, WebP, GIF or BMP from this PC', '<button class="btn" data-act="bg-choose">Choose picture</button>'),
         slider('newtab_dim', 'Soften the background', 'Darkens it in dark themes and lightens it in the light one, so text stays easy to read', 0, 80, 5, '%'));
   },
@@ -469,7 +539,7 @@ const PAGES = {
     const off = S.settings.shields_off || [], adsOk = S.settings.ads_ok || [];
     const redirs = (S.settings.redirect_block || []).map((h) => [h, 'blocked']).concat((S.settings.redirect_allow || []).map((h) => [h, 'allowed']));
     return head('Shields', 'Everything Thoren blocks on the websites you visit.') + card(
-      tog('block_ads', 'Block ads and trackers', S.shields.listSize + ' rules (EasyList, EasyPrivacy and our own), hidden ad boxes and skipped YouTube ads'),
+      snap('ad_level', 'Ad and tracker blocking', S.shields.listSize + ' rules (EasyList, EasyPrivacy and our own), hidden ad boxes and skipped YouTube ads. Strict also blocks other sites\' requests that look like tracking, even when no list knows them. A page may miss a widget: turn Shields down for that site'),
       S.win ? tog('youtube_skip', 'Skip YouTube video ads', 'Cuts the ads out before the player gets them, removes the box that says ad blockers are not allowed, and skips any ad that still starts. Applies to pages you open next') : '',
       tog('popup_guard', 'Block pop-up ads', 'A site may open another site only for a link you click, or to sign in or pay'),
       tog('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising. On sites that use redirect networks, nothing leaves the site without asking you'),
@@ -556,7 +626,7 @@ const PAGES = {
   appearance() {
     const a = blocks(PAGES.appearanceAll());
     return tabbed('appearance', 'Appearance', 'How Thoren looks, and what is on the toolbar.', {
-      themes: pick(a, ['Theme', 'Accent colour', 'Tabs and toolbar', 'Motion']),
+      themes: pick(a, ['Theme', 'Accent colour', 'Tabs and toolbar', 'Motion and pointer']),
       studio: blocks(PAGES.studioAll()).map((b) => b[1]).join(''),
       newtab: pick(a, ['New tab page']),
     });
@@ -653,11 +723,10 @@ const PAGES = {
       (s.startup === 'page' ? card('<div class="row u"><div class="t"><b>Home page</b><span>Also used by the home button</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="homePage" value="' + esc(s.home_page || '') + '" placeholder="https://example.com"></div>') : '');
   },
   downloads() {
+    const dir = S.settings.download_dir;
     return head('Downloads', 'Files are checked by Microsoft SmartScreen and Thoren real-time protection.') + card(
-      row('Download location', S.settings.download_dir ? esc(S.settings.download_dir) : 'Your Windows Downloads folder', '<div></div>'),
-      '<div class="row u"><div class="t"><b>Change location</b><span>Type a folder path. Leave empty to use the Downloads folder</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="dlDir" value="' + esc(S.settings.download_dir || '') + '" placeholder="C:\\Users\\you\\Downloads"></div>');
-  },
-  bookmarks() {
+      row('Download location', dir ? '<span class="path">' + esc(dir) + '</span>' : 'Your Windows Downloads folder', '<div class="two"><button class="btn" data-act="pick-download-dir">Choose folder&hellip;</button>' + (dir ? '<button class="btn" data-act="clear-download-dir">Use the default</button>' : '') + '</div>'));
+  },  bookmarks() {
     const b = S.settings.bookmarks;
     return head('Bookmarks', 'Right-click a bookmark anywhere to edit, copy or remove it.') +
       '<h2>Import</h2>' + card(
@@ -697,8 +766,8 @@ const PAGES = {
       '<h2>Typing sounds</h2><div class="card' + (on ? '' : ' locked') + '">' +
         tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects'),
       tog('gx_keys', 'Sound while I type', 'A key sound while you type in a text box, only in gaming mode') +
-        row('Sound', 'Made by Thoren', seg('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
-        (S.win ? tog('gx_clicks', 'Sound when I click', 'A soft mouse click on web pages') : '') + '</div>' +
+        row('Sound', 'Made by Thoren', segGrid('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade'], ['cream', 'Cream'], ['linear', 'Linear'], ['glass', 'Glass'], ['marble', 'Marble'], ['droplet', 'Droplet']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
+        (S.win ? tog('gx_clicks', 'Sound when I click', 'A mouse click on web pages') : '') + (S.win ? row('Click sound', 'How the mouse button sounds', segGrid('gx_click_sound', [['tick', 'Tick'], ['soft', 'Soft'], ['pop', 'Pop'], ['snap', 'Snap'], ['clack', 'Clack'], ['glass', 'Glass']])) : '') + '</div>' +
       '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
         (S.win ? tog('gx_side_hidden', 'Hide the sidebar', 'Takes the strip away. Gaming mode still limits tabs and background load. Show it again from the menu, Show sidebar') : '') +
         (S.win ? tog('gx_autohide', 'Auto-hide the sidebar', 'It shrinks to a thin edge. Move the pointer to the edge to bring it back') : '') +
@@ -728,7 +797,7 @@ const PAGES = {
   },
   reset() {
     return head('Reset settings', 'Put everything back the way it was when you installed Thoren.') + card(
-      row('Restore default settings', 'Your bookmarks and downloads stay. Theme, privacy and performance options return to their defaults', '<button class="btn danger" data-act="reset">Reset</button>'));
+      row('Restore default settings', 'Your bookmarks and downloads stay. Theme, privacy and performance options return to their defaults. Press and hold the button for 3 seconds, so a stray click does nothing', '<button class="btn danger hold" data-hold="reset" title="Press and hold for 3 seconds"><i></i><span>Hold to reset</span></button>'));
   },
   about() {
     const m = /Edg\/([\d.]+)/.exec(navigator.userAgent), c = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
@@ -758,7 +827,7 @@ const KW = {
   link_check: 'scan link scanner phishing suspicious highlight', devtools_warning: 'inspect console developer tools scam paste f12 warning', ask_before_close: 'close exit quit confirm alt f4 accident', history_keep: 'retention delete old history days', translate_offer: 'language translation', translate_to: 'language translation', extensions_on: 'addon add-on plugin', swipe_nav: 'gesture back forward touchpad', gx_autohide: 'gaming sidebar hide collapse', gx_clicks: 'gaming mouse click sound', gx_perf: 'gaming performance mode 30 fps frame rate video animation lag smooth', gx_perf_fps: 'gaming fps frames per second 15 24 30 60 video background', gx_perf_res: 'gaming video resolution quality 1080p 720p 480p 360p youtube',
   vertical_tabs: 'side tabs column left sidebar', default_zoom: 'text size scale magnify', startup: 'open launch restore session', theme: 'dark light', accent: 'color colour'
 };
-const keyOf = (u) => { const e = u.querySelector('[data-sw],[data-rg],[data-seg]'); return e ? (e.dataset.sw || e.dataset.rg || e.dataset.seg) : ''; };
+const keyOf = (u) => { const e = u.querySelector('[data-sw],[data-rg],[data-seg],[data-sn]'); return e ? (e.dataset.sw || e.dataset.rg || e.dataset.seg || (e.dataset.sn === 'ad_level' ? 'block_ads' : e.dataset.sn)) : ''; };
 let query = '';
 function renderSearch() {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -928,6 +997,8 @@ document.addEventListener('click', (e) => {
   else if ((el = q('[data-gxapp]'))) { if (S.gaming) { el.classList.toggle('on'); post({ cmd: 'gx-app', id: el.dataset.gxapp }); } }
   else if ((el = q('[data-theme]'))) { setv('theme', el.dataset.theme); setTimeout(() => load(false), 120); }
   else if ((el = q('[data-accent]'))) { setv('accent', el.dataset.accent); setTimeout(() => load(false), 120); }
+  else if ((el = q('[data-reset]'))) { const k = el.dataset.reset; setv(k, DEFAULTS[k]); post({ cmd: 'settings-saved' }); renderPage(false); }
+  else if ((el = q('[data-snapgo]'))) { const input = el.closest('.snap').querySelector('input'), d = SNAPS[input.dataset.sn]; input.value = el.dataset.snapgo; paintSnap(input); d.set(d.stops()[+input.value][0]); post({ cmd: 'settings-saved' }); renderPage(false); }
   else if ((el = q('[data-seg]'))) {
     if (el.dataset.seg.startsWith('gx_') && !S.gaming) return;
     // "My picture" without a picture yet opens the file chooser first.
@@ -945,11 +1016,64 @@ document.addEventListener('click', (e) => {
   else if (q('[data-zoomreset]')) { setv('default_zoom', 100); renderPage(false); }
   else if ((el = q('[data-act]'))) { if (el.dataset.act === 'reset' && !confirm('Reset all Thoren Browser settings to their defaults?')) return; post({ cmd: el.dataset.act }); setTimeout(() => load(false), 300); }
 });
+/* Switches: click one, or hold it and slide the knob. Let go past the middle and it turns on, before the
+   middle and it turns off. A slide that ends where it began does nothing. */
+(() => {
+  let d = null, swallow = false;
+  document.addEventListener('pointerdown', (e) => {
+    const sw = e.target.closest('.sw[data-sw]');
+    if (!sw || e.button !== 0 || !e.isTrusted) return;
+    d = { sw, r: sw.getBoundingClientRect(), x0: e.clientX, moved: false };
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 4) return;
+    d.moved = true;
+    const p = Math.min(1, Math.max(0, (e.clientX - d.r.left - 12) / (d.r.width - 24)));
+    d.sw.classList.add('drag'); d.sw.style.setProperty('--p', p.toFixed(3));
+    e.preventDefault();
+  }, true);
+  const end = (e) => {
+    if (!d) return;
+    const { sw, r, moved } = d; d = null;
+    sw.classList.remove('drag'); sw.style.removeProperty('--p');
+    if (!moved) return;
+    const on = (e.clientX - r.left) / r.width > 0.5, now = sw.classList.contains('on');
+    // The click that follows a slide is let through only when it would put the switch where it was slid to.
+    if (on === now) { swallow = true; setTimeout(() => { swallow = false; }, 0); }
+  };
+  document.addEventListener('pointerup', end, true);
+  document.addEventListener('pointercancel', () => { if (d) { d.sw.classList.remove('drag'); d.sw.style.removeProperty('--p'); d = null; } }, true);
+  document.addEventListener('click', (e) => { if (swallow && e.target.closest('.sw')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+})();
+/* Hold-to-confirm buttons (Reset settings): three seconds, released early means nothing happens. */
+(() => {
+  const HOLD = 3000; let on = null;
+  const stop = (done) => { if (!on) return; cancelAnimationFrame(on.raf); const b = on.b; on = null; if (!done) { b.classList.remove('done'); b.firstElementChild.style.transition = 'width .25s'; b.firstElementChild.style.width = '0'; b.lastElementChild.textContent = 'Hold to reset'; } };
+  const tick = () => {
+    if (!on) return;
+    const p = Math.min(1, (performance.now() - on.t0) / HOLD), b = on.b;
+    b.firstElementChild.style.transition = 'none'; b.firstElementChild.style.width = (p * 100) + '%';
+    b.lastElementChild.textContent = p < 1 ? 'Keep holding… ' + Math.ceil((1 - p) * 3) : 'Resetting…';
+    if (p >= 1) { b.classList.add('done'); const act = b.dataset.hold; stop(true); post({ cmd: act }); setTimeout(() => load(false), 300); return; }
+    on.raf = requestAnimationFrame(tick);
+  };
+  const begin = (b) => { if (on) return; on = { b, t0: performance.now(), raf: 0 }; on.raf = requestAnimationFrame(tick); };
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest('.hold'); if (b && e.isTrusted && e.button === 0) begin(b); });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => stop(false), true);
+  // Leaving the button itself (not moving over its own parts) also ends the hold.
+  document.addEventListener('pointerout', (e) => { if (on && !on.b.contains(e.relatedTarget)) stop(false); });
+  document.addEventListener('keydown', (e) => { const b = e.target.closest && e.target.closest('.hold'); if (b && (e.key === ' ' || e.key === 'Enter') && !e.repeat && e.isTrusted) begin(b); });
+  document.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') stop(false); });
+})();
 document.addEventListener('input', (e) => {
   const t = e.target;
-  if (t.dataset.rg) {
-    const unit = t.dataset.rg === 'tab_width' || t.dataset.rg === 'drawer_width' ? ' px' : t.dataset.rg === 'default_zoom' || t.dataset.rg === 'newtab_dim' ? '%' : '';
+  if (t.dataset.sn) paintSnap(t);
+  else if (t.dataset.rg) {
+    const unit = ['tab_width', 'drawer_width', 'vertical_width', 'corner_radius'].includes(t.dataset.rg) ? ' px' : t.dataset.rg === 'default_zoom' || t.dataset.rg === 'newtab_dim' ? '%' : '';
     $('v_' + t.dataset.rg).textContent = t.value + unit;
+    t.style.setProperty('--fill', ((t.value - t.min) / (t.max - t.min) * 100) + '%');
+    const back = t.parentNode.querySelector('.rst'); if (back) back.disabled = +t.value === DEFAULTS[t.dataset.rg];
     S.settings[t.dataset.rg] = +t.value;
     const now = Date.now(); if (now - lastInput > 60) { lastInput = now; post({ cmd: 'set', key: t.dataset.rg, value: +t.value }); }
   } else if (t.id === 'accentPick') { setv('accent', t.value); }
@@ -961,6 +1085,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', (e) => {
   const t = e.target;
   if (t.dataset.sel) setv(t.dataset.sel, t.value);
+  else if (t.dataset.sn) { const d = SNAPS[t.dataset.sn]; d.set(d.stops()[+t.value][0]); post({ cmd: 'settings-saved' }); renderPage(false); }
   else if (t.dataset.rg) { post({ cmd: 'set', key: t.dataset.rg, value: +t.value }); post({ cmd: 'settings-saved' }); }
   else if (['customSearch', 'homePage', 'dlDir', 'accentPick'].includes(t.id)) { post({ cmd: 'settings-saved' }); setTimeout(() => load(false), 150); }
 });

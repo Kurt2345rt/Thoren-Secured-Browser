@@ -34,13 +34,13 @@ const APPS: &[(&str, &str, &str)] = &[
     ("steam", "Steam", "https://store.steampowered.com/"),
 ];
 /// Panels the sidebar page draws itself.
-const PANELS: &[&str] = &["control", "tabs", "cleaner", "themes", "notes", "ambient", "keys", "setup"];
+const PANELS: &[&str] = &["home", "control", "tabs", "cleaner", "themes", "notes", "ambient", "keys", "setup"];
 /// The panels of the sidebar when it is on without gaming mode: the rest are about games.
-const PLAIN_PANELS: &[&str] = &["tabs", "cleaner", "notes", "setup"];
+const PLAIN_PANELS: &[&str] = &["home", "tabs", "cleaner", "notes", "setup"];
 /// The settings the sidebar may change.
 const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune", "gx_cpu_on", "gx_cpu", "gx_ram_on", "gx_ram", "gx_net_on", "gx_net_down", "gx_net_up", "gx_only_away", "gx_auto", "gx_mute", "gx_background", "gx_apps", "gx_mode", "gx_apps_place", "gx_icon_size", "gx_tab_cap", "gx_keys", "gx_keys_sound", "gx_keys_volume", "gx_clicks", "gx_boost"];
 /// The typing sounds offered in the sidebar (the same as on the Settings page).
-const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade")];
+const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade"), ("cream", "Cream"), ("linear", "Linear"), ("glass", "Glass"), ("marble", "Marble"), ("droplet", "Droplet")];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
 const RAIL: f64 = 48.0;
 /// What stays visible of a hidden strip.
@@ -822,6 +822,13 @@ impl App {
             "off" if !self.gaming_on() => self.change_setting("side_on", &json!(false)),
             "off" | "toggle" => self.toggle_gaming(),
             "panel" => self.open_panel(&s("name")),
+            // The Home panel's search box: an address or words, as in the address bar.
+            "home-go" => {
+                let target = self.suggestion_for(&s("text"));
+                if !target.is_empty() {
+                    self.open_tab(&target, false);
+                }
+            }
             "toggle-panel" => self.toggle_side_panel(),
             "close-panel" => self.close_panel(),
             "mode" => {

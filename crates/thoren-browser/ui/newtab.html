@@ -96,13 +96,21 @@ body.bg-gx-rgb #scene { background: #07060f; }
 @keyframes drift { from { transform: translate(-8vmax, -6vmax) scale(.85); } to { transform: translate(12vmax, 9vmax) scale(1.15); } }
 .slats { position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 34px, #ffffff08 34px 36px); }
 body.bg-gx-arcade #scene { background: linear-gradient(#0d0b2b 0 30%, #1a1450 30% 52%, #2f1f6e 52% 68%, #52298a 68% 80%, #12102c 80%); }
-body.bg-gx-vortex #scene { background: radial-gradient(60% 55% at 50% 74%, #2a0f4d, transparent 70%), #030208; }
-.hole { position: absolute; left: 50%; top: 76%; width: 0; height: 0; }
-.tilt { position: absolute; transform: rotate(-9deg) scaleY(.34); }
-.disk { position: absolute; width: 100vmin; height: 100vmin; left: -50vmin; top: -50vmin; border-radius: 50%; animation: spin 12s linear infinite;
-  background: conic-gradient(transparent, #ff7a1f 18%, #ffe08a 30%, #ff3d7f 40%, transparent 52%, #8b5cff 66%, #22e5ff 80%, transparent);
-  -webkit-mask: radial-gradient(closest-side, #0000 28%, #000 36%, #0009 66%, #0000); }
-.core { position: absolute; width: 17vmin; height: 17vmin; left: -8.5vmin; top: -8.5vmin; border-radius: 50%; background: #000; box-shadow: 0 0 0 2px #ffd9a0aa, 0 0 38px 10px #ff7a1f88; }
+body.bg-gx-vortex #scene { background: radial-gradient(70% 58% at 50% 70%, #1c0b3d, transparent 72%), radial-gradient(34% 26% at 50% 70%, #3a1406aa, transparent 72%), #02010a; }
+/* A black hole with its accretion disk: the disk is tilted, the side turning towards you is brighter, the
+   light from its far side bends over the top, and its near side passes in front of the black circle. */
+.hole { position: absolute; left: 50%; top: 68%; width: 0; height: 0; }
+.halo { position: absolute; width: 90vmin; height: 90vmin; left: -45vmin; top: -45vmin; border-radius: 50%; background: radial-gradient(closest-side, #ffa24a38, #ff6a2a14 45%, transparent 72%); }
+/* The ring of bent light around the shadow: the far side of the disk seen over the top and under the bottom. */
+.lens { position: absolute; width: 25.5vmin; height: 25.5vmin; left: -12.75vmin; top: -12.75vmin; border-radius: 50%; background: conic-gradient(#ffe9c6, #5c2410 70deg, #3a160a 150deg, #a8501e 215deg, #fff3de 290deg, #ffe9c6); -webkit-mask: radial-gradient(closest-side, #0000 90%, #000 94%, #000 96.5%, #0000 100%); filter: blur(.12vmin) drop-shadow(0 0 1vmin #ff8a2e88); }
+/* The disk is seen almost edge-on. Its left side turns towards you, so it is brighter. */
+.tilt { position: absolute; width: 96vmin; height: 96vmin; left: -48vmin; top: -48vmin; transform: rotate(-7deg) scaleY(.15); }
+.tilt.front { clip-path: inset(50% 0 0 0); }
+.disk, .dop { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(closest-side, #0000 20%, #000 23.5%, #000 46%, #0000 100%); }
+.disk { background: radial-gradient(closest-side, #fff 22%, #fff3dc 25%, #ffc576 31%, #f08a3c 40%, #b8481c 54%, #5a1c0c 72%, #1c0806 90%, #0000); }
+.disk::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(#fff0 0 4deg, #0005 4deg 6deg, #fff0 6deg 11deg, #ffffff24 11deg 12deg); will-change: transform; animation: spin 11s linear infinite; }
+.dop { background: linear-gradient(90deg, #fff2 0%, #0000 40%, #000b 100%); }
+.core { position: absolute; width: 20vmin; height: 20vmin; left: -10vmin; top: -10vmin; border-radius: 50%; background: #000; box-shadow: 0 0 0 .3vmin #ffe9c8d0, 0 0 2.6vmin .5vmin #ff8a2e80, inset 0 0 3vmin #000; }
 body.bg-gx-aliens #scene { background: radial-gradient(70% 45% at 50% 100%, #14406b, transparent 70%), #04050f; }
 .march { animation: march 4s linear infinite alternate; }
 @keyframes march { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
@@ -243,22 +251,47 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 #custom .bggrid { grid-template-columns: repeat(4, 1fr); gap: 3px; }
 #custom .bgc { font-size: 10.5px; line-height: 1.25; }
 #custom .bgc i { height: 34px; }
-#custom { right: 16px; top: 58px; width: 360px; padding: 16px 18px; max-height: calc(100% - 74px); overflow: auto; }
 #custom h3, #edit h3, #same h3 { margin: 0 0 10px; font-size: 14px; }
 #same { left: 50%; top: 30%; width: min(400px, 92vw); margin-left: calc(min(400px, 92vw) / -2); padding: 20px; }
-#same p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }
-#custom label.h { display: block; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; margin: 14px 0 7px; }
-.choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.choices.three { grid-template-columns: 1fr 1fr 1fr; }
-.choices.four { grid-template-columns: 1fr 1fr 1fr 1.6fr; }
-#custom input[type=range] { width: 100%; accent-color: var(--accent); }
-.wide { width: 100%; height: 34px; margin-top: 6px; border-radius: 9px; background: var(--field); border: 1px dashed var(--line); color: var(--sub); }
+#same p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }#custom { right: 16px; top: 58px; width: 372px; padding: 0; max-height: calc(100% - 74px); overflow: hidden; flex-direction: column; }
+#custom.on { display: flex; }
+.chead { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 4px 18px; }
+.chead h3 { margin: 0; font-size: 14.5px; font-weight: 650; }
+.cx { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
+.cx:hover { background: var(--hover); color: var(--text); }
+.cx svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ctabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.ctabs button { padding: 9px 12px; margin-bottom: -1px; color: var(--muted); font-size: 12.5px; font-weight: 600; border-bottom: 2px solid transparent; }
+.ctabs button:hover { color: var(--text); }
+.ctabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.cbody { overflow: auto; padding: 2px 18px 18px; scrollbar-width: thin; }
+.cs { margin-top: 18px; }
+.cs > h5 { margin: 0 0 8px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.cs .note { margin: 8px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.clist { border: 1px solid var(--line); border-radius: 10px; background: var(--field); overflow: hidden; }
+.clist .tg { min-height: 42px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 13px; }
+.clist .tg:first-child { border-top: 0; }
+.clist .tg.sub { padding-left: 28px; color: var(--sub); font-size: 12.5px; }
+.choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
+.choices button { flex: 1 0 auto; height: 30px; padding: 0 10px; border-radius: 7px; background: transparent; border: 0; color: var(--sub); font-size: 12.5px; transition: background .15s, color .15s; }
+.choices button:hover { background: var(--hover); color: var(--text); }
+.choices button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.choices.rates button { flex: 1 0 calc(25% - 2px); padding: 0; }
+.dimrow { display: flex; align-items: center; gap: 12px; }
+.dimrow input[type=range] { flex: 1; width: auto; accent-color: var(--accent); }
+.snap { position: relative; padding: 6px 16px 32px 9px; }
+.snap input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 0; border-radius: 3px; outline: 0; cursor: pointer; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%)); }
+.snap input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel, #1c1d22); box-shadow: 0 0 0 1px var(--accent); transition: transform .12s; }
+.snap input::-webkit-slider-thumb:hover { transform: scale(1.12); }
+.snap .ticks { position: absolute; left: 18px; right: 25px; top: 26px; height: 0; }
+.snap .ticks span { position: absolute; left: calc(100% * var(--i)); transform: translateX(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; cursor: pointer; transition: color .15s; font-variant-numeric: tabular-nums; }
+.snap .ticks span::before { content: ''; position: absolute; left: 50%; top: -11px; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--line); }
+.snap .ticks span:hover { color: var(--text); }
+.snap .ticks span.on { color: var(--text); font-weight: 650; }
+.dimrow output { width: 40px; text-align: right; font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.wide { width: 100%; height: 36px; margin-top: 10px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); color: var(--sub); font-size: 12.5px; }
 .wide:hover { color: var(--text); border-color: var(--accent); }
-.choices button { height: 34px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); color: var(--sub); }
-.choices button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
-.tg { display: flex; align-items: center; justify-content: space-between; padding: 7px 0; cursor: pointer; }
-.tg.sub { padding-left: 14px; color: var(--sub); }
-.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; }
+.tg { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform var(--dur) var(--ease); }
 .sw.on { background: var(--accent); }
 .sw.on::after { transform: translateX(16px); background: #fff; }
@@ -759,7 +792,7 @@ function tracks(seed, count, colour, width) {
   return out;
 }
 Object.assign(SCENES, {
-  'gx-vortex': () => layer(starLayer(57, 150, 0.8), 'opacity:.8;animation-duration:4.5s') + '<div class="hole"><div class="tilt"><div class="disk"></div></div><div class="core"></div></div>',
+  'gx-vortex': () => layer(starLayer(57, 150, 0.8), 'opacity:.8;animation-duration:4.5s') + '<div class="hole"><div class="halo"></div><div class="lens"></div><div class="tilt"><div class="disk"></div><div class="dop"></div></div><div class="core"></div><div class="tilt front"><div class="disk"></div><div class="dop"></div></div></div>',
   'gx-aliens': () => {
     let rows = '';
     [['#ff3d9a', 590], ['#b45cff', 650], ['#22e5ff', 710]].forEach(([colour, y], r) => {
@@ -1036,26 +1069,48 @@ function renderKid() {
 /* What the open panel shows, to redraw it when that is changed elsewhere (sidebar, Settings). */
 let customShows = '';
 const backgroundsNow = () => [!!S.gaming, S.settings.gx_background, S.settings.newtab_background].join();
+let ctab = 'page', FPS = [];
+/* How fast this screen redraws, found by counting frames: 60, 144, 180 and so on. Only ever upwards, since
+   a window that is in the background draws slowly and that is not the screen's speed. */
+let screenHz = 60;
+function measureHz() {
+  let n = 0, t0 = 0;
+  const frame = (t) => {
+    if (!t0) t0 = t;
+    n++;
+    if (t - t0 < 600) return requestAnimationFrame(frame);
+    const hz = (n - 1) / ((t - t0) / 1000);
+    const seen = [60, 75, 90, 100, 120, 144, 165, 180, 240, 360].reduce((a, b) => (Math.abs(b - hz) < Math.abs(a - hz) ? b : a));
+    if (seen > screenHz) { screenHz = seen; if ($('custom').classList.contains('on')) renderCustom(); }
+  };
+  requestAnimationFrame(frame);
+}
+measureHz();
 function renderCustom() {
   const c = S.settings;
   customShows = backgroundsNow();
-  const pick = (k, opts, cls) => '<div class="choices ' + (cls || '') + '">' + opts.map(([v, l]) => '<button data-k="' + k + '" data-v="' + v + '" class="' + (c[k] === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
-  const tg = (k, l) => '<div class="tg" data-tg="' + k + '"><span>' + l + '</span><div class="sw' + (c[k] ? ' on' : '') + '"></div></div>';
-  $('custom').innerHTML = '<h3>Customize new tab</h3><label class="h">Sites under the search box</label>' +
-    pick('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recently visited'], ['off', 'Hide']]) +
-    '<div class="note">' + ({ shortcuts: 'Your own list. Add, edit, remove and drag to reorder.', bookmarks: 'Your first 24 bookmarks.', recent: 'While this is on, Thoren keeps a short list of recent sites on this PC. Private tabs are never listed. Choosing another option deletes it.', off: 'Only the search box.' }[c.newtab_sites]) + '</div>' +
-    '<label class="h">Show</label>' + tg('newtab_clock', 'Clock and greeting') + tg('newtab_stats', 'Protection stats') + tg('newtab_companion', 'Companion (Cub)') +
-    tg('newtab_widgets', 'Widgets (turn off to hide all)') +
-    (c.newtab_widgets ? [['weather', 'Weather'], ['calendar', 'Calendar'], ['news', 'News']].map(([v, l]) =>
-      '<div class="tg sub" data-widget="' + v + '"><span>' + l + '</span><div class="sw' + (c.widgets.split(',').includes(v) ? ' on' : '') + '"></div></div>').join('') : '') +
-    (S.gaming
-      ? '<label class="h">Gaming background</label>' + gamingPicker('data-k="gx_background"', c.gx_background) + '<div class="note">Tick several in the gaming sidebar (Themes) to let them take turns. Your normal background comes back when gaming mode is off.</div>'
-      : '<label class="h">Background</label>' + bgPicker('data-k="newtab_background"', c.newtab_background)) +
-    '<label class="h">Moving background frame rate</label>' + pick('wallpaper_fps', [['15', '15'], ['30', '30'], ['60', '60'], ['max', 'Smoothest']], 'four') +
-    '<button class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button>' +
-    '<label class="h">Darken scenes and pictures</label><input type="range" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '">';
-}
-async function load() {
+  const pick = (k, opts, cls) => '<div class="choices ' + (cls || '') + '">' + opts.map(([v, l]) => '<button data-k="' + k + '" data-v="' + v + '" class="' + (String(c[k]) === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+  const tg = (k, l, sub) => '<div class="tg' + (sub ? ' sub' : '') + '" data-tg="' + k + '"><span>' + l + '</span><div class="sw' + (c[k] ? ' on' : '') + '"></div></div>';
+  const wg = (v, l) => '<div class="tg sub" data-widget="' + v + '"><span>' + l + '</span><div class="sw' + (c.widgets.split(',').includes(v) ? ' on' : '') + '"></div></div>';
+  const stops = [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < screenHz - 1).map((r) => [String(r), String(r)]).concat([['max', 'Max']]);
+  FPS = stops.map((s) => s[0]);
+  const at = Math.max(0, FPS.indexOf(String(c.wallpaper_fps)));
+  const rates = '<div class="snap"><input type="range" min="0" max="' + (stops.length - 1) + '" step="1" value="' + at + '" data-fps style="--fill:' + (at / (stops.length - 1) * 100) + '%"><div class="ticks">' + stops.map(([v, l], i) => '<span data-fpsgo="' + i + '" class="' + (i === at ? 'on' : '') + '" style="--i:' + i / (stops.length - 1) + '">' + l + '</span>').join('') + '</div></div>';
+  const sites = { shortcuts: 'Your own list. Add, edit, remove and drag to reorder.', bookmarks: 'Your first 24 bookmarks.', recent: 'While this is on, Thoren keeps a short list of recent sites on this PC. Private tabs are never listed. Choosing another option deletes it.', off: 'Only the search box.' }[c.newtab_sites];
+  const page = '<div class="cs"><h5>Sites under the search box</h5>' + pick('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hidden']]) + '<div class="note">' + sites + '</div></div>' +
+    '<div class="cs"><h5>On the page</h5><div class="clist">' + tg('newtab_clock', 'Clock and greeting') + tg('newtab_stats', 'Protection stats') + tg('newtab_companion', 'Companion (Cub)') + tg('newtab_widgets', 'Widgets') +
+    (c.newtab_widgets ? [['weather', 'Weather'], ['calendar', 'Calendar'], ['news', 'News']].map(([v, l]) => wg(v, l)).join('') : '') + '</div></div>';
+  const look = '<div class="cs"><h5>' + (S.gaming ? 'Gaming background' : 'Background') + '</h5>' +
+    (S.gaming ? gamingPicker('data-k="gx_background"', c.gx_background) + '<div class="note">Tick several in the gaming sidebar (Themes) to let them take turns. Your normal background comes back when gaming mode is off.</div>' : bgPicker('data-k="newtab_background"', c.newtab_background)) +
+    '<button class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button></div>' +
+    '<div class="cs"><h5>Frame rate of moving backgrounds</h5>' + rates + '<div class="note">Your screen runs at ' + screenHz + ' Hz. Max follows it with no limit. A lower number gives the graphics card less to do.</div></div>' +
+    '<div class="cs"><h5>Darken scenes and pictures</h5><div class="dimrow"><input type="range" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '"><output id="dimv">' + c.newtab_dim + '%</output></div></div>';
+  const keepScroll = ($('custom').querySelector('.cbody') || {}).scrollTop || 0;
+  $('custom').innerHTML = '<div class="chead"><h3>Customize new tab</h3><button class="cx" data-cclose aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+    '<div class="ctabs"><button data-ctab="page" class="' + (ctab === 'page' ? 'on' : '') + '">Page</button><button data-ctab="look" class="' + (ctab === 'look' ? 'on' : '') + '">Background</button></div>' +
+    '<div class="cbody">' + (ctab === 'page' ? page : look) + '</div>';
+  $('custom').querySelector('.cbody').scrollTop = keepScroll;
+}async function load() {
   try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
   if (!S.settings) return;
   render();
@@ -1157,6 +1212,11 @@ document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#custom') && !e.target.closest('#cz')) $('custom').classList.remove('on');
 });
 $('custom').addEventListener('click', (e) => {
+  if (e.target.closest('[data-cclose]')) { closePops(); e.stopPropagation(); return; }
+  const tab = e.target.closest('[data-ctab]');
+  if (tab) { ctab = tab.dataset.ctab; renderCustom(); e.stopPropagation(); return; }
+  const go = e.target.closest('[data-fpsgo]');
+  if (go) { change('wallpaper_fps', FPS[+go.dataset.fpsgo]); e.stopPropagation(); return; }
   const k = e.target.closest('[data-k]'), t = e.target.closest('[data-tg]');
   // "My picture" without a picture yet opens the file chooser first.
   if (e.target.closest('[data-choose]') || (k && k.dataset.v === 'image' && !S.wallpaper)) { post({ cmd: 'bg-choose' }); closePops(); later(); }
@@ -1168,9 +1228,15 @@ $('custom').addEventListener('click', (e) => {
   }
   e.stopPropagation();
 });
-$('custom').addEventListener('input', (e) => { if (e.target.id === 'dimr') { S.settings.newtab_dim = +e.target.value; paintScene(S.settings); } });
-$('custom').addEventListener('change', (e) => { if (e.target.id === 'dimr') { post({ cmd: 'nt-set', key: 'newtab_dim', value: +e.target.value }); later(); } });
-$('cz').onclick = () => { if (!S) return; if ($('custom').classList.contains('on')) closePops(); else { closePops(); renderCustom(); $('custom').classList.add('on'); } };
+$('custom').addEventListener('input', (e) => {
+  if (e.target.dataset.fps !== undefined) {
+    const i = +e.target.value, n = +e.target.max;
+    e.target.style.setProperty('--fill', (n ? i / n * 100 : 0) + '%');
+    e.target.parentNode.querySelectorAll('.ticks span').forEach((s, j) => s.classList.toggle('on', j === i));
+  }
+  if (e.target.id === 'dimr') { S.settings.newtab_dim = +e.target.value; paintScene(S.settings); $('dimv').textContent = e.target.value + '%'; } });
+$('custom').addEventListener('change', (e) => { if (e.target.dataset.fps !== undefined) change('wallpaper_fps', FPS[+e.target.value]); if (e.target.id === 'dimr') { post({ cmd: 'nt-set', key: 'newtab_dim', value: +e.target.value }); later(); } });
+$('cz').onclick = () => { if (!S) return; if ($('custom').classList.contains('on')) closePops(); else { closePops(); renderCustom(); $('custom').classList.add('on'); measureHz(); } };
 $('eCancel').onclick = closePops;
 $('shade').onclick = closePops;
 $('eSave').onclick = save;

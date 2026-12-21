@@ -12,7 +12,7 @@ const BUTTONS: &[&str] = &["shields", "gx", "bmk", "dl", "cast", "ext", "who"];
 /// What a saved look remembers, and what "Restore default look" puts back.
 pub const KEYS: &[&str] = &[
     "theme", "accent", "c_bg", "c_bar", "c_tab", "c_line", "c_text", "density", "ui_font", "tab_mark", "high_contrast", "tab_style", "tab_width", "close_button",
-    "animations", "toolbar_order", "show_shields_btn", "show_bookmarks_btn", "show_downloads_btn", "show_gaming_btn", "show_profile_btn", "show_cast_btn", "show_extensions_btn", "show_home", "newtab_background", "newtab_dim", "rgb_lights",
+    "animations", "rounded_content", "corner_radius", "vertical_small", "vertical_right", "vertical_width", "toolbar_order", "show_shields_btn", "show_bookmarks_btn", "show_downloads_btn", "show_gaming_btn", "show_profile_btn", "show_cast_btn", "show_extensions_btn", "show_home", "newtab_background", "newtab_dim", "rgb_lights",
 ];
 
 const MOST_LOOKS: usize = 12;

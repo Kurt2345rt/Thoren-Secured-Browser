@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Gaming mode</title>
+<html><head><meta charset="utf-8"><title>Thoren gaming mode</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 :root { --gx: #ff2d6f; --gx2: #8b5cff; --rail: 48px; --pw: 292px; }
@@ -96,6 +96,42 @@ body.app #grip { display: block; }
 .sw input:checked + i { background: var(--gx2); box-shadow: none; }
 .sw input:checked + i::after { transform: translateX(14px); background: #fff; }
 .sw input:focus-visible + i { outline: 2px solid var(--gx2); outline-offset: 2px; }
+/* Home: the first page of the sidebar */
+#home { padding: 4px 2px 18px; }
+#home h4 { margin: 18px 4px 8px; font-size: 10.5px; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+#hhero { padding: 8px 4px 4px; }
+#hgreet { font-size: 20px; font-weight: 650; letter-spacing: -.01em; color: var(--text); }
+#hdate { margin-top: 2px; font-size: 12px; color: var(--muted); }
+#hsearch { position: relative; margin: 12px 0 2px; }
+#hsearch svg { position: absolute; left: 13px; top: 50%; width: 16px; height: 16px; margin-top: -8px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+#hq { width: 100%; height: 40px; padding: 0 14px 0 38px; border-radius: 20px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; font-size: 13px; outline: none; transition: border-color .15s, box-shadow .15s; }
+#hq::placeholder { color: var(--muted); }
+#hq:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent); }
+#happs { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 8px; }
+.happ { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 9px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); font: inherit; font-size: 11.5px; cursor: pointer; min-width: 0; transition: background .15s, transform .15s, border-color .15s; }
+.happ:hover { background: var(--hover); border-color: color-mix(in srgb, var(--c, var(--accent)) 50%, var(--line)); transform: translateY(-1px); color: var(--text); }
+.happ:active { transform: translateY(0) scale(.98); }
+.happ .hi { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--c, var(--accent)) 16%, var(--raised)); color: var(--c, var(--text)); }
+.happ .hi svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.happ .hi svg .f { fill: currentColor; stroke: none; }
+.happ .hi img, .happ .hi .tile { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
+.happ span.n { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#htools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.htool { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background .15s, transform .15s, border-color .15s; }
+.htool:hover { background: var(--hover); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
+.htool:active { transform: translateY(0) scale(.98); }
+.htool .hi { color: var(--accent); margin-bottom: 4px; }
+.htool .hi svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.htool b { font-size: 13px; font-weight: 600; }
+.htool small { font-size: 11.5px; color: var(--muted); line-height: 1.35; }
+#hopen { display: flex; flex-wrap: wrap; gap: 8px; }
+.hchip { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px 0 11px; border-radius: 17px; border: 1px solid var(--line); background: var(--panel); color: var(--sub); font: inherit; font-size: 12.5px; cursor: pointer; transition: background .15s, color .15s; }
+.hchip:hover { background: var(--hover); color: var(--text); }
+.hchip svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* Switches slide with the pointer when dragged */
+.sw.sw.drag i { transition: none; background: color-mix(in srgb, var(--gx2) calc(var(--p, 0) * 100%), var(--hover)); box-shadow: none; }
+.sw.sw.drag i::after { transition: none; transform: translateX(calc(var(--p, 0) * 14px)); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--muted)); }
+.sw i::after { transition: transform .26s cubic-bezier(.3, 1.35, .5, 1), background var(--dur); }
 svg.graph { display: block; width: 100%; height: 28px; margin: 8px 0 2px; fill: none; stroke-width: 1.5; }
 svg.graph .area { stroke: none; fill: url(#fade); }
 svg.graph .line { stroke: var(--gx2); vector-effect: non-scaling-stroke; }
@@ -247,6 +283,13 @@ document.addEventListener('load', (e) => {
   <div id="subtabs" hidden></div>
   <div class="page" id="app"><div id="loading"></div></div>
 
+  <div class="page" id="home">
+    <div id="hhero"><div id="hgreet">Welcome</div><div id="hdate"></div></div>
+    <form id="hsearch" autocomplete="off"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4 4"/></svg><input id="hq" placeholder="Search or type an address" spellcheck="false" aria-label="Search or type an address"></form>
+    <h4 id="hh-apps">Your apps</h4><div id="happs"></div>
+    <h4>Tools</h4><div id="htools"></div>
+    <h4>Open</h4><div id="hopen"></div>
+  </div>
   <div class="page" id="control">
     <div class="status" id="state"><i class="dot"></i><span id="sub">Limiters active</span></div>
     <p class="note" id="warn" hidden></p>
@@ -388,6 +431,7 @@ const I = {
   tabs: '<rect x="3" y="8" width="13" height="12" rx="2"/><path d="M7.500 8V6a2 2 0 0 1 2-2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-3"/>',
   cleaner: '<path d="M20 4l-7 7.500"/><path d="M9.500 9.500l5.500 5c-1 3.300-3.200 5.500-6.500 6-2.200-.9-4.100-2.5-5.5-4.700 3 .2 5.5-1.8 6.500-6.300z"/>',
   themes: '<path d="M12 3a9 9 0 1 0 0 18c1.300 0 2-.8 2-1.800 0-1.200-1.100-1.500-1.100-2.600 0-.9.8-1.600 1.800-1.600H17a4 4 0 0 0 4-4c0-4.400-4-8-9-8z"/><circle class="f" cx="7.500" cy="11.500" r="1.300"/><circle class="f" cx="10.500" cy="7.500" r="1.300"/><circle class="f" cx="15.500" cy="8" r="1.300"/>',
+  home: '<path d="M4 11.500L12 5l8 6.500"/><path d="M6 10v9h4v-5h4v5h4v-9"/>',
   notes: '<path d="M6 3h9l4 4v14H6z"/><path d="M14.500 3v5H19M9.500 12.500h6M9.500 16.500h6"/>',
   snapshot: '<path d="M4 8h3.500L9 5.500h6L16.500 8H20v11H4z"/><circle cx="12" cy="13" r="3.300"/>',
   keys: '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M10.500 10h.01M14 10h.01M17 10h.01M8 14h8"/>',
@@ -427,7 +471,7 @@ const APPS = [
   ['steam', 'Steam', 'social', '#66c0f4', '<circle cx="15.500" cy="9" r="4.500"/><circle class="f" cx="15.500" cy="9" r="1.800"/><circle cx="8" cy="16.500" r="2.800"/><path d="M3.500 14.500l4.3 1.900M10.300 15.200l2.4-2.6"/>'],
 ];
 const APP = Object.fromEntries(APPS.map((a) => [a[0], a]));
-const TITLES = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', ambient: 'Sound', keys: 'Keyboard and mouse', setup: 'Sidebar apps' };
+const TITLES = { home: 'Home', control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', ambient: 'Sound', keys: 'Keyboard and mouse', setup: 'Sidebar apps' };
 const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
 /* Panels that belong together share one icon and a small bar of tabs at the top, so the strip stays short. */
 const GROUPS = { perf: ['control', 'tabs', 'cleaner'] };
@@ -436,13 +480,58 @@ const SUBNAME = { control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner' };
 const HEAD = { control: 'perf' };
 const PLAIN_HEAD = { tabs: 'perf' };
 const groupOf = (id) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(id));
-$('g-gx').innerHTML = button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes) + button('data-panel="tabs" data-plain', 'Tabs and cleaner', I.tabs);
+$('g-gx').innerHTML = button('data-panel="home" data-plain', 'Home', I.home) + button('data-panel="control"', 'Performance: limiters, tabs, cleaner', I.control) + button('data-panel="themes"', TITLES.themes, I.themes) + button('data-panel="tabs" data-plain', 'Tabs and cleaner', I.tabs);
 $('g-tools').innerHTML = button('data-panel="notes"', 'Notes', I.notes) + button('data-cmd="snapshot" id="shot" hidden', 'Screenshot of the page', I.snapshot) + button('data-cmd="popout"', 'Pop out video', I.popout) + button('data-cmd="arcade"', 'Mini games', I.arcade) + button('data-panel="keys" id="keys"', 'Keyboard and mouse sounds', I.keys) + button('data-panel="ambient" id="muteall"', 'Sound: mute everything, volume boost, calm sounds', I.sound);
 $('g-end').innerHTML = button('data-cmd="history"', 'History', I.history) + button('data-cmd="downloads"', 'Downloads', I.downloads) + button('data-cmd="settings"', 'Settings', I.settings) + button('data-panel="setup"', 'Add or remove apps (or right-click the sidebar)', I.setup) + button('data-cmd="quit"', 'Close Thoren', I.quit) + button('data-cmd="off" data-plain', 'Hide sidebar', I.multitask);
 for (const id of ['back', 'reload', 'totab']) $(id).innerHTML = icon(I[id]);
 $('unload').innerHTML = icon(I.power);
 $('shut').innerHTML = icon(I.close);
 
+/* ---- Home */
+const HOME_TOOLS = [['notes', 'Notes', 'Write something down, saved on this PC', 'notes'], ['tabs', 'Tabs', 'See and tidy what is open', 'tabs'], ['cleaner', 'Cleaner', 'Free up space and memory', 'cleaner'], ['setup', 'Choose apps', 'What shows on the strip', 'setup']];
+const HOME_OPEN = [['history', 'History', 'history'], ['downloads', 'Downloads', 'downloads'], ['settings', 'Settings', 'settings']];
+let homeKey = '';
+function renderHome(d, s) {
+  const now = new Date(), h = now.getHours();
+  $('hgreet').textContent = (h < 5 ? 'Still up' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening');
+  $('hdate').textContent = now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
+  const sites = d.sites || [], chosen = (s.gx_apps || '').split(',').filter(Boolean);
+  const key = chosen.join(',') + '|' + sites.map((x) => x.url).join(',');
+  if (key === homeKey) return;
+  homeKey = key;
+  const apps = chosen.map((id) => APP[id]).filter(Boolean).map((a) => '<button class="happ" data-panel="' + a[0] + '" style="--c:' + (a[3] || 'var(--text)') + '" title="' + esc(a[1]) + '"><span class="hi">' + icon(a[4]) + '</span><span class="n">' + esc(a[1]) + '</span></button>');
+  const mine = sites.map((x) => '<button class="happ" data-panel="' + esc(x.id) + '" title="' + esc(x.title) + '"><span class="hi">' + tile(x) + '</span><span class="n">' + esc(x.title) + '</span></button>');
+  $('happs').innerHTML = apps.concat(mine).join('') || '<p class="muted">No apps yet. Choose some with the button below.</p>';
+  $('htools').innerHTML = HOME_TOOLS.map(([id, name, text, art]) => '<button class="htool" data-panel="' + id + '"><span class="hi">' + icon(I[art]) + '</span><b>' + name + '</b><small>' + text + '</small></button>').join('');
+  $('hopen').innerHTML = HOME_OPEN.map(([cmd, name, art]) => '<button class="hchip" data-cmd="' + cmd + '">' + icon(I[art]) + name + '</button>').join('');
+}
+$('hsearch').addEventListener('submit', (e) => { e.preventDefault(); const t = $('hq').value.trim(); if (!t) return; post({ cmd: 'home-go', text: t }); $('hq').value = ''; });
+
+/* ---- Switches: click, or hold and slide */
+(() => {
+  let d = null, swallow = false;
+  document.addEventListener('pointerdown', (e) => {
+    const sw = e.target.closest('.sw');
+    if (!sw || e.button !== 0 || !e.isTrusted || !sw.querySelector('input[type=checkbox]')) return;
+    d = { sw, input: sw.querySelector('input[type=checkbox]'), r: sw.getBoundingClientRect(), x0: e.clientX, moved: false };
+  }, true);
+  document.addEventListener('pointermove', (e) => {
+    if (!d) return;
+    if (!d.moved && Math.abs(e.clientX - d.x0) < 4) return;
+    d.moved = true;
+    const p = Math.min(1, Math.max(0, (e.clientX - d.r.left - 9) / (d.r.width - 18)));
+    d.sw.classList.add('drag'); d.sw.style.setProperty('--p', p.toFixed(3));
+    e.preventDefault();
+  }, true);
+  document.addEventListener('pointerup', (e) => {
+    if (!d) return;
+    const { sw, input, r, moved } = d; d = null;
+    sw.classList.remove('drag'); sw.style.removeProperty('--p');
+    if (moved && ((e.clientX - r.left) / r.width > 0.5) === input.checked) { swallow = true; setTimeout(() => { swallow = false; }, 0); }
+  }, true);
+  document.addEventListener('pointercancel', () => { if (d) { d.sw.classList.remove('drag'); d.sw.style.removeProperty('--p'); d = null; } }, true);
+  document.addEventListener('click', (e) => { if (swallow && e.target.closest('.sw')) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+})();
 document.addEventListener('click', (e) => {
   const panel = e.target.closest('[data-panel]'), cmd = e.target.closest('[data-cmd]');
   if (panel) post({ cmd: 'panel', name: panel.dataset.panel });
@@ -948,7 +1037,7 @@ window.__gx = (d) => {
   amDuck(!!d.duck);
   const s = d.settings;
   const app = d.app ? d.panel : '';
-  const page = app ? 'app' : d.panel || (d.gaming ? 'control' : 'tabs');
+  const page = app ? 'app' : d.panel || (d.gaming ? 'control' : 'home');
   document.body.classList.toggle('open', d.open);
   document.body.classList.toggle('tucked', !!d.tucked);
   document.body.classList.toggle('app', !!app);
@@ -956,6 +1045,7 @@ window.__gx = (d) => {
   $('toggle').innerHTML = icon(d.open ? I.collapse : I.expand);
   $('toggle').title = d.open ? 'Hide panel' : 'Expand sidebar';
   buildApps(s.gx_apps, s.gx_apps_place, d.sites);
+  renderHome(d, s);
   iconSize(s.gx_icon_size);
   for (const b of document.querySelectorAll('#rail [data-panel]')) {
     const id = b.dataset.panel, n = d.unread[id] || 0;

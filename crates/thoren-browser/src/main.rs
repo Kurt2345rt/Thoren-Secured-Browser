@@ -871,8 +871,10 @@ impl App {
         let (e, top) = (self.edge(), self.page_top());
         // The page narrows in step with the panel, so its content glides instead of jumping.
         let dw = if self.drawer_shown() { self.drawer_w() * self.drawer_frac } else { 0.0 };
-        let left = self.left_w() + self.column_w();
-        (e + left, e + top, (w - 2.0 * e - dw - left).max(1.0), (h - 2.0 * e - top).max(1.0))
+        // The tab column takes room on its own side: left of the page, or right of it.
+        let (column_left, column_right) = if self.column_right() { (0.0, self.column_w()) } else { (self.column_w(), 0.0) };
+        let left = self.left_w() + column_left;
+        (e + left, e + top, (w - 2.0 * e - dw - left - column_right).max(1.0), (h - 2.0 * e - top).max(1.0))
     }
 
     fn content_rect(&self) -> Rect {
@@ -890,11 +892,19 @@ impl App {
         let (e, top) = (self.edge(), self.top_h());
         let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
         let _ = self.chrome.set_bounds(rect(e, e + y, w - 2.0 * e, tall));
+        // Soft page corners, when asked for: the page in front is cut to a rounded shape.
+        let radius = if self.settings.b("rounded_content") { self.settings.n("corner_radius") as f64 } else { 0.0 };
+        let scale = self.window.scale_factor();
         for t in &self.tabs {
-            let _ = t.view.set_bounds(self.page_rect(t.id));
-            let _ = t.view.set_visible(self.page_visible(t.id));
-        }
-        if let Some((g, _)) = self.glance_shown() {
+            let r = self.page_rect(t.id);
+            let _ = t.view.set_bounds(r);
+            let visible = self.page_visible(t.id);
+            let _ = t.view.set_visible(visible);
+            if visible {
+                let size = r.size.to_logical::<f64>(scale);
+                t.view.round(size.width, size.height, radius, scale);
+            }
+        }        if let Some((g, _)) = self.glance_shown() {
             if let Some(i) = self.tab_index(g) {
                 self.tabs[i].view.on_top();
             }
@@ -1069,12 +1079,14 @@ impl App {
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
         let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
         let notify = if self.settings.b("notify_guard") { security::NOTIFY_SCRIPT } else { "" };
+        let typing = if self.settings.b("hide_cursor_typing") { shields::TYPING_SCRIPT } else { "" };
         let builder = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_bounds(bounds)
             .with_initialization_script_for_main_only(amp, true)
             .with_initialization_script_for_main_only(language, false)
             .with_initialization_script_for_main_only(copy_guard, false)
             .with_initialization_script_for_main_only(notify, false)
+            .with_initialization_script_for_main_only(typing, true)
             .with_initialization_script_for_main_only(memory::BUSY_SCRIPT, false)
             .with_initialization_script_for_main_only(script, false)
             .with_initialization_script_for_main_only(gaming::keys::SCRIPT, false)
@@ -1955,6 +1967,7 @@ impl App {
             store::save_recent(&[]);
         }
         self.shared.enabled.store(s.b("block_ads"), Ordering::Relaxed);
+        self.shared.strict.store(s.s("block_strength") == "strict", Ordering::Relaxed);
         *self.shared.no_scripts.write().unwrap() = s.scripts_off.iter().cloned().collect();
         filters::set_cookie_banners(s.b("block_cookie_banners"), s.b("update_lists"));
         self.shared.gpc.store(s.b("send_gpc"), Ordering::Relaxed);
@@ -1995,6 +2008,7 @@ impl App {
         self.clarity_changed();
         self.boost_changed();
         self.update_theme();
+        self.note_vertical();
         self.layout();
         self.last_state.clear();
         self.push_state();
@@ -2130,6 +2144,24 @@ impl App {
                 Err(e) => say(self, &e),
             },
             "bg-choose" => self.choose_wallpaper(),
+            // Downloads go where you choose in Windows' own folder window, not where a typed path says.
+            "pick-download-dir" => {
+                let mut ask = rfd::FileDialog::new().set_title("Choose where Thoren saves downloads").set_parent(&self.window);
+                let now = std::path::PathBuf::from(self.settings.s("download_dir"));
+                if now.is_dir() {
+                    ask = ask.set_directory(&now);
+                }
+                if let Some(dir) = ask.pick_folder() {
+                    self.change_setting("download_dir", &json!(dir.to_string_lossy()));
+                    self.apply_settings();
+                    self.refresh_pages();
+                }
+            }
+            "clear-download-dir" => {
+                self.change_setting("download_dir", &json!(""));
+                self.apply_settings();
+                self.refresh_pages();
+            }
             "check-update" if updates::from_store() => say(self, "The Microsoft Store keeps this copy up to date."),
             "check-update" => {
                 updates::check_now(self.proxy.clone());
@@ -3709,7 +3741,7 @@ impl App {
     /// A page that stops short of its area, or sits off to one side, is put back. Whatever moved it
     /// (a window that changed size while hidden, a view that missed a message), this notices.
     fn heal_layout(&mut self) {
-        if self.window.is_minimized() || self.drawer_anim.is_some() || self.modes.slide.is_some() || self.gx.side_anim.is_some() || self.gx.slide.is_some() {
+        if self.window.is_minimized() || self.drawer_anim.is_some() || self.modes.slide.is_some() || self.modes.col_slide.is_some() || self.gx.side_anim.is_some() || self.gx.slide.is_some() {
             self.heal_misses = 0;
             return;
         }
@@ -4076,6 +4108,7 @@ fn main() {
     unreachable::watch_crashes(&chrome.webview(), proxy.clone());
 
     let shared = shields::Shared::new(settings.b("block_ads"), &settings.shields_off);
+    shared.strict.store(settings.s("block_strength") == "strict", Ordering::Relaxed);
     *shared.no_scripts.write().unwrap() = settings.scripts_off.iter().cloned().collect();
     *shared.ads_ok.write().unwrap() = settings.ads_ok.iter().cloned().collect();
     shared.gpc.store(settings.b("send_gpc"), Ordering::Relaxed);
@@ -4386,7 +4419,7 @@ fn main() {
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
         let tucking = app.tuck();
-        if app.drawer_anim.is_some() || app.modes.slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
+        if app.drawer_anim.is_some() || app.modes.slide.is_some() || app.modes.col_slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
                 app.step_focus();

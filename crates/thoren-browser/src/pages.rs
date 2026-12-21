@@ -218,6 +218,12 @@ pub fn card_colours(theme: &str, accent: &str) -> crate::ghost::Colours {
     crate::ghost::Colours { head: rgb(p.raised), body: rgb(p.panel), text: rgb(p.text), accent: rgb(accent) }
 }
 
+/// The colour of words on an accent-coloured button: dark on a light accent such as amber, white on the rest.
+fn on_accent_for(accent: &str) -> &'static str {
+    let v = |i: usize| accent.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok()).unwrap_or(0) as f64;
+    if 0.299 * v(1) + 0.587 * v(3) + 0.114 * v(5) > 160.0 { "#1a1300" } else { "#ffffff" }
+}
+
 fn mix(hex: &str, with: (u8, u8, u8), t: f64) -> String {
     let v = |i: usize| u8::from_str_radix(&hex[i..i + 2], 16).unwrap_or(0) as f64;
     let m = |a: f64, b: u8| (a + (b as f64 - a) * t).round().clamp(0.0, 255.0) as u8;
@@ -233,7 +239,7 @@ pub fn theme_css(theme: &str, accent: &str, animations: bool, tab_width: i64) ->
         _ if accent == "#3d7bff" => "#22c5eb".to_string(),
         _ => mix(accent, (255, 255, 255), 0.38),
     };
-    let on_accent = "#ffffff";
+    let on_accent = on_accent_for(accent);
     format!(
         ":root{{--bg:{};--side:{};--panel:{};--raised:{};--hover:{};--line:{};--line-soft:{};--text:{};--sub:{};--muted:{};--field:{};--deep:{};\
          --accent:{accent};--accent-2:{accent2};--on-accent:{on_accent};--grad:linear-gradient(135deg,{accent},{accent2});\

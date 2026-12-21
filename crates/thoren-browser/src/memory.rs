@@ -151,6 +151,12 @@ impl Page {
     pub fn set_bounds(&self, bounds: Rect) -> wry::Result<()> {
         self.with(|v| v.set_bounds(bounds))
     }
+    /// Cuts the page to a rounded shape (a radius of 0 gives the square one back).
+    pub fn round(&self, width: f64, height: f64, radius: f64, scale: f64) {
+        if let Some(v) = self.mine() {
+            crate::round_corners(v, width, height, radius, scale);
+        }
+    }
     pub fn set_visible(&self, visible: bool) -> wry::Result<()> {
         self.with(|v| v.set_visible(visible))
     }

@@ -250,13 +250,13 @@ const LOOKS = {
   thoren: { name: 'Thoren blue', bg: '#070a13', panel: '#10162a', raised: '#18213a', hover: '#1f2a48', line: '#222d4a', 'line-soft': '#1a2340', text: '#e9eef9', sub: '#b4bfd8', muted: '#7d89a8', field: '#070a13' },
   light: { name: 'Light', bg: '#e7ebf3', panel: '#ffffff', raised: '#f0f3f9', hover: '#e1e7f2', line: '#d1d9e8', 'line-soft': '#e3e8f1', text: '#131a2c', sub: '#3c4762', muted: '#6a7693', field: '#edf0f6' },
 };
-const ACCENTS = ['#3d7bff', '#8b5cf6', '#ec4899', '#f59e0b', '#10b981', '#06b6d4'];
+const ACCENTS = ['#f5a524', '#3d7bff', '#8b5cf6', '#ec4899', '#10b981', '#06b6d4'];
 const STEPS = 7;
 let S = null, step = 0, editing = null, removing = false, shownAs = '';
 // What waits for the family password, and whether the password is being set again.
 let waiting = null, forgot = false, changing = false;
 // What the welcome has chosen so far.
-let me = { name: '', colour: '#3d7bff', url: '', bytes: null }, theme = 'graphite', accent = '#3d7bff', gaming = false, ai = false;
+let me = { name: '', colour: '#3d7bff', url: '', bytes: null }, theme = 'graphite', accent = '#f5a524', gaming = false, ai = false;
 
 const face = (p, size, as) => '<' + (as || 'span') + ' class="face" style="--c:' + esc(p.colour) + ';--size:' + size + 'px"' + (as ? ' data-picture title="Choose a picture"' : '') + '>' +
   (p.url ? '<img alt="" src="' + esc(p.url) + '">' : esc((p.name || '?').trim().charAt(0).toUpperCase() || '?')) + (as ? '<em>Picture</em>' : '') + '</' + (as || 'span') + '>';
