@@ -2,16 +2,16 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "A new Extensions panel, like Chrome and Brave: your extensions in a list, a pin button for each, and a three dots menu with Options, Turn off, Manage and Remove.",
-    "Pinned extensions sit in the toolbar and open their small window under the button, so an ad blocker such as Adwipe works the way it does in other browsers.",
-    "An extension that asks for the active tab now hears about the page you are on.",
-    "Two new themes: Thoren Pearl (light) and Thoren Tint (dark, coloured by your accent). The tab strip and toolbar show the window glass on Windows 11, and are solid on Windows 10.",
-    "Switching the companion off now also closes its page view, so it uses no memory."
+    "Adding an extension is asked in a card inside the browser, always in front, instead of a Windows box. Removing one too.",
+    "Only one copy of an extension is kept: adding one you have says so, and copies you already have are removed.",
+    "At most 5 extensions can be pinned, and a narrow window shows fewer, so the toolbar stays tidy.",
+    "The Extensions panel, an extension window and the Cast window open at the same distance under the toolbar, and only one is open at a time.",
+    "The Thoren Pearl and Thoren Tint themes of 2.0.0.16 are taken out again."
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.0.16";
+pub const FOR: &str = "2.0.0.17";
 
 #[cfg(test)]
 mod tests {

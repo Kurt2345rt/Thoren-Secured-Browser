@@ -420,11 +420,7 @@ impl App {
         match cmd {
             "ext-list" => list(&core, tab, self.proxy.clone(), None),
             "ext-toggle" => list(&core, tab, self.proxy.clone(), Some((id, "toggle"))),
-            "ext-remove" => {
-                if crate::ask("Remove this extension?") {
-                    list(&core, tab, self.proxy.clone(), Some((id, "remove")));
-                }
-            }
+            "ext-remove" => self.ask_remove(tab, &id),
             "ext-open" => {
                 let k = pages().get(&id).map(entry).unwrap_or_default();
                 let page = if k.popup.is_empty() { k.options } else { k.popup };
@@ -437,22 +433,86 @@ impl App {
             "ext-add-file" => self.add_extension_file(tab),
             "ext-store" => match store_link(v.get("link").and_then(Value::as_str).unwrap_or("")) {
                 Some((store, id)) => self.extension_from_store(tab, store, id),
-                None => crate::message_box("That is not a link to an extension on the Chrome Web Store or Edge Add-ons."),
+                None => self.note("Not a store link", "That is not a link to an extension on the Chrome Web Store or Edge Add-ons."),
             },
             _ => {}
         }
     }
 
+    /// A message with one button, as a card in the browser's own window (always in front).
+    pub(crate) fn note(&mut self, title: &str, text: &str) {
+        self.ask_bar(title, text, &[("close", "OK")]);
+    }
+
     fn add_extension(&mut self, tab: u32) {
         let Some(folder) = rfd::FileDialog::new().set_title("Choose the extension's folder (it has manifest.json in it)").pick_folder() else { return };
         let Some(m) = manifest(&folder) else {
-            crate::message_box("That folder is not an extension: it has no usable manifest.json.\n\nIf you downloaded a .zip, unzip it first.");
+            self.note("Not an extension", "That folder has no usable manifest.json. If you downloaded a .zip, unzip it first.");
             return;
         };
-        if !crate::ask(&format!("Add \"{}\"?\n\n{}\n\nOnly add extensions you got from someone you trust.", m.name, reach_words(&m))) {
+        self.ask_add(tab, folder, m, None);
+    }
+
+    /// The question before an extension is added, as a card. Only one copy of an extension is kept:
+    /// if it is here already, the card says so and nothing is added. `temp` is a folder to delete
+    /// when the question is over.
+    fn ask_add(&mut self, tab: u32, folder: PathBuf, m: Manifest, temp: Option<PathBuf>) {
+        if let Some(old) = self.ext_ask.take() {
+            old.clean();
+        }
+        let clean = |t: &Option<PathBuf>| {
+            if let Some(t) = t {
+                let _ = std::fs::remove_dir_all(t);
+            }
+        };
+        if self.ext_cache.iter().any(|e| same_extension(e, &m.name, &m.popup, &m.options)) {
+            clean(&temp);
+            self.note(&format!("{} is already added", m.name), "Thoren keeps one copy of each extension. Remove the old one first if you want to add it again.");
             return;
         }
-        self.install_extension(tab, &folder, m.page);
+        if cfg!(debug_assertions) && std::env::var_os("THOREN_ASSUME_YES").is_some() {
+            self.install_extension(tab, &folder, m.page);
+            clean(&temp);
+            return;
+        }
+        let text = format!("{} Only add extensions you got from someone you trust.", reach_words(&m));
+        self.ask_bar(&format!("Add \"{}\"?", m.name), &text, &[("ext-add-yes", "Add"), ("ext-add-no", "No")]);
+        self.ext_ask = Some(ExtAsk::Add { tab, folder, page: m.page, temp });
+    }
+
+    /// The question before an extension is removed.
+    pub(crate) fn ask_remove(&mut self, tab: u32, id: &str) {
+        let core = self.chrome.webview();
+        if cfg!(debug_assertions) && std::env::var_os("THOREN_ASSUME_YES").is_some() {
+            list(&core, tab, self.proxy.clone(), Some((id.to_string(), "remove")));
+            return;
+        }
+        if let Some(old) = self.ext_ask.take() {
+            old.clean();
+        }
+        let name = self.ext_named(id).and_then(|e| e["name"].as_str()).unwrap_or("this extension").to_string();
+        self.ask_bar(&format!("Remove \"{name}\"?"), "It stops working, and what it saved in Thoren is deleted.", &[("ext-rm-yes", "Remove"), ("ext-rm-no", "No")]);
+        self.ext_ask = Some(ExtAsk::Remove { tab, id: id.to_string() });
+    }
+
+    /// The buttons of those two questions.
+    pub(crate) fn ext_answer(&mut self, cmd: &str) {
+        let ask = self.ext_ask.take();
+        self.hide_overlay(true);
+        match (cmd, ask) {
+            ("ext-add-yes", Some(ExtAsk::Add { tab, folder, page, temp })) => {
+                self.install_extension(tab, &folder, page);
+                if let Some(t) = temp {
+                    let _ = std::fs::remove_dir_all(t);
+                }
+            }
+            ("ext-rm-yes", Some(ExtAsk::Remove { tab, id })) => {
+                let core = self.chrome.webview();
+                list(&core, tab, self.proxy.clone(), Some((id, "remove")));
+            }
+            (_, Some(other)) => other.clean(),
+            _ => {}
+        }
     }
 
     /// A .zip or .crx file, as the web stores hand them out.
@@ -518,7 +578,7 @@ impl App {
                 self.open_extension_file(tab, &file);
                 let _ = std::fs::remove_file(&file);
             }
-            Err(why) => crate::message_box(&why),
+            Err(why) => self.note("The extension could not be added", &why),
         }
     }
 
@@ -535,15 +595,20 @@ impl App {
         });
         let folder = [Some(temp.clone()), folder].into_iter().flatten().find(|f| manifest(f).is_some());
         match (unpacked, folder.as_deref().and_then(manifest)) {
-            (Err(why), _) => crate::message_box(&why),
-            (Ok(()), Some(m)) => {
-                if crate::ask(&format!("Add \"{}\"?\n\n{}\n\nOnly add extensions you got from someone you trust.", m.name, reach_words(&m))) {
-                    self.install_extension(tab, folder.as_deref().unwrap_or(&temp), m.page);
-                }
+            (Err(why), _) => {
+                let _ = std::fs::remove_dir_all(&temp);
+                self.note("The file could not be opened", &why);
             }
-            (Ok(()), None) => crate::message_box("That file is not an extension: it has no usable manifest.json."),
+            // The unpacked folder stays until the question is answered.
+            (Ok(()), Some(m)) => {
+                let at = folder.clone().unwrap_or_else(|| temp.clone());
+                self.ask_add(tab, at, m, Some(temp));
+            }
+            (Ok(()), None) => {
+                let _ = std::fs::remove_dir_all(&temp);
+                self.note("Not an extension", "That file has no usable manifest.json.");
+            }
         }
-        let _ = std::fs::remove_dir_all(&temp);
     }
 
     /// The part after you said yes.
@@ -553,14 +618,16 @@ impl App {
         let mut left = 200 * 1024 * 1024;
         if copy_tree(folder, &copy, &mut left).is_err() {
             let _ = std::fs::remove_dir_all(&copy);
-            crate::message_box("The extension could not be copied. Is the folder very big?");
+            self.note("The extension could not be copied", "Is the folder very big?");
             return;
         }
         let core = self.chrome.webview();
         let Some(profile) = profile(&core) else { return };
         let (again, proxy) = (core.clone(), self.proxy.clone());
-        // What its button, its settings and its list entry need, read from the copy.
-        let kept = manifest(&copy).map(|m| Entry { popup: m.popup, options: m.options, icon: icon_data(&copy, &m.icon), pinned: true }).unwrap_or(Entry { popup: page, ..Entry::default() });
+        // What its button, its settings and its list entry need, read from the copy. It is pinned
+        // to the toolbar while there is room (see MAX_PINS).
+        let room = self.ext_cache.iter().filter(|e| e["pinned"] == true).count() < MAX_PINS;
+        let kept = manifest(&copy).map(|m| Entry { popup: m.popup, options: m.options, icon: icon_data(&copy, &m.icon), pinned: room }).unwrap_or(Entry { popup: page, ..Entry::default() });
         let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, added| {
             match (result, added) {
                 (Ok(()), Some(e)) => {
@@ -577,7 +644,7 @@ impl App {
         }));
         unsafe {
             if profile.AddBrowserExtension(&HSTRING::from(copy.as_os_str()), &handler).is_err() {
-                crate::message_box("The extension could not be loaded.");
+                self.note("The extension could not be loaded", "The page engine refused it.");
             }
         }
     }
@@ -587,6 +654,28 @@ impl App {
 
 /// How wide the Extensions panel is.
 pub(crate) const PANEL_W: f64 = 304.0;
+/// How many extensions can sit in the toolbar. The toolbar shows fewer in a narrow window.
+pub(crate) const MAX_PINS: usize = 5;
+
+/// The same extension: its name (any capitals) and its pages are the same.
+fn same_extension(e: &Value, name: &str, popup: &str, options: &str) -> bool {
+    e["name"].as_str().is_some_and(|n| n.eq_ignore_ascii_case(name)) && e["popup"].as_str().unwrap_or("") == popup && e["options"].as_str().unwrap_or("") == options
+}
+
+/// A question waiting for its button (see `ask_add` and `ask_remove`).
+pub(crate) enum ExtAsk {
+    Add { tab: u32, folder: PathBuf, page: String, temp: Option<PathBuf> },
+    Remove { tab: u32, id: String },
+}
+
+impl ExtAsk {
+    /// Throws away what the question was keeping.
+    fn clean(self) {
+        if let ExtAsk::Add { temp: Some(t), .. } = self {
+            let _ = std::fs::remove_dir_all(t);
+        }
+    }
+}
 const POP_MAX: (f64, f64) = (800.0, 600.0);
 
 /// An extension's small window, open under its button. Closed (and the view dropped) when you
@@ -659,6 +748,7 @@ impl App {
     pub(crate) fn extensions_arrived(&mut self, tab: u32, v: &Value) {
         if let Some(found) = v.get("list").and_then(Value::as_array) {
             self.ext_cache = found.clone();
+            self.drop_duplicates();
             if self.ext_pop.as_ref().is_some_and(|p| !found.iter().any(|e| e["id"] == p.id.as_str())) {
                 self.hide_ext_pop();
             }
@@ -672,7 +762,33 @@ impl App {
 
     /// What the toolbar needs: the pinned extensions that are on.
     pub(crate) fn pinned_extensions(&self) -> Vec<Value> {
-        self.ext_cache.iter().filter(|e| e["pinned"] == true && e["on"] == true && e["popup"].as_str().is_some_and(|p| !p.is_empty())).map(|e| json!({"id": e["id"], "name": e["name"], "icon": e["icon"]})).collect()
+        self.ext_cache.iter().filter(|e| e["pinned"] == true && e["on"] == true && e["popup"].as_str().is_some_and(|p| !p.is_empty())).take(MAX_PINS).map(|e| json!({"id": e["id"], "name": e["name"], "icon": e["icon"]})).collect()
+    }
+
+    /// Two copies of one extension (the same name and the same pages) are one too many. The extra
+    /// one is removed, a step at a time, and keeps the toolbar spot of the one removed.
+    fn drop_duplicates(&mut self) {
+        if self.ext_dedupe_tries >= 12 || !self.extensions_on {
+            return;
+        }
+        let found = self.ext_cache.clone();
+        for (i, later) in found.iter().enumerate() {
+            let Some(earlier) = found[..i].iter().find(|o| same_extension(o, later["name"].as_str().unwrap_or(""), later["popup"].as_str().unwrap_or(""), later["options"].as_str().unwrap_or(""))) else { continue };
+            // Keep the one that is on.
+            let (keep, gone) = if earlier["on"] != true && later["on"] == true { (later, earlier) } else { (earlier, later) };
+            let (keep_id, gone_id) = (keep["id"].as_str().unwrap_or("").to_string(), gone["id"].as_str().unwrap_or("").to_string());
+            if gone["pinned"] == true && keep["pinned"] != true {
+                let mut known = pages();
+                if let Some(k) = known.get(&keep_id).map(entry) {
+                    known.insert(keep_id, entry_json(&Entry { pinned: true, ..k }));
+                    let _ = std::fs::write(pages_file(), Value::Object(known).to_string());
+                }
+            }
+            self.ext_dedupe_tries += 1;
+            let core = self.chrome.webview();
+            list(&core, 0, self.proxy.clone(), Some((gone_id, "remove")));
+            return;
+        }
     }
 
     /// The toolbar's puzzle button.
@@ -689,6 +805,7 @@ impl App {
             return;
         }
         self.hide_ext_pop();
+        self.hide_cast();
         self.ext_panel_at = (x, y);
         self.ext_want = true;
         // Show what we know at once; the fresh list replaces it a moment later.
@@ -750,11 +867,7 @@ impl App {
                 }
             }
             "ext-toggle" => list(&core, 0, self.proxy.clone(), Some((arg.to_string(), "toggle"))),
-            "ext-remove" => {
-                if crate::ask("Remove this extension?") {
-                    list(&core, 0, self.proxy.clone(), Some((arg.to_string(), "remove")));
-                }
-            }
+            "ext-remove" => self.ask_remove(0, arg),
             _ => {}
         }
     }
@@ -763,6 +876,10 @@ impl App {
     fn set_pinned(&mut self, id: &str) {
         let mut known = pages();
         let Some(k) = known.get(id).map(entry) else { return };
+        if !k.pinned && self.ext_cache.iter().filter(|e| e["pinned"] == true).count() >= MAX_PINS {
+            self.note("The toolbar is full", &format!("Up to {MAX_PINS} extensions can be pinned. Unpin one first. All of them stay in the Extensions panel."));
+            return;
+        }
         known.insert(id.to_string(), entry_json(&Entry { pinned: !k.pinned, ..k }));
         let _ = std::fs::write(pages_file(), Value::Object(known).to_string());
         for e in &mut self.ext_cache {
@@ -781,6 +898,7 @@ impl App {
             return;
         }
         self.hide_ext_pop();
+        self.hide_cast();
         let k = pages().get(id).map(entry).unwrap_or_default();
         if !valid_id(id) {
             return;
@@ -911,6 +1029,15 @@ mod tests {
         assert_eq!(icon_data(&dir, "../icon.png"), "", "never outside the extension's own folder");
         assert_eq!(icon_data(&dir, "icon.exe"), "");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn one_copy_of_an_extension_is_enough() {
+        let have = json!({"name": "Adwipe", "popup": "popup/popup.html", "options": "options/options.html"});
+        assert!(same_extension(&have, "adwipe", "popup/popup.html", "options/options.html"), "capitals do not matter");
+        assert!(!same_extension(&have, "Adwipe", "other.html", "options/options.html"), "another extension with the same name is not a copy");
+        assert!(!same_extension(&have, "Other", "popup/popup.html", "options/options.html"));
+        assert_eq!(MAX_PINS, 5);
     }
 
     #[test]

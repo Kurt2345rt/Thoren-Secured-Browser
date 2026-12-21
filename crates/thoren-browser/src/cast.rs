@@ -353,6 +353,11 @@ impl App {
 
     /// Opens the little cast window and looks for devices.
     pub(crate) fn open_cast(&mut self) {
+        // One pop-up at a time: a menu or an extension window open under the toolbar closes first.
+        if self.mode == crate::Mode::Menu {
+            self.hide_overlay(false);
+        }
+        self.hide_ext_pop();
         live::set_delay(self.settings.s("cast_delay"));
         self.cast.shown = true;
         self.cast.opened = Some(Instant::now());
@@ -805,7 +810,7 @@ impl App {
             let shown = self.cast.shown && !self.fullscreen;
             let _ = v.set_visible(shown);
             if shown {
-                let _ = v.set_bounds(rect((w - e - drawer - WIDTH - 10.0).max(0.0), e + top + 4.0, WIDTH, tall));
+                let _ = v.set_bounds(rect((w - e - drawer - WIDTH - 10.0).max(0.0), e + crate::looks::heights(self.settings.s("density")).0 + crate::looks::heights(self.settings.s("density")).1 + 8.0, WIDTH, tall));
                 round_corners(v, WIDTH, tall, CORNER, self.window.scale_factor());
                 bring_to_front(v);
             }

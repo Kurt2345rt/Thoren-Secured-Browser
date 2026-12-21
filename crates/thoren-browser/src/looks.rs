@@ -59,7 +59,7 @@ pub fn css(s: &Settings) -> String {
     let mut vars = String::new();
     let mut set = |names: &[&str], value: &str| names.iter().for_each(|n| vars.push_str(&format!("{n}:{value};")));
     if s.b("high_contrast") {
-        let light = crate::pages::is_light(s.s("theme"));
+        let light = s.s("theme") == "light";
         let (back, front) = if light { ("#ffffff", "#000000") } else { ("#000000", "#ffffff") };
         set(&["--bg", "--side", "--panel", "--deep", "--field"], back);
         set(&["--text", "--sub", "--muted", "--line", "--line-soft"], front);

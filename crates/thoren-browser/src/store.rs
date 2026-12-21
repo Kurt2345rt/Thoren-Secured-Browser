@@ -62,7 +62,7 @@ pub const GAMING_BACKGROUNDS: &[&str] = &["gx-grid", "gx-city", "gx-rain", "gx-w
 /// News sites the new tab page can show (their feeds are in widgets.rs), and its widgets.
 pub const NEWS: &[&str] = &["bbc", "aljazeera", "npr", "guardian", "verge", "ars", "bleeping", "ign", "pcgamer", "gamespot", "bbcsport", "espn"];
 pub const WIDGETS: &[&str] = &["weather", "calendar", "news"];
-pub const THEMES: &[&str] = &["thoren", "midnight", "graphite", "light", "pearl", "tint"];
+pub const THEMES: &[&str] = &["thoren", "midnight", "graphite", "light"];
 pub const STARTUP: &[&str] = &["newtab", "continue", "page"];
 
 

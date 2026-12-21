@@ -838,7 +838,7 @@ function paintScene(cfg) {
   let name = PRIVATE ? 'private' : (S.gaming && gamingScene(cfg)) || cfg.newtab_background;
   if (name === 'image' && !S.wallpaper) name = 'live-night';
   const scenic = !!SCENES[name] || name === 'image';
-  const light = !PRIVATE && (cfg.theme === 'light' || cfg.theme === 'pearl');
+  const light = !PRIVATE && cfg.theme === 'light';
   // The live sky is drawn again every five minutes, and any scene when the theme turns light or dark.
   const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : name === 'live-sky' ? Math.floor(Date.now() / 300000) : '') + (light ? '|day' : '');
   document.body.classList.toggle('daylight', light);
