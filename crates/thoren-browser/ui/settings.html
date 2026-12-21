@@ -234,7 +234,7 @@ const GX_APPS = [
   ['Messaging', [['messenger', 'Messenger'], ['whatsapp', 'WhatsApp'], ['discord', 'Discord'], ['telegram', 'Telegram']]],
   ['Social and media', [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X'], ['twitch', 'Twitch'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['reddit', 'Reddit'], ['steam', 'Steam']]],
 ];
-const THEMES = [['thoren', 'Thoren Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['graphite', 'Thoren Graphite', '#16171a', '#232529', '#22c5eb'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
+const THEMES = [['thoren', 'Thoren Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['graphite', 'Thoren Graphite', '#16171a', '#232529', '#22c5eb'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff'], ['pearl', 'Thoren Pearl', '#e3e9f3', '#ffffff', '#3d7bff'], ['tint', 'Thoren Tint', '#101218', '#1a1d25', '#6b8cff']];
 const ACCENTS = ['#3d7bff', '#22c5eb', '#19c98f', '#8b6cff', '#f0475a', '#f5a524', '#ff6bb5', '#9aa4bd'];
 let S = null, cur = 'start';
 /* Sections only the Windows browser has. */
@@ -384,8 +384,9 @@ const PAGES = {
   appearanceAll() {
     const s = S.settings;
     return head('Appearance', 'Colours, tabs and the parts of the window you want to see.') +
-      '<h2>Theme</h2><div class="card"><div class="themes u" data-kw="theme dark light midnight graphite colour color mode look">' + THEMES.map(([id, n, bg, pn, ac]) =>
+      '<h2>Theme</h2><div class="card"><div class="themes u" data-kw="theme dark light midnight graphite pearl tint glass transparent mica colour color mode look">' + THEMES.map(([id, n, bg, pn, ac]) =>
         '<div class="th' + (s.theme === id ? ' on' : '') + '" data-theme="' + id + '"><div class="pv" style="background:' + bg + '"><i style="background:' + pn + '"></i><b style="background:' + pn + '"></b><u style="background:' + ac + '"></u></div>' + n + '</div>').join('') + '</div></div>' +
+      '<div class="note">Thoren Pearl and Thoren Tint show the glass of the window behind the toolbar. That needs Windows 11; on Windows 10 they look solid.</div>' +
       '<h2>Accent colour</h2><div class="card"><div class="swatches u" data-kw="accent colour color highlight custom picker">' + ACCENTS.map((c) => '<div class="swatch' + (s.accent.toLowerCase() === c ? ' on' : '') + '" data-accent="' + c + '" style="background:' + c + '"></div>').join('') +
         '<input type="color" id="accentPick" value="' + s.accent + '" title="Custom colour"></div></div>' +
       '<h2>Tabs and toolbar</h2>' + card(

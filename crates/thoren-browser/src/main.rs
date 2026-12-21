@@ -268,6 +268,8 @@ pub enum Ev {
     PageCode(u32, String, String),
     /// The installed extensions, for the settings tab that asked.
     Extensions(u32, Value),
+    /// Words from inside an extension's small window under its button (a JSON text).
+    ExtPop(String),
     /// An extension downloaded from a store and checked, or why not: the tab that asked.
     ExtensionFile(u32, Result<PathBuf, String>),
     /// "Add to Chrome" was pressed on a store page: the tab, the store and the extension's id.
@@ -595,6 +597,14 @@ struct App {
     /// The extension a store page offered, as (store, id), and the one last offered.
     ext_offer: Option<(&'static str, String)>,
     ext_seen: String,
+    /// The installed extensions as the engine last listed them, for the panel and the toolbar.
+    ext_cache: Vec<Value>,
+    /// The list was asked for to open the panel; and where the panel goes.
+    ext_want: bool,
+    ext_panel_at: (f64, f64),
+    ext_asked: bool,
+    /// An extension's small window, while it is open.
+    ext_pop: Option<extensions::ExtPop>,
     blocked_saved: u64,
     media_pick: std::collections::HashMap<String, (String, String)>,
     /// The tab where you are choosing an element to block.
@@ -622,6 +632,10 @@ fn message_box(text: &str) {
 
 /// A yes/no question; true for Yes.
 fn ask(text: &str) -> bool {
+    // A test copy (built with debug assertions) can be told to say yes, so a script can run to the end.
+    if cfg!(debug_assertions) && std::env::var_os("THOREN_ASSUME_YES").is_some() {
+        return true;
+    }
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_YESNO};
     unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Thoren Browser"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) == IDYES }
@@ -647,23 +661,65 @@ fn hwnd_of(window: &Window) -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(window.hwnd() as _)
 }
 
-/// Dark window frame colours (Windows 11) that match the theme.
+/// Whether the window is showing its glass (Mica or acrylic) right now: a glass theme on a Windows
+/// that has it. The toolbar page reads this to make itself see-through.
+static GLASS: AtomicBool = AtomicBool::new(false);
+
+/// Dark window frame colours (Windows 11) that match the theme, and the window's glass for the
+/// glass themes.
 fn style_window(window: &Window, theme: &str) {
     use windows::Win32::Foundation::COLORREF;
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE};
+    use windows::Win32::Graphics::Dwm::{DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_SYSTEMBACKDROP_TYPE, DWMWA_USE_IMMERSIVE_DARK_MODE};
     use windows::Win32::Graphics::Gdi::CreateSolidBrush;
+    use windows::Win32::UI::Controls::MARGINS;
     use windows::Win32::UI::WindowsAndMessaging::{SetClassLongPtrW, GCLP_HBRBACKGROUND};
     let (r, g, b) = pages::theme_bg(theme);
     let color = r as u32 | (g as u32) << 8 | (b as u32) << 16;
     let hwnd = hwnd_of(window);
-    let dark: i32 = if theme == "light" { 0 } else { 1 };
+    let dark: i32 = if pages::is_light(theme) { 0 } else { 1 };
+    let wanted = pages::is_glass(theme);
     unsafe {
         let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as _, 4);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color as *const _ as _, 4);
+        // 1 = none, 2 = Mica, 3 = acrylic. Older Windows refuses, and the theme stays solid.
+        let material: i32 = if !wanted { 1 } else if theme == "tint" { 3 } else { 2 };
+        let accepted = DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &material as *const _ as _, 4).is_ok();
+        let glass = wanted && accepted;
+        // On glass the thin border line would show as a dark edge: ask for none (DWMWA_COLOR_NONE).
+        let border: u32 = if glass { 0xFFFF_FFFE } else { color };
+        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &border as *const _ as _, 4);
+        // The material shows wherever the window is painted black and nothing covers it.
+        let m = if glass { -1 } else { 0 };
+        let _ = DwmExtendFrameIntoClientArea(hwnd, &MARGINS { cxLeftWidth: m, cxRightWidth: m, cyTopHeight: m, cyBottomHeight: m });
+        GLASS.store(glass, Ordering::Relaxed);
         // The thin margin around the pages is painted with the window background.
-        let brush = CreateSolidBrush(COLORREF(color));
+        let brush = CreateSolidBrush(COLORREF(if glass { 0 } else { color }));
         SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
     }
+    glass_caption(window);
+}
+
+/// With the frame extended over the whole window, Windows draws its own minimise, maximise and close
+/// buttons on top of ours. They belong to the system menu style, so on glass that style is left off
+/// (and put back when the glass goes). The window class may add it again after a resize: this is
+/// called again from `layout`.
+fn glass_caption(window: &Window) {
+    use windows::Win32::UI::WindowsAndMessaging::{GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_STYLE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
+    const WS_SYSMENU: isize = 0x0008_0000;
+    let hwnd = hwnd_of(window);
+    unsafe {
+        let style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        let wanted = if GLASS.load(Ordering::Relaxed) { style & !WS_SYSMENU } else { style | WS_SYSMENU };
+        if wanted != style {
+            SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+            let _ = SetWindowPos(hwnd, None, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+    }
+}
+
+/// The toolbar page is clear when the window shows glass, and solid otherwise.
+fn chrome_background(theme: &str) -> (u8, u8, u8, u8) {
+    let (r, g, b) = pages::theme_bg(theme);
+    (r, g, b, if GLASS.load(Ordering::Relaxed) { 0 } else { 255 })
 }
 
 fn bring_to_front(view: &WebView) {
@@ -868,6 +924,9 @@ impl App {
         if w < 2.0 || h < 2.0 {
             return; // minimised
         }
+        if GLASS.load(Ordering::Relaxed) {
+            glass_caption(&self.window);
+        }
         // Tabs from other windows can be dropped this far down.
         tearoff::set_top(((self.edge() + self.top_h()) * self.window.scale_factor()) as i32);
         let (e, top) = (self.edge(), self.top_h());
@@ -887,6 +946,7 @@ impl App {
         self.layout_side();
         self.raise_peek();
         self.layout_cast();
+        self.layout_ext_pop();
         self.snap.raise();
         self.layout_pal();
         if self.drawer_shown() {
@@ -1991,6 +2051,7 @@ impl App {
         }
         *self.assets.theme.write().unwrap() = css;
         style_window(&self.window, s.s("theme"));
+        let _ = self.chrome.set_background_color(chrome_background(s.s("theme")));
         let js = "window.__theme && __theme()";
         self.strip_script(js);
         self.side_theme(js);
@@ -2295,13 +2356,15 @@ impl App {
             // A long note wraps onto more lines.
             let note = i.get("note").and_then(Value::as_str).map(|n| (10.0 + 17.0 * (n.len() as f64 / 34.0).ceil()).max(32.0));
             let banner = i.get("banner").map(|_| 75.0 + 17.0 * (i.get("text").and_then(Value::as_str).map_or(0, str::len) as f64 / 34.0).ceil());
-            if i.get("sep").is_some() { 9.0 } else if i.get("vol").is_some() { 38.0 } else if i.get("head").is_some() { 26.0 } else { banner.or(note).unwrap_or(32.0) }
+            if i.get("sep").is_some() { 9.0 } else if i.get("vol").is_some() { 38.0 } else if i.get("head").is_some() { 26.0 } else if i.get("exthead").is_some() { 40.0 } else if i.get("ext").is_some() { 42.0 } else { banner.or(note).unwrap_or(32.0) }
         }).sum();
+        // The Extensions panel is wider than a menu.
+        let wide = items.iter().any(|i| i.get("exthead").is_some());
         let js = format!("showMenu({})", Value::Array(items));
         self.app_menu_open = false;
         // A menu taller than the window scrolls instead of being cut off.
         let (ww, wh) = self.size();
-        let (w, h) = (244.0, (rows + 14.0).min(wh - 8.0));
+        let (w, h) = (if wide { extensions::PANEL_W } else { 244.0 }, (rows + 14.0).min(wh - 8.0));
         self.menu_at = (x.min(ww - w - 4.0).max(0.0), y.min(wh - h - 4.0).max(0.0), w);
         self.show_overlay(mode, x, y, w, h, js);
     }
@@ -2311,6 +2374,7 @@ impl App {
         self.left_app();
         self.end_card();
         self.dismiss_cast();
+        self.dismiss_ext_pop();
         // Showing tab search moves the keyboard, which must not count as leaving it.
         let search = self.mode == Mode::TabSearch && self.search_at.elapsed().as_millis() > 400;
         if !search && self.mode != Mode::Menu {
@@ -2625,6 +2689,10 @@ impl App {
             self.group_action(act, arg);
             return;
         }
+        if act.starts_with("ext-") {
+            self.ext_menu_action(act, arg);
+            return;
+        }
         if act.starts_with("gx-") {
             self.side_menu_action(act, arg);
             return;
@@ -2863,7 +2931,15 @@ impl App {
             "gaming" => self.toggle_gaming(),
             "gaming-side" => self.toggle_side_panel(),
             "cast" if !from_drawer => self.toggle_cast(),
-            "ext-btn" if !from_drawer => self.open_settings("extensions"),
+            "ext-btn" if !from_drawer => {
+                let e = self.edge();
+                self.ext_button(e + f("x"), e + f("y"));
+            }
+            "ext-pin-open" if !from_drawer => {
+                let e = self.edge();
+                self.dismiss_menu();
+                self.show_ext_pop(&s("id"), e + f("right"), e + f("y"));
+            }
             "site-info" if !from_drawer => self.site_info(),
             "voice" if !from_drawer => self.voice_typing(None),
             // window controls (the browser has no system title bar)
@@ -3564,7 +3640,13 @@ impl App {
             Ev::SiteDrop(id, at, taken) => self.site_dropped(id, at, taken),
             Ev::MaxHover(on) => self.strip_script(&format!("window.maxHover && maxHover({on})")),
             Ev::MaxClick => self.on_chrome(r#"{"cmd":"maximize"}"#, false),
-            Ev::Extensions(tab, list) => self.tab_script(tab, &format!("window.extList && extList({list})")),
+            Ev::Extensions(tab, list) => {
+                self.extensions_arrived(tab, &list);
+                if tab != 0 {
+                    self.tab_script(tab, &format!("window.extList && extList({list})"));
+                }
+            }
+            Ev::ExtPop(msg) => self.on_ext_pop(&msg),
             Ev::ExtensionFile(tab, file) => self.extension_file_ready(tab, file),
             Ev::StoreInstall(tab, store, extension) => self.extension_from_store(tab, store, extension),
             Ev::Weather(key, value) => self.weather_arrived(key, value),
@@ -3859,7 +3941,7 @@ impl App {
             "win": true,
             "kid": self.kid_shown(),
             "vertical": self.vertical(), "focusMode": self.modes.focus, "glance": self.glance_shown().is_some(), "windowName": self.modes.name, "casting": self.casting(),
-            "gaming": self.gaming_on(), "sideOn": self.side_active(), "gxPanel": self.side_panel_open(),
+            "gaming": self.gaming_on(), "sideOn": self.side_active(), "gxPanel": self.side_panel_open(), "extPins": self.pinned_extensions(), "glass": GLASS.load(Ordering::Relaxed),
             "tabCap": self.tab_cap().map(|(cap, _)| cap), "tabFull": !self.room_for_tab(),
         })
     }
@@ -3873,6 +3955,11 @@ impl App {
     }
 
     fn push_state(&mut self) {
+        if !self.ext_asked && self.extensions_on {
+            // The toolbar shows the pinned extensions, so the list is read once at the start.
+            self.ext_asked = true;
+            self.refresh_extensions();
+        }
         self.pal_update();
         self.grab_newtab_icons();
         let state = self.state_json().to_string();
@@ -3990,6 +4077,7 @@ fn main() {
     let args = shields::browser_args(&settings);
     let mut ctx = WebContext::new(Some(profile));
     let (br, bg, bb) = pages::theme_bg(settings.s("theme"));
+    let chrome_bg = chrome_background(settings.s("theme"));
     let (strip, bar) = looks::heights(settings.s("density"));
     let top = strip + bar + BOOKMARKS_H;
     let chrome = {
@@ -4004,7 +4092,7 @@ fn main() {
             .with_initialization_script(gaming::keys::SCRIPT)
             .with_navigation_handler(|u| pages::is_internal(&u))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_background_color((br, bg, bb, 255))
+            .with_background_color(chrome_bg)
             .with_https_scheme(true)
             .with_additional_browser_args(args.clone())
             .with_browser_extensions_enabled(settings.b("extensions_on"))
@@ -4182,6 +4270,11 @@ fn main() {
         pop_asked: None,
         ext_offer: None,
         ext_seen: String::new(),
+        ext_cache: Vec::new(),
+        ext_want: false,
+        ext_panel_at: (0.0, 0.0),
+        ext_asked: false,
+        ext_pop: None,
         blocked_saved: 0,
         media_pick: Default::default(),
         picking: None,

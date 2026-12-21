@@ -59,7 +59,7 @@ pub fn css(s: &Settings) -> String {
     let mut vars = String::new();
     let mut set = |names: &[&str], value: &str| names.iter().for_each(|n| vars.push_str(&format!("{n}:{value};")));
     if s.b("high_contrast") {
-        let light = s.s("theme") == "light";
+        let light = crate::pages::is_light(s.s("theme"));
         let (back, front) = if light { ("#ffffff", "#000000") } else { ("#000000", "#ffffff") };
         set(&["--bg", "--side", "--panel", "--deep", "--field"], back);
         set(&["--text", "--sub", "--muted", "--line", "--line-soft"], front);
@@ -113,6 +113,10 @@ pub fn css(s: &Settings) -> String {
     for (at, name) in order(s.s("toolbar_order")).iter().enumerate() {
         let id = if *name == "cast" { "castbtn" } else { name };
         out.push_str(&format!("#toolbar>#{id}{{order:{}}}", 10 + at));
+        // The pinned extensions travel with the puzzle button (same place, drawn just before it).
+        if *name == "ext" {
+            out.push_str(&format!("#toolbar>#extpins{{order:{}}}", 10 + at));
+        }
     }
     if !s.b("rgb_lights") {
         out.push_str("html body #neon{display:none!important}html body.gaming #gx{background:var(--hover);color:var(--accent-2);box-shadow:none}body .gxwolf .rgb,body .tagline b,body.gaming .brand h1 .gx{animation:none!important}body .tagline i{box-shadow:none}");

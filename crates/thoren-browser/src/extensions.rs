@@ -16,9 +16,10 @@ use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, BrowserExtensionEnableCompletedHandler, BrowserExtensionRemoveCompletedHandler, ProfileAddBrowserExtensionCompletedHandler, ProfileGetBrowserExtensionsCompletedHandler};
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
-use wry::WebViewExtWindows;
+use wry::{WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 
-use crate::{store, App, Ev};
+use crate::{bring_to_front, rect, round_corners, store, App, Ev, Mode, CORNER};
+use std::time::Instant;
 
 /// What a folder says about itself.
 #[derive(Debug, PartialEq)]
@@ -26,6 +27,11 @@ struct Manifest {
     name: String,
     /// The page its button or its settings would open.
     page: String,
+    /// The small window its toolbar button opens, and its settings page.
+    popup: String,
+    options: String,
+    /// A picture file inside the folder, for the toolbar and the list.
+    icon: String,
     everywhere: bool,
     /// Other things it may use that deserve a word, such as your cookies or history.
     powers: Vec<&'static str>,
@@ -69,7 +75,79 @@ fn manifest(folder: &Path) -> Option<Manifest> {
             powers.push(words);
         }
     }
-    Some(Manifest { name, page, everywhere, powers })
+    let first = |paths: &[&str]| paths.iter().find_map(|p| v.pointer(p).and_then(Value::as_str)).unwrap_or("").trim_start_matches('/').to_string();
+    let popup = first(&["/action/default_popup", "/browser_action/default_popup"]);
+    let options = first(&["/options_ui/page", "/options_page"]);
+    let icon = ["/action/default_icon", "/browser_action/default_icon", "/icons"].iter().find_map(|p| biggest_icon(v.pointer(p)?)).unwrap_or_default();
+    Some(Manifest { name, page, popup, options, icon, everywhere, powers })
+}
+
+/// The largest picture a manifest lists, up to 128 pixels. An icon can be one path or a list by size.
+fn biggest_icon(v: &Value) -> Option<String> {
+    let path = match v {
+        Value::String(s) => s.clone(),
+        Value::Object(sizes) => sizes.iter().filter_map(|(k, p)| Some((k.parse::<u32>().ok()?, p.as_str()?))).filter(|(k, _)| *k <= 128).max_by_key(|(k, _)| *k)?.1.to_string(),
+        _ => return None,
+    };
+    Some(path.trim_start_matches('/').to_string())
+}
+
+/// What is remembered about one added extension (in `pages.json`).
+#[derive(Default, Clone)]
+struct Entry {
+    popup: String,
+    options: String,
+    icon: String,
+    pinned: bool,
+}
+
+fn entry(v: &Value) -> Entry {
+    match v {
+        // Added before more was remembered: the one page it had.
+        Value::String(page) => Entry { popup: page.clone(), ..Entry::default() },
+        Value::Object(o) => {
+            let text = |k: &str| o.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+            Entry { popup: text("popup"), options: text("options"), icon: text("icon"), pinned: o.get("pinned").and_then(Value::as_bool).unwrap_or(false) }
+        }
+        _ => Entry::default(),
+    }
+}
+
+fn entry_json(e: &Entry) -> Value {
+    json!({"popup": e.popup, "options": e.options, "icon": e.icon, "pinned": e.pinned})
+}
+
+fn base64(bytes: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for c in bytes.chunks(3) {
+        let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+/// The extension's picture as a web address the toolbar can show. Small ones only.
+fn icon_data(folder: &Path, icon: &str) -> String {
+    if icon.is_empty() || icon.contains("..") {
+        return String::new();
+    }
+    let kind = match icon.rsplit('.').next().map(str::to_ascii_lowercase).as_deref() {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("svg") => "image/svg+xml",
+        _ => return String::new(),
+    };
+    match std::fs::read(folder.join(icon)) {
+        Ok(bytes) if bytes.len() <= 64 * 1024 => format!("data:{kind};base64,{}", base64(&bytes)),
+        _ => String::new(),
+    }
 }
 
 /// "It can read and change ..." for the question before an extension is added.
@@ -315,8 +393,10 @@ fn list(core: &ICoreWebView2, tab: u32, proxy: EventLoopProxy<Ev>, then: Option<
                     return Ok(());
                 }
                 // The engine's own built-in ones are not yours to manage.
-                if known.contains_key(&id) {
-                    out.push(json!({"id": id, "name": name, "on": on.as_bool(), "page": known.get(&id).and_then(Value::as_str).unwrap_or("")}));
+                if let Some(k) = known.get(&id) {
+                    let k = entry(k);
+                    let page = if k.popup.is_empty() { k.options.clone() } else { k.popup.clone() };
+                    out.push(json!({"id": id, "name": name, "on": on.as_bool(), "page": page, "popup": k.popup, "options": k.options, "icon": k.icon, "pinned": k.pinned}));
                 }
             }
         }
@@ -346,11 +426,11 @@ impl App {
                 }
             }
             "ext-open" => {
-                if let Some(page) = pages().get(&id).and_then(Value::as_str).filter(|p| !p.is_empty()) {
-                    if id.chars().all(|c| c.is_ascii_lowercase()) {
-                        let url = format!("chrome-extension://{id}/{page}");
-                        self.open_tab(&url, false);
-                    }
+                let k = pages().get(&id).map(entry).unwrap_or_default();
+                let page = if k.popup.is_empty() { k.options } else { k.popup };
+                if !page.is_empty() && valid_id(&id) {
+                    let url = format!("chrome-extension://{id}/{page}");
+                    self.open_tab(&url, false);
                 }
             }
             "ext-add" => self.add_extension(tab),
@@ -479,11 +559,13 @@ impl App {
         let core = self.chrome.webview();
         let Some(profile) = profile(&core) else { return };
         let (again, proxy) = (core.clone(), self.proxy.clone());
+        // What its button, its settings and its list entry need, read from the copy.
+        let kept = manifest(&copy).map(|m| Entry { popup: m.popup, options: m.options, icon: icon_data(&copy, &m.icon), pinned: true }).unwrap_or(Entry { popup: page, ..Entry::default() });
         let handler = ProfileAddBrowserExtensionCompletedHandler::create(Box::new(move |result, added| {
             match (result, added) {
                 (Ok(()), Some(e)) => {
                     let mut known = pages();
-                    known.insert(unsafe { id_of(&e) }, json!(page));
+                    known.insert(unsafe { id_of(&e) }, entry_json(&kept));
                     let _ = std::fs::write(pages_file(), Value::Object(known).to_string());
                     list(&again, tab, proxy.clone(), None);
                 }
@@ -501,6 +583,300 @@ impl App {
     }
 }
 
+// ---------------------------------------------------------------- the panel and the pop-up
+
+/// How wide the Extensions panel is.
+pub(crate) const PANEL_W: f64 = 304.0;
+const POP_MAX: (f64, f64) = (800.0, 600.0);
+
+/// An extension's small window, open under its button. Closed (and the view dropped) when you
+/// click anywhere else.
+pub(crate) struct ExtPop {
+    view: WebView,
+    id: String,
+    /// Where its top right corner goes.
+    at: (f64, f64),
+    size: (f64, f64),
+    shown: bool,
+    opened: Instant,
+}
+
+/// Runs inside the extension's page: tells us how big the page wants to be, and closes on Escape.
+const POP_SCRIPT: &str = r#"(() => {
+  const tell = (m) => { try { window.ipc.postMessage(JSON.stringify(m)); } catch (e) {} };
+  /* The engine counts every view of this window as a tab, ours included. An extension asking for
+     "the active tab" gets the page you are really looking at, and never sees Thoren's own views. */
+  const ours = (u) => /^https:\/\/thoren\./.test(u || '');
+  const plain = (u) => String(u || '').split('#')[0];
+  const patch = () => {
+    const t = window.chrome && chrome.tabs;
+    if (!t || !t.query) return false;
+    if (t.query.__thoren) return true;
+    const real = t.query.bind(t);
+    const query = function (info, cb) {
+      const run = (done) => real({}, (all) => {
+        let list = (all || []).filter((x) => !ours(x.url));
+        const want = info || {};
+        if (want.active || want.currentWindow || want.lastFocusedWindow) {
+          const here = plain(window.__thorenActive);
+          list = list.filter((x) => plain(x.url) === here).map((x) => Object.assign({}, x, { active: true }));
+        }
+        done(list);
+      });
+      if (typeof cb === 'function') { run(cb); return undefined; }
+      return new Promise(run);
+    };
+    query.__thoren = true;
+    t.query = query;
+    return true;
+  };
+  window.__thorenActive = __ACTIVE__;
+  if (!patch()) addEventListener('DOMContentLoaded', patch);
+  let last = '';
+  const size = () => {
+    const d = document.documentElement, b = document.body;
+    const w = Math.ceil(Math.max(d.scrollWidth, b ? b.scrollWidth : 0, d.offsetWidth));
+    const h = Math.ceil(Math.max(d.scrollHeight, b ? b.scrollHeight : 0, d.offsetHeight));
+    const key = w + 'x' + h;
+    if (key !== last) { last = key; tell({ cmd: 'ext-pop-size', w, h }); }
+  };
+  addEventListener('DOMContentLoaded', () => { size(); new ResizeObserver(size).observe(document.documentElement); setInterval(size, 400); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') tell({ cmd: 'ext-pop-close' }); });
+  window.close = () => tell({ cmd: 'ext-pop-close' });
+})();"#;
+
+impl App {
+    /// Asks the engine for the list again, for the panel and the pinned buttons.
+    pub(crate) fn refresh_extensions(&mut self) {
+        if !self.extensions_on {
+            return;
+        }
+        let core = self.chrome.webview();
+        list(&core, 0, self.proxy.clone(), None);
+    }
+
+    /// A list arrived from the engine: remember it for the panel and the toolbar.
+    pub(crate) fn extensions_arrived(&mut self, tab: u32, v: &Value) {
+        if let Some(found) = v.get("list").and_then(Value::as_array) {
+            self.ext_cache = found.clone();
+            if self.ext_pop.as_ref().is_some_and(|p| !found.iter().any(|e| e["id"] == p.id.as_str())) {
+                self.hide_ext_pop();
+            }
+            self.last_state.clear();
+            self.push_state();
+        }
+        if tab == 0 && std::mem::take(&mut self.ext_want) {
+            self.show_ext_panel();
+        }
+    }
+
+    /// What the toolbar needs: the pinned extensions that are on.
+    pub(crate) fn pinned_extensions(&self) -> Vec<Value> {
+        self.ext_cache.iter().filter(|e| e["pinned"] == true && e["on"] == true && e["popup"].as_str().is_some_and(|p| !p.is_empty())).map(|e| json!({"id": e["id"], "name": e["name"], "icon": e["icon"]})).collect()
+    }
+
+    /// The toolbar's puzzle button.
+    pub(crate) fn ext_button(&mut self, x: f64, y: f64) {
+        if self.mode == Mode::Menu && self.popup == "extensions" {
+            self.hide_overlay(true);
+            return;
+        }
+        if !self.button_opens("extensions") {
+            return;
+        }
+        if !self.extensions_on {
+            self.open_settings("extensions");
+            return;
+        }
+        self.hide_ext_pop();
+        self.ext_panel_at = (x, y);
+        self.ext_want = true;
+        // Show what we know at once; the fresh list replaces it a moment later.
+        self.refresh_extensions();
+    }
+
+    fn show_ext_panel(&mut self) {
+        let (x, y) = self.ext_panel_at;
+        let mut items = vec![json!({"exthead": "Extensions"})];
+        if self.ext_cache.is_empty() {
+            items.push(json!({"note": "No extensions yet. Open an extension on the Chrome Web Store and Thoren offers to add it."}));
+        }
+        for e in &self.ext_cache {
+            let popup = e["popup"].as_str().is_some_and(|p| !p.is_empty());
+            items.push(json!({"ext": {"id": e["id"], "name": e["name"], "on": e["on"], "pinned": e["pinned"], "icon": e["icon"], "popup": popup}}));
+        }
+        items.push(json!({"sep": true}));
+        items.push(json!({"label": "Manage extensions", "act": "ext-manage", "icon": "gear"}));
+        items.push(json!({"label": "Chrome Web Store", "act": "ext-webstore", "icon": "share"}));
+        self.show_menu_as(Mode::Menu, items, x, y);
+        self.opened("extensions");
+    }
+
+    fn ext_named(&self, id: &str) -> Option<&Value> {
+        self.ext_cache.iter().find(|e| e["id"] == id)
+    }
+
+    /// Buttons of the panel and of an extension's own menu.
+    pub(crate) fn ext_menu_action(&mut self, act: &str, arg: &str) {
+        let core = self.chrome.webview();
+        let (px, py) = self.ext_panel_at;
+        match act {
+            "ext-manage" => self.open_settings("extensions"),
+            "ext-webstore" => self.open_tab("https://chromewebstore.google.com/", false),
+            "ext-pop" => self.show_ext_pop(arg, px + PANEL_W, py),
+            "ext-pin" => {
+                self.set_pinned(arg);
+                self.show_ext_panel();
+            }
+            "ext-more" => {
+                let Some(e) = self.ext_named(arg).cloned() else { return };
+                let has_options = e["options"].as_str().is_some_and(|p| !p.is_empty());
+                let mut items = Vec::new();
+                if has_options {
+                    items.push(json!({"label": "Options", "act": "ext-options", "arg": arg}));
+                }
+                items.push(json!({"label": if e["pinned"] == true { "Unpin from toolbar" } else { "Pin to toolbar" }, "act": "ext-pin", "arg": arg}));
+                items.push(json!({"label": if e["on"] == true { "Turn off" } else { "Turn on" }, "act": "ext-toggle", "arg": arg}));
+                items.push(json!({"label": "Manage extension", "act": "ext-manage"}));
+                items.push(json!({"sep": true}));
+                items.push(json!({"label": "Remove from Thoren", "act": "ext-remove", "arg": arg, "danger": true}));
+                self.show_menu_as(Mode::Menu, items, px + PANEL_W - 226.0, py + 44.0);
+                self.opened("extensions");
+            }
+            "ext-options" => {
+                let k = pages().get(arg).map(entry).unwrap_or_default();
+                if !k.options.is_empty() && valid_id(arg) {
+                    self.open_tab(&format!("chrome-extension://{arg}/{}", k.options), false);
+                }
+            }
+            "ext-toggle" => list(&core, 0, self.proxy.clone(), Some((arg.to_string(), "toggle"))),
+            "ext-remove" => {
+                if crate::ask("Remove this extension?") {
+                    list(&core, 0, self.proxy.clone(), Some((arg.to_string(), "remove")));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Pins an extension's button to the toolbar, or takes it off again.
+    fn set_pinned(&mut self, id: &str) {
+        let mut known = pages();
+        let Some(k) = known.get(id).map(entry) else { return };
+        known.insert(id.to_string(), entry_json(&Entry { pinned: !k.pinned, ..k }));
+        let _ = std::fs::write(pages_file(), Value::Object(known).to_string());
+        for e in &mut self.ext_cache {
+            if e["id"] == id {
+                e["pinned"] = json!(e["pinned"] != true);
+            }
+        }
+        self.last_state.clear();
+        self.push_state();
+    }
+
+    /// Opens an extension's small window, its top right corner at `right`, `y`.
+    pub(crate) fn show_ext_pop(&mut self, id: &str, right: f64, y: f64) {
+        if self.ext_pop.as_ref().is_some_and(|p| p.id == id) {
+            self.hide_ext_pop();
+            return;
+        }
+        self.hide_ext_pop();
+        let k = pages().get(id).map(entry).unwrap_or_default();
+        if !valid_id(id) {
+            return;
+        }
+        if k.popup.is_empty() {
+            // No small window: its settings page, if it has one, opens as a tab.
+            if !k.options.is_empty() {
+                self.open_tab(&format!("chrome-extension://{id}/{}", k.options), false);
+            }
+            return;
+        }
+        // The engine takes the view that last had the keyboard for "the active tab". Give it back
+        // to the page you are on, so an extension asking about it hears about that page.
+        self.focus_content();
+        let (w, h) = self.size();
+        let (stay, bg) = (format!("chrome-extension://{id}/"), self.bg());
+        let (p1, p2) = (self.proxy.clone(), self.proxy.clone());
+        let here = self.active_tab().map(|t| t.url.clone()).unwrap_or_default();
+        let script = POP_SCRIPT.replace("__ACTIVE__", &json!(here).to_string());
+        let built = WebViewBuilder::new_with_web_context(&mut self.ctx)
+            .with_url(format!("chrome-extension://{id}/{}", k.popup))
+            .with_bounds(rect(w, h, 320.0, 120.0))
+            .with_ipc_handler(move |req: wry::http::Request<String>| {
+                let _ = p1.send_event(Ev::ExtPop(req.into_body()));
+            })
+            .with_initialization_script(script)
+            .with_navigation_handler(move |u| u.starts_with(&stay))
+            .with_new_window_req_handler(move |u, _| {
+                let _ = p2.send_event(Ev::ExtPop(json!({"cmd": "ext-pop-open", "url": u}).to_string()));
+                wry::NewWindowResponse::Deny
+            })
+            .with_background_color((bg.0, bg.1, bg.2, 255))
+            .with_additional_browser_args(self.args.clone())
+            .with_browser_extensions_enabled(self.extensions_on)
+            .with_browser_accelerator_keys(false)
+            .with_hotkeys_zoom(false)
+            .with_devtools(cfg!(debug_assertions))
+            .with_focused(false)
+            .build_as_child(&self.window);
+        let Ok(view) = built else { return };
+        let _ = view.set_visible(false);
+        self.ext_pop = Some(ExtPop { view, id: id.to_string(), at: (right, y), size: (320.0, 120.0), shown: false, opened: Instant::now() });
+    }
+
+    pub(crate) fn hide_ext_pop(&mut self) {
+        self.ext_pop = None;
+    }
+
+    /// A click somewhere else closes it.
+    pub(crate) fn dismiss_ext_pop(&mut self) {
+        if self.ext_pop.as_ref().is_some_and(|p| p.opened.elapsed() > std::time::Duration::from_millis(600)) {
+            self.hide_ext_pop();
+        }
+    }
+
+    /// Words from inside an extension's small window.
+    pub(crate) fn on_ext_pop(&mut self, msg: &str) {
+        let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
+        let Some(id) = self.ext_pop.as_ref().map(|p| p.id.clone()) else { return };
+        match v.get("cmd").and_then(Value::as_str) {
+            Some("ext-pop-size") => {
+                let n = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
+                if let Some(p) = &mut self.ext_pop {
+                    p.size = (n("w").clamp(120.0, POP_MAX.0), n("h").clamp(60.0, POP_MAX.1));
+                    p.shown = true;
+                }
+                self.layout_ext_pop();
+            }
+            Some("ext-pop-close") => self.hide_ext_pop(),
+            Some("ext-pop-open") => {
+                let url = v.get("url").and_then(Value::as_str).unwrap_or("");
+                if url.starts_with(&format!("chrome-extension://{id}/")) || store::is_web_url(url) {
+                    self.hide_ext_pop();
+                    self.open_tab(url, false);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Sits under its button, its right edge on the button's.
+    pub(crate) fn layout_ext_pop(&self) {
+        let Some(p) = &self.ext_pop else { return };
+        let (ww, wh) = self.size();
+        let (w, h) = (p.size.0.min(ww - 12.0), p.size.1.min(wh - p.at.1 - 8.0).max(60.0));
+        let x = (p.at.0 - w).clamp(2.0, (ww - w - 6.0).max(2.0));
+        let shown = p.shown && !self.fullscreen;
+        let _ = p.view.set_visible(shown);
+        if shown {
+            let _ = p.view.set_bounds(rect(x, p.at.1, w, h));
+            round_corners(&p.view, w, h, CORNER, self.window.scale_factor());
+            bring_to_front(&p.view);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -511,13 +887,46 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(manifest(&dir), None);
         std::fs::write(dir.join("manifest.json"), r#"{"manifest_version":3,"name":"Test","action":{"default_popup":"/p.html"},"content_scripts":[{"matches":["<all_urls>"],"js":["a.js"]}]}"#).unwrap();
-        assert_eq!(manifest(&dir), Some(Manifest { name: "Test".into(), page: "p.html".into(), everywhere: true, powers: Vec::new() }));
+        assert_eq!(manifest(&dir), Some(Manifest { name: "Test".into(), page: "p.html".into(), popup: "p.html".into(), options: String::new(), icon: String::new(), everywhere: true, powers: Vec::new() }));
         std::fs::write(dir.join("manifest.json"), r#"{"manifest_version":3,"name":"Small","host_permissions":["https://a.test/*"],"permissions":["storage","cookies","webRequest","webRequestBlocking"]}"#).unwrap();
         let small = manifest(&dir).unwrap();
         assert!(!small.everywhere);
         assert_eq!(small.powers, ["your cookies", "your web traffic"], "plain words, and none twice");
         assert!(reach_words(&small).contains("It can also use your cookies, your web traffic."));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn popup_options_and_icon_are_read_from_a_manifest() {
+        let dir = std::env::temp_dir().join(format!("thoren-ext-icons-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("manifest.json"), r#"{"manifest_version":3,"name":"Wipe","action":{"default_popup":"popup/popup.html","default_icon":{"16":"i16.png","48":"i48.png","512":"huge.png"}},"options_ui":{"page":"options/options.html"},"icons":{"128":"i128.png"}}"#).unwrap();
+        let m = manifest(&dir).unwrap();
+        assert_eq!((m.popup.as_str(), m.options.as_str(), m.icon.as_str()), ("popup/popup.html", "options/options.html", "i48.png"), "the biggest picture up to 128 pixels");
+        std::fs::write(dir.join("manifest.json"), r#"{"manifest_version":2,"name":"Old","browser_action":{"default_icon":"/icon.png"},"options_page":"o.html"}"#).unwrap();
+        let m = manifest(&dir).unwrap();
+        assert_eq!((m.popup.as_str(), m.options.as_str(), m.icon.as_str()), ("", "o.html", "icon.png"));
+        std::fs::write(dir.join("icon.png"), [137u8, 80, 78]).unwrap();
+        assert_eq!(icon_data(&dir, "icon.png"), "data:image/png;base64,iVBO");
+        assert_eq!(icon_data(&dir, "../icon.png"), "", "never outside the extension's own folder");
+        assert_eq!(icon_data(&dir, "icon.exe"), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn base64_matches_the_usual_padding() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn what_is_remembered_about_an_extension_reads_both_ways() {
+        assert_eq!(entry(&json!("p.html")).popup, "p.html", "the old form was one page");
+        let k = entry(&entry_json(&Entry { popup: "a".into(), options: "b".into(), icon: "c".into(), pinned: true }));
+        assert_eq!((k.popup.as_str(), k.options.as_str(), k.icon.as_str(), k.pinned), ("a", "b", "c", true));
     }
 
     #[test]

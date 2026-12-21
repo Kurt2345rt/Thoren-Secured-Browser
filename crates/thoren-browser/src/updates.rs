@@ -14,7 +14,7 @@ use thoren_core::{fileio, log, updater};
 use crate::{store, App, Ev, Mode};
 
 /// This browser's version, as on the Releases page. Raise it with every release.
-pub const VERSION: &str = "2.0.0.15";
+pub const VERSION: &str = "2.0.0.16";
 
 const LATEST: &str = "https://api.github.com/repos/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 pub const PAGE: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";

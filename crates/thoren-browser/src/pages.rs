@@ -198,8 +198,32 @@ fn palette(theme: &str) -> Palette {
         "midnight" => Palette { bg: "#000000", side: "#050506", panel: "#0d0d10", raised: "#17171c", hover: "#212128", line: "#2a2a32", line_soft: "#1b1b21", text: "#f2f2f6", sub: "#b9b9c4", muted: "#80808c", field: "#000000", deep: "#08080a", scheme: "dark" },
         "graphite" => Palette { bg: "#16171a", side: "#1b1c20", panel: "#232529", raised: "#2c2f34", hover: "#373b42", line: "#3b3f47", line_soft: "#2f3239", text: "#eceef2", sub: "#b9bdc7", muted: "#868b97", field: "#17181b", deep: "#1c1d21", scheme: "dark" },
         "light" => Palette { bg: "#d9dee7", side: "#e3e7ee", panel: "#f3f4f7", raised: "#e9ecf1", hover: "#dce1ea", line: "#bcc4d2", line_soft: "#d3d8e2", text: "#1a2030", sub: "#363f55", muted: "#566079", field: "#e6e9ef", deep: "#eaedf2", scheme: "light" },
+        // The glass themes: the toolbar and tab strip let the window material show through (see
+        // `glass_css`); these solid colours are for everything that must stay readable on top of pages.
+        "pearl" => Palette { bg: "#e3e9f3", side: "#e9eef6", panel: "#f6f8fc", raised: "#ffffff", hover: "#e2e8f2", line: "#c3cddf", line_soft: "#d8dfeb", text: "#141c2b", sub: "#323e55", muted: "#566280", field: "#ffffff", deep: "#edf1f8", scheme: "light" },
+        "tint" => Palette { bg: "#101218", side: "#14161d", panel: "#1a1d25", raised: "#232733", hover: "#2d3240", line: "#353b4b", line_soft: "#262a36", text: "#eef0f6", sub: "#bcc1d0", muted: "#8890a4", field: "#12141a", deep: "#161921", scheme: "dark" },
         _ => Palette { bg: "#070a13", side: "#0a0e1a", panel: "#10162a", raised: "#18213a", hover: "#1f2a48", line: "#222d4a", line_soft: "#1a2340", text: "#e9eef9", sub: "#b4bfd8", muted: "#7d89a8", field: "#070a13", deep: "#0b1020", scheme: "dark" },
     }
+}
+
+/// Themes with a light look (dark words on pale colours).
+pub fn is_light(theme: &str) -> bool {
+    palette(theme).scheme == "light"
+}
+
+/// Themes whose toolbar is made of the window's glass (Mica), where Windows has it.
+pub fn is_glass(theme: &str) -> bool {
+    matches!(theme, "pearl" | "tint")
+}
+
+fn rgb_of(hex: &str) -> (u8, u8, u8) {
+    let v = |i: usize| hex.get(i..i + 2).and_then(|s| u8::from_str_radix(s, 16).ok()).unwrap_or(0);
+    (v(1), v(3), v(5))
+}
+
+fn rgba(hex: &str, alpha: f64) -> String {
+    let (r, g, b) = rgb_of(hex);
+    format!("rgba({r},{g},{b},{alpha})")
 }
 
 pub fn theme_bg(theme: &str) -> (u8, u8, u8) {
@@ -234,10 +258,21 @@ pub fn theme_css(theme: &str, accent: &str, animations: bool, tab_width: i64) ->
         _ => mix(accent, (255, 255, 255), 0.38),
     };
     let on_accent = "#ffffff";
+    // The strip and the toolbar of a glass theme: a see-through wash of the theme's colour. Tint
+    // takes some of the accent into it. Only the browser's own window uses these (chrome.html).
+    let (strip, bar) = match theme {
+        "pearl" => (rgba("#f2f5fb", 0.74), rgba("#ffffff", 0.82)),
+        "tint" => {
+            let (r, g, b) = rgb_of(accent);
+            let wash = |base: &str, t: f64, a: f64| rgba(&mix(base, (r, g, b), t), a);
+            (wash("#0c0e13", 0.16, 0.50), wash("#171a22", 0.14, 0.62))
+        }
+        _ => (rgba(p.bg, 1.0), rgba(p.panel, 1.0)),
+    };
     format!(
         ":root{{--bg:{};--side:{};--panel:{};--raised:{};--hover:{};--line:{};--line-soft:{};--text:{};--sub:{};--muted:{};--field:{};--deep:{};\
          --accent:{accent};--accent-2:{accent2};--on-accent:{on_accent};--grad:linear-gradient(135deg,{accent},{accent2});\
-         --accent-soft:{accent}26;--dur:{};--tab-w:{tab_width}px;color-scheme:{};}}",
+         --accent-soft:{accent}26;--glass-strip:{strip};--glass-bar:{bar};--dur:{};--tab-w:{tab_width}px;color-scheme:{};}}",
         p.bg, p.side, p.panel, p.raised, p.hover, p.line, p.line_soft, p.text, p.sub, p.muted, p.field, p.deep,
         if animations { ".18s" } else { "0s" },
         p.scheme
@@ -246,6 +281,27 @@ pub fn theme_css(theme: &str, accent: &str, animations: bool, tab_width: i64) ->
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn every_theme_has_a_palette_of_its_own() {
+        let blue = super::palette("thoren").bg;
+        for t in crate::store::THEMES.iter().filter(|t| **t != "thoren") {
+            assert_ne!(super::palette(t).bg, blue, "{t} would fall back to the blue palette");
+        }
+        assert!(super::is_light("pearl") && super::is_light("light") && !super::is_light("tint") && !super::is_light("graphite"));
+        assert!(super::is_glass("pearl") && super::is_glass("tint") && !super::is_glass("light"));
+    }
+
+    #[test]
+    fn glass_themes_give_the_toolbar_a_see_through_wash() {
+        let pearl = super::theme_css("pearl", "#3d7bff", true, 232);
+        assert!(pearl.contains("--glass-bar:rgba(255,255,255,0.82)"), "{pearl}");
+        let a = super::theme_css("tint", "#3d7bff", true, 232);
+        let b = super::theme_css("tint", "#f0475a", true, 232);
+        assert!(a.contains("--glass-strip:rgba(") && a != b, "Tint takes its colour from the accent");
+        // Solid themes get a fully solid one, so the page can use the variable everywhere.
+        assert!(super::theme_css("graphite", "#3d7bff", true, 232).contains("--glass-bar:rgba(35,37,41,1)"));
+    }
+
     #[test]
     fn only_our_own_pages_are_internal() {
         assert!(super::is_internal("https://thoren.newtab/?private=1"));

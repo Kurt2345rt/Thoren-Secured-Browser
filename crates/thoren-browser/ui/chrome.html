@@ -110,6 +110,16 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #zoomchip { display: none; height: 22px; padding: 0 8px; border-radius: 11px; background: var(--hover); color: var(--sub); font-size: 11.5px; font-weight: 600; }
 #zoomchip.show { display: block; }
 #castbtn.casting { color: var(--accent); }
+/* Glass themes (Pearl, Tint): the window's material shows through the tab strip and the toolbar. */
+html.glass, html.glass body { background: transparent; }
+html.glass #strip { background: var(--glass-strip); }
+html.glass #toolbar, html.glass #bookmarks { background: var(--glass-bar); }
+html.glass body.column { background: var(--glass-strip); }
+/* Extensions pinned to the toolbar sit just before the puzzle button. */
+#extpins { display: flex; align-items: center; gap: 2px; flex: none; }
+#extpins:empty { display: none; }
+#extpins .icon img { width: 18px; height: 18px; border-radius: 3px; object-fit: contain; }
+#extpins .icon .ph { width: 18px; height: 18px; border-radius: 4px; display: grid; place-items: center; background: var(--line); color: var(--sub); font-size: 11px; font-weight: 600; }
 #bat { display: none; flex: none; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 13px; color: var(--sub); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
 #bat:hover { background: var(--hover); }
 #who { padding: 0; }
@@ -289,6 +299,7 @@ document.addEventListener('load', (e) => {
   <button id="bmk" class="icon" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
   <button id="bat" title="Battery"><svg viewBox="0 0 24 24"><rect x="2.500" y="7.500" width="16" height="9" rx="2"/><path d="M21 10.500v3"/><rect class="lvl" id="batlvl" x="4" y="9" width="13" height="6" rx="1"/></svg><span id="batv"></span></button>
   <button id="castbtn" class="icon" title="Cast to a TV or speaker"><svg viewBox="0 0 24 24"><path d="M3 8V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M3 12a8 8 0 0 1 8 8M3 16a4 4 0 0 1 4 4M3 20h.01"/></svg></button>
+  <div id="extpins"></div>
   <button id="ext" class="icon" title="Extensions"><svg viewBox="0 0 24 24"><path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/></svg></button>
     <button id="dl" class="icon" title="Downloads (Ctrl+J)"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span class="dlbar"><i></i></span></button>
   <button id="unfocus" class="icon" title="Leave focus mode (Ctrl+Shift+F)"><svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button>
@@ -509,12 +520,20 @@ function render() {
     if (editing) $('addr').select();
   }
   document.body.dataset.tabs = S.settings.tab_style; document.body.dataset.xshow = S.settings.close_button;
+  document.documentElement.classList.toggle('glass', !!S.glass);
   $('shields').style.display = S.settings.show_shields_btn ? '' : 'none';
   $('pwkey').style.display = S.logins ? '' : 'none';
   $('castbtn').style.display = S.settings.show_cast_btn === false ? 'none' : '';
   $('castbtn').classList.toggle('casting', !!S.casting);
   $('castbtn').title = S.casting ? 'Casting: click to see or stop' : 'Cast to a TV or speaker';
   $('ext').style.display = S.settings.show_extensions_btn === false ? 'none' : '';
+  const pins = S.settings.show_extensions_btn === false ? [] : (S.extPins || []);
+  const pinKey = JSON.stringify(pins.map((p) => [p.id, p.name, p.icon && p.icon.length]));
+  if ($('extpins').dataset.key !== pinKey) {
+    $('extpins').dataset.key = pinKey;
+    $('extpins').innerHTML = pins.map((p) => '<button class="icon" data-ext="' + p.id + '" title="' + String(p.name).replace(/[&<>"]/g, '') + '">' +
+      (p.icon ? '<img alt="" src="' + p.icon + '">' : '<span class="ph">' + String(p.name || '?').charAt(0).toUpperCase().replace(/[&<>"]/g, '') + '</span>') + '</button>').join('');
+  }
   /* Only a laptop has a battery to show. */
   const bat = S.battery;
   $('bat').style.display = bat ? 'flex' : 'none';
@@ -910,7 +929,8 @@ function shieldShows(n, tab) {
 $('pwkey').onclick = () => { const r = $('pwkey').getBoundingClientRect(); post({ cmd: 'passwords', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
 $('tsearch').onclick = () => post({ cmd: 'tabsearch' });
 $('castbtn').onclick = () => post({ cmd: 'cast' });
-$('ext').onclick = () => post({ cmd: 'ext-btn' });
+$('ext').onclick = () => { const r = $('ext').getBoundingClientRect(); post({ cmd: 'ext-btn', x: Math.max(0, r.right - 304), y: r.bottom + 6 }); };
+$('extpins').onclick = (e) => { const b = e.target.closest('[data-ext]'); if (!b) return; const r = b.getBoundingClientRect(); post({ cmd: 'ext-pin-open', id: b.dataset.ext, right: r.right, y: r.bottom + 6 }); };
 $('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cmd: 'power', x: r.right, y: r.bottom + 6 }); };
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });

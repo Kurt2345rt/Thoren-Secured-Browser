@@ -144,6 +144,13 @@ impl App {
             self.pal.snooze = None;
         }
         let site = self.pal_site();
+        // Switched off in Settings: its page and its process go away, they are not just hidden.
+        if (!self.settings.b("companion_overlay") || !self.settings.b("newtab_companion")) && self.pal.view.is_some() {
+            self.pal.view = None;
+            self.pal.ready = false;
+            self.pal.shaped = false;
+            self.pal.host.clear();
+        }
         if site.is_some() && self.pal.view.is_none() {
             if let Ok(v) = self.ui_view("https://thoren.pal/", rect(0.0, 0.0, SMALL, SMALL), Ev::Pal, (30, 34, 48, 255)) {
                 let _ = v.set_visible(false);

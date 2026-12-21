@@ -385,7 +385,7 @@ pub fn refuses(act: &str) -> bool {
         "newprivate", "tab-newprivate", "win-private", "tab-private", "bm-private", "private", "cleardata", "clear-data", "clear", "devtools", "devtools-ok", "openfile", "open-file", "gaming", "gaming-side", "gaming-on",
         "settings", "set", "pw-manage", "engine", "ai", "antivirus", "tab-shields", "tab-shieldsview", "tab-forget", "redir-allow", "site-shields", "site-clear", "site-trust", "site-ads", "site-scripts", "site-forget", "site-redirects",
     ];
-    GROWN_UPS.contains(&act) || act.starts_with("ai-") || act.starts_with("gx-")
+    GROWN_UPS.contains(&act) || act.starts_with("ai-") || act.starts_with("gx-") || act.starts_with("ext-")
 }
 
 /// Takes out of a menu what a kids window does not do, and any sub menu left empty.
