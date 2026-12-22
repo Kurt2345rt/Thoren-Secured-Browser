@@ -70,6 +70,12 @@ pub fn is_home_network_host(host: &str) -> bool {
     }
 }
 
+/// This PC itself: what is sent to it crosses no network.
+pub fn is_this_pc(host: &str) -> bool {
+    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    host == "localhost" || host.ends_with(".localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback())
+}
+
 /// A page on the internet asking for something on this PC or your home network.
 pub fn reaches_inward(req_host: &str, page_host: &str) -> bool {
     !req_host.is_empty() && !page_host.is_empty() && is_home_network_host(req_host) && !is_home_network_host(page_host)
@@ -384,32 +390,97 @@ pub fn browser_args(s: &crate::store::Settings) -> String {
 /// protection and hiding of empty ad slots. `__THOREN_FP__` is replaced with true/false.
 pub const CONTENT_JS: &str = r#"
 (() => {
-  if (window.__thoren) return; window.__thoren = true;
+  // Once per page. The mark's name changes with every start, so it names nobody.
+  if (window.__THOREN_MARK__) return; Object.defineProperty(window, '__THOREN_MARK__', { value: true });
   const fp = __THOREN_FP__, cosmetic = __THOREN_ADS__, gpc = __THOREN_GPC__, preload = __THOREN_PRELOAD__;
   if (gpc) try { Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true, configurable: true }); } catch (e) {}
   if (fp) {
-    // Per-site, per-session noise, so trackers cannot build a stable fingerprint.
-    // Sandboxed frames refuse sessionStorage; without the try the protection below would stop there.
-    let salt; try { salt = sessionStorage.__ax || (sessionStorage.__ax = Math.random()); } catch (e) { salt = Math.random(); }
-    const seed = (() => { let h = 2166136261; const s = location.host + salt; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
-    const noise = (data) => { let x = seed; for (let i = 0; i < data.length; i += 97) { x ^= x << 13; x ^= x >>> 17; x ^= x << 5; data[i] = data[i] ^ (x & 1); } };
-    const gid = CanvasRenderingContext2D.prototype.getImageData;
-    CanvasRenderingContext2D.prototype.getImageData = function (...a) { const d = gid.apply(this, a); try { noise(d.data); } catch (e) {} return d; };
-    const farble = (canvas) => { try { const ctx = canvas.getContext('2d'); if (ctx && canvas.width && canvas.height) { const d = gid.call(ctx, 0, 0, canvas.width, canvas.height); noise(d.data); ctx.putImageData(d, 0, 0); } } catch (e) {} };
-    const tdu = HTMLCanvasElement.prototype.toDataURL;
-    HTMLCanvasElement.prototype.toDataURL = function (...a) { farble(this); return tdu.apply(this, a); };
-    const tb = HTMLCanvasElement.prototype.toBlob;
-    HTMLCanvasElement.prototype.toBlob = function (...a) { farble(this); return tb.apply(this, a); };
+    // A randomised fingerprint. What a page can measure is changed a little, the same way for one
+    // site while Thoren is open, differently for another site, and anew after a restart.
+    const site = (() => {
+      let host = location.hostname;
+      try { if (!host) host = window.parent.location.hostname; } catch (e) {}
+      if (!host || /^[\d.]+$|:/.test(host)) return host || '';
+      const p = host.split('.');
+      const two = p.length > 2 && p[p.length - 1].length === 2 && /^(co|com|net|org|gov|edu|ac)$/.test(p[p.length - 2]);
+      return p.slice(two ? -3 : -2).join('.');
+    })();
+    const seed = (() => { let h = 2166136261; const s = '__THOREN_SEED__' + site; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; })();
+    const rand = (i) => { let x = (seed ^ Math.imul(i + 1, 2654435761)) >>> 0; x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; return x >>> 0; };
+    const pick = (list, salt) => list[rand(salt) % list.length];
+    const attempt = (f) => { try { f(); } catch (e) {} };
+    const fixed = (proto, name, value) => attempt(() => Object.defineProperty(proto, name, { get: () => value, configurable: true }));
+    const patch = (proto, name, make) => attempt(() => { const real = proto[name]; if (real) proto[name] = make(real); });
+
+    // Pictures. Only the last bit of a few colours changes, and only in larger reads: a colour
+    // picker or a click test reading a few pixels gets them exactly.
+    const dirty = (data, width, height) => {
+      if (width * height < 256) return;
+      const step = 23 + (seed % 17);
+      for (let i = rand(1) % step; i < data.length >> 2; i += step) { const p = i * 4; if (data[p + 3]) data[p + (rand(i) % 3)] ^= 1; }
+    };
+    // The changes go into a copy, so the picture on the page stays as it was and reading it twice
+    // cannot take them out again.
+    const copy = (canvas, make) => {
+      try {
+        if (!canvas.width || !canvas.height) return canvas;
+        const c = make(canvas.width, canvas.height), pen = c.getContext('2d');
+        pen.drawImage(canvas, 0, 0);
+        // getImageData, patched below, changes what it reads, once.
+        const d = pen.getImageData(0, 0, c.width, c.height);
+        pen.putImageData(d, 0, 0);
+        return c;
+      } catch (e) { return canvas; }
+    };
+    const onPage = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    patch(window.CanvasRenderingContext2D && CanvasRenderingContext2D.prototype || {}, 'getImageData', (real) => function (...a) { const d = real.apply(this, a); attempt(() => dirty(d.data, d.width, d.height)); return d; });
+    if (window.OffscreenCanvasRenderingContext2D) patch(OffscreenCanvasRenderingContext2D.prototype, 'getImageData', (real) => function (...a) { const d = real.apply(this, a); attempt(() => dirty(d.data, d.width, d.height)); return d; });
+    if (window.HTMLCanvasElement) {
+      patch(HTMLCanvasElement.prototype, 'toDataURL', (real) => function (...a) { return real.apply(copy(this, onPage), a); });
+      patch(HTMLCanvasElement.prototype, 'toBlob', (real) => function (...a) { return real.apply(copy(this, onPage), a); });
+    }
+    if (window.OffscreenCanvas) patch(OffscreenCanvas.prototype, 'convertToBlob', (real) => function (...a) { return real.apply(copy(this, (w, h) => new OffscreenCanvas(w, h)), a); });
+
+    // The graphics card: one of a few very common ones.
+    const gpu = pick([
+      ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) UHD Graphics 620 (0x00005917) Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) UHD Graphics 630 (0x00003E9B) Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (Intel)', 'ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x000046A6) Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+      ['Google Inc. (AMD)', 'ANGLE (AMD, AMD Radeon(TM) Graphics (0x00001638) Direct3D11 vs_5_0 ps_5_0, D3D11)'],
+    ], 2);
     for (const P of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
       if (!P) continue;
-      const gp = P.prototype.getParameter;
-      P.prototype.getParameter = function (p) { if (p === 37445) return 'Google Inc. (Intel)'; if (p === 37446) return 'ANGLE (Intel, Intel(R) UHD Graphics Direct3D11 vs_5_0 ps_5_0, D3D11)'; return gp.call(this, p); };
+      patch(P.prototype, 'getParameter', (real) => function (p) { const v = real.call(this, p); return v && p === 37445 ? gpu[0] : v && p === 37446 ? gpu[1] : v; });
+      patch(P.prototype, 'readPixels', (real) => function (...a) { real.apply(this, a); attempt(() => { if (a.length === 7 && a[6] instanceof Uint8Array && a[6].length >= a[2] * a[3] * 4) dirty(a[6], a[2], a[3]); }); });
     }
-    try { Object.defineProperty(Navigator.prototype, 'hardwareConcurrency', { get: () => 4, configurable: true }); } catch (e) {}
-    try { Object.defineProperty(Navigator.prototype, 'deviceMemory', { get: () => 8, configurable: true }); } catch (e) {}
-    try { delete Navigator.prototype.getBattery; } catch (e) {}
-    const ab = window.AudioBuffer && AudioBuffer.prototype.getChannelData;
-    if (ab) AudioBuffer.prototype.getChannelData = function (...a) { const d = ab.apply(this, a); for (let i = 0; i < d.length; i += 199) d[i] += ((seed >> (i % 31)) & 1 ? 1e-7 : -1e-7); return d; };
+
+    // Sound: a ripple far too small to hear.
+    const ripple = (d) => { for (let i = rand(5) % 97; i < d.length; i += 97) d[i] += d[i] * (rand(i) & 1 ? 2e-7 : -2e-7); };
+    const done = new WeakMap(), fresh = (buffer, channel) => { let set = done.get(buffer); if (!set) done.set(buffer, set = new Set()); if (set.has(channel)) return false; set.add(channel); return true; };
+    if (window.AudioBuffer) {
+      patch(AudioBuffer.prototype, 'getChannelData', (real) => function (channel) { const d = real.call(this, channel); attempt(() => { if (fresh(this, channel | 0)) ripple(d); }); return d; });
+      patch(AudioBuffer.prototype, 'copyFromChannel', (real) => function (...a) { real.apply(this, a); attempt(() => { const set = done.get(this); if (!set || !set.has(a[1] | 0)) ripple(a[0]); }); });
+    }
+    if (window.AnalyserNode) {
+      patch(AnalyserNode.prototype, 'getFloatFrequencyData', (real) => function (out) { real.call(this, out); attempt(() => ripple(out)); });
+      for (const name of ['getByteFrequencyData', 'getByteTimeDomainData']) patch(AnalyserNode.prototype, name, (real) => function (out) { real.call(this, out); attempt(() => { for (let i = rand(6) % 61; i < out.length; i += 61) if (out[i]) out[i] ^= 1; }); });
+    }
+
+    // The computer: its processor, memory, screen, system version, connection and disk.
+    const cores = navigator.hardwareConcurrency || 8;
+    fixed(Navigator.prototype, 'hardwareConcurrency', Math.min(cores, pick([4, 6, 8], 3)));
+    fixed(Navigator.prototype, 'deviceMemory', pick([4, 8], 4));
+    attempt(() => { delete Navigator.prototype.getBattery; });
+    if (window.Screen) {
+      // The room taken by the taskbar says which computer this is.
+      attempt(() => Object.defineProperty(Screen.prototype, 'availWidth', { get() { return this.width; }, configurable: true }));
+      attempt(() => Object.defineProperty(Screen.prototype, 'availHeight', { get() { return this.height; }, configurable: true }));
+      fixed(Screen.prototype, 'availLeft', 0);
+      fixed(Screen.prototype, 'availTop', 0);
+    }
+    if (window.NavigatorUAData) patch(NavigatorUAData.prototype, 'getHighEntropyValues', (real) => function (hints) { return real.call(this, hints).then((v) => { if ('platformVersion' in v) v.platformVersion = '15.0.0'; if ('model' in v) v.model = ''; return v; }); });
+    if (window.NetworkInformation) { fixed(NetworkInformation.prototype, 'effectiveType', '4g'); fixed(NetworkInformation.prototype, 'downlink', 10); fixed(NetworkInformation.prototype, 'rtt', 50); }
+    if (window.StorageManager) patch(StorageManager.prototype, 'estimate', (real) => function () { return real.call(this).then((v) => Object.assign(v, { quota: Math.min(v.quota, 4294967296) })); });
   }
   if (preload && window.top === window && /^https?:$/.test(location.protocol)) {
     // Links that could do something just by being opened are never loaded early.
@@ -443,9 +514,22 @@ pub const CONTENT_JS: &str = r#"
 })();
 "#;
 
-pub fn content_script(fingerprint: bool, ads: bool, gpc: bool, preload: bool) -> String {
+pub fn content_script(fingerprint: bool, ads: bool, gpc: bool, preload: bool, private: bool) -> String {
     let b = |v: bool| if v { "true" } else { "false" };
-    CONTENT_JS.replace("__THOREN_FP__", b(fingerprint)).replace("__THOREN_ADS__", b(ads)).replace("__THOREN_GPC__", b(gpc)).replace("__THOREN_PRELOAD__", b(preload))
+    // One secret for this run of Thoren. A private tab gets its own, so it cannot be matched to the
+    // others.
+    static RUN: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    // Unpredictable without a new dependency: the standard library keys each of these at random.
+    let secret = || std::hash::BuildHasher::hash_one(&std::collections::hash_map::RandomState::new(), std::time::SystemTime::now());
+    let run = *RUN.get_or_init(secret);
+    let seed = format!("{:016x}", if private { secret() } else { run });
+    CONTENT_JS
+        .replace("__THOREN_FP__", b(fingerprint))
+        .replace("__THOREN_ADS__", b(ads))
+        .replace("__THOREN_GPC__", b(gpc))
+        .replace("__THOREN_PRELOAD__", b(preload))
+        .replace("__THOREN_SEED__", &seed)
+        .replace("__THOREN_MARK__", &format!("_{:016x}", run.wrapping_mul(0x9E37_79B9_7F4A_7C15)))
 }
 
 pub use thoren_core::webcheck::is_local_host;
@@ -480,6 +564,14 @@ mod tests {
     }
 
     #[test]
+    fn every_placeholder_is_filled_and_private_tabs_get_their_own_secret() {
+        let normal = super::content_script(true, true, true, true, false);
+        assert!(!normal.contains("__THOREN_"), "a placeholder was left in");
+        assert_eq!(normal, super::content_script(true, true, true, true, false), "one run, one secret");
+        assert_ne!(super::content_script(true, true, true, true, true), super::content_script(true, true, true, true, true));
+    }
+
+    #[test]
     fn a_site_is_its_registered_name() {
         assert_eq!(super::site_of("a.b.example.com"), "example.com");
         assert_eq!(super::site_of("shop.example.co.uk"), "example.co.uk");
@@ -503,6 +595,16 @@ mod tests {
         }
         for public in ["example.com", "8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.1.1", "2606:4700::1111", "localhost.example.com"] {
             assert!(!is_home_network_host(public), "{public}");
+        }
+    }
+
+    #[test]
+    fn only_this_pc_needs_no_encryption() {
+        for here in ["localhost", "app.localhost", "127.0.0.1", "127.8.8.8", "[::1]"] {
+            assert!(super::is_this_pc(here), "{here}");
+        }
+        for there in ["192.168.1.1", "printer.local", "localhost.example.com", "example.com"] {
+            assert!(!super::is_this_pc(there), "{there}");
         }
     }
 

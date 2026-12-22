@@ -6,7 +6,7 @@
 //! browser is busy with. Clicks and hit tests pass straight through it.
 
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use windows::core::{w, PCWSTR};
@@ -33,9 +33,13 @@ const HEAD: f64 = 36.0;
 const BODY: f64 = 156.0;
 const GRIP: (f64, f64) = (70.0, 18.0);
 const SOLID: f32 = 240.0;
+/// A let-go card grows into the new window's place in this long, and fades out in this long.
+const GROW: Duration = Duration::from_millis(170);
+const FADE: Duration = Duration::from_millis(140);
 
 type Rgb = [u8; 3];
 
+#[derive(Clone, Copy)]
 pub struct Colours {
     pub head: Rgb,
     pub body: Rgb,
@@ -54,14 +58,23 @@ struct Card {
 
 pub struct Ghost {
     state: Arc<AtomicU8>,
+    /// Where the new window will be, once the tab has been let go outside.
+    landing: Arc<Mutex<Option<RECT>>>,
 }
 
 impl Ghost {
-    fn start(card: Card, own: HWND, private: bool, title: String, animate: bool) -> Ghost {
+    fn start(card: Card, colours: Colours, own: HWND, private: bool, title: String, animate: bool) -> Ghost {
         let state = Arc::new(AtomicU8::new(FOLLOW));
-        let (shared, own) = (state.clone(), own.0 as usize);
-        std::thread::spawn(move || fly(card, own, private, title, animate, shared));
-        Ghost { state }
+        let landing = Arc::new(Mutex::new(None));
+        let (shared, to, own) = (state.clone(), landing.clone(), own.0 as usize);
+        std::thread::spawn(move || fly(card, colours, own, private, title, animate, shared, to));
+        Ghost { state, landing }
+    }
+
+    /// Let go where a new window opens: the card grows into its place while it starts.
+    pub fn land(&self, at: RECT) {
+        *self.landing.lock().unwrap() = Some(at);
+        self.hold();
     }
 
     pub fn hold(&self) {
@@ -188,8 +201,42 @@ fn round(pixels: &mut [u32], width: i32, height: i32, radius: f32, border: f32, 
     }
 }
 
+/// The new window's outline at one size: its colours, the tab's name along the top, an accent rim.
+unsafe fn shell(dc: HDC, bits: *mut u32, stride: i32, width: i32, height: i32, head: i32, colours: &Colours, title: &str) {
+    unsafe {
+        let px = |v: i32| v * head / HEAD as i32;
+        fill(dc, RECT { left: 0, top: 0, right: width, bottom: head }, colours.head);
+        fill(dc, RECT { left: 0, top: head, right: width, bottom: height }, colours.body);
+        text(dc, title, RECT { left: px(16), top: 0, right: width - px(16), bottom: head }, px(13), 600, colours.text, DT_END_ELLIPSIS);
+        let _ = GdiFlush();
+        let [r, g, b] = colours.accent;
+        let accent = 0xff00_0000 | (r as u32) << 16 | (g as u32) << 8 | b as u32;
+        let radius = px(10).min(width / 2).min(height / 2);
+        for y in 0..height {
+            let row = std::slice::from_raw_parts_mut(bits.add((y * stride) as usize), width as usize);
+            let edge = y < 2 || y >= height - 2;
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let x = x as i32;
+                *pixel = if edge || x < 2 || x >= width - 2 { accent } else { *pixel | 0xff00_0000 };
+                // Rounded corners: outside the curve is see-through.
+                let (cx, cy) = ((radius - x).max(x - (width - 1 - radius)), (radius - y).max(y - (height - 1 - radius)));
+                if cx > 0 && cy > 0 && cx * cx + cy * cy > radius * radius {
+                    *pixel = 0;
+                }
+            }
+        }
+    }
+}
+
+/// Part of the way from one rectangle to another.
+fn between(from: RECT, to: RECT, t: f64) -> RECT {
+    let at = |a: i32, b: i32| a + ((b - a) as f64 * t).round() as i32;
+    RECT { left: at(from.left, to.left), top: at(from.top, to.top), right: at(from.right, to.right), bottom: at(from.bottom, to.bottom) }
+}
+
 /// The window's whole life, on its own thread.
-fn fly(card: Card, own: usize, private: bool, title: String, animate: bool, state: Arc<AtomicU8>) {
+#[allow(clippy::too_many_arguments)]
+fn fly(card: Card, colours: Colours, own: usize, private: bool, title: String, animate: bool, state: Arc<AtomicU8>, landing: Arc<Mutex<Option<RECT>>>) {
     let own = HWND(own as *mut _);
     unsafe {
         let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
@@ -204,7 +251,12 @@ fn fly(card: Card, own: usize, private: bool, title: String, animate: bool, stat
         let (mut over, mut taken, mut asked, mut asked_at): (Option<HWND>, bool, (i32, i32), Instant) = (None, false, (0, 0), born);
         let mut released: Option<Instant> = None;
         let mut held: Option<Instant> = None;
+        let mut closing: Option<Instant> = None;
         let mut shown = false;
+        // Where the card was last drawn, and the outline it grows into once let go.
+        let mut drawn = RECT::default();
+        let mut grow: Option<(RECT, Instant)> = None;
+        let mut outline = None;
         loop {
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
@@ -212,7 +264,11 @@ fn fly(card: Card, own: usize, private: bool, title: String, animate: bool, stat
             }
             let now = state.load(Ordering::Relaxed);
             match now {
-                CLOSE => break,
+                CLOSE => {
+                    if !animate || closing.get_or_insert_with(Instant::now).elapsed() >= FADE {
+                        break;
+                    }
+                }
                 HOLD => {
                     if held.get_or_insert_with(Instant::now).elapsed() > Duration::from_secs(12) {
                         break;
@@ -244,13 +300,34 @@ fn fly(card: Card, own: usize, private: bool, title: String, animate: bool, stat
                 }
                 (taken, asked) = (false, (0, 0));
             }
-            let wanted = if now == HIDE || taken { 0.0 } else { SOLID };
+            let fading = closing.map_or(1.0, |since| (1.0 - since.elapsed().as_secs_f32() / FADE.as_secs_f32()).max(0.0));
+            // Let go outside: the card becomes the outline of the new window.
+            if let Some(to) = *landing.lock().unwrap() {
+                if animate && shown {
+                    let (width, height) = (to.right - to.left, to.bottom - to.top);
+                    let outline = outline.get_or_insert_with(|| canvas(width.max(1), height.max(1)));
+                    if let Some((sdc, _, _, sbits)) = outline {
+                        let (from, since) = *grow.get_or_insert((drawn, Instant::now()));
+                        let t = (since.elapsed().as_secs_f64() / GROW.as_secs_f64()).min(1.0);
+                        let at = between(from, to, 1.0 - (1.0 - t).powi(3));
+                        let size = SIZE { cx: (at.right - at.left).min(width).max(1), cy: (at.bottom - at.top).min(height).max(1) };
+                        shell(*sdc, *sbits, width, size.cx, size.cy, card.head, &colours, &title);
+                        let place = POINT { x: at.left, y: at.top };
+                        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: (SOLID * fading) as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
+                        let _ = UpdateLayeredWindow(window, None, Some(&place), Some(&size), Some(*sdc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
+                        std::thread::sleep(Duration::from_millis(8));
+                        continue;
+                    }
+                }
+            }
+            let wanted = if now == HIDE || taken { 0.0 } else { SOLID * fading };
             alpha = if animate { (alpha + (wanted - alpha).clamp(-48.0, 48.0)).clamp(0.0, SOLID) } else { wanted };
             // The picture unrolls from the tab as it comes away.
             let t = if animate { (born.elapsed().as_secs_f64() / 0.16).min(1.0) } else { 1.0 };
             let grown = 1.0 - (1.0 - t).powi(3);
             let size = SIZE { cx: card.width, cy: card.head + ((card.height - card.head) as f64 * grown) as i32 };
             let place = POINT { x: at.0 - card.grip.0, y: at.1 - card.grip.1 };
+            drawn = RECT { left: place.x, top: place.y, right: place.x + size.cx, bottom: place.y + size.cy };
             let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha as u8, AlphaFormat: AC_SRC_ALPHA as u8 };
             let _ = UpdateLayeredWindow(window, None, Some(&place), Some(&size), Some(dc), Some(&POINT::default()), COLORREF(0), Some(&blend), ULW_ALPHA);
             if !shown {
@@ -263,6 +340,9 @@ fn fly(card: Card, own: usize, private: bool, title: String, animate: bool, stat
             tearoff::hover_end(left, own);
         }
         scrap(dc, bitmap, old);
+        if let Some(Some((sdc, sbitmap, sold, _))) = outline {
+            scrap(sdc, sbitmap, sold);
+        }
         let _ = DestroyWindow(window);
     }
 }
@@ -272,9 +352,13 @@ impl App {
     pub(crate) fn drag_ghost(&mut self, id: u32, news: &str) {
         let same = self.ghost.as_ref().is_some_and(|(t, _)| *t == id);
         match news {
-            "out" if same => self.set_ghost(FOLLOW),
+            "out" if same => {
+                self.warm_spare(id);
+                self.set_ghost(FOLLOW);
+            }
             "out" => {
                 self.ghost = None;
+                self.warm_spare(id);
                 let Some(i) = self.tab_index(id) else { return };
                 let t = &self.tabs[i];
                 let title = if t.title.is_empty() { shields::host_of(&t.url) } else { t.title.clone() };
@@ -288,10 +372,13 @@ impl App {
                 let colours = pages::card_colours(self.settings.s("theme"), self.settings.s("accent"));
                 let Some(card) = paint(&title, page, &colours, scale) else { return };
                 let animate = self.settings.b("animations");
-                self.ghost = Some((id, Ghost::start(card, hwnd_of(&self.window), private, title, animate)));
+                self.ghost = Some((id, Ghost::start(card, colours, hwnd_of(&self.window), private, title, animate)));
             }
             "in" if same => self.set_ghost(HIDE),
-            _ => self.ghost = None,
+            _ => {
+                self.ghost = None;
+                self.spare = None;
+            }
         }
     }
 

@@ -7,7 +7,7 @@ use tao::event::{ElementState, MouseButton};
 use tao::window::CursorIcon;
 use wry::{Rect, WebView, WebViewExtWindows};
 
-use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB, BOOKMARKS_H};
+use crate::{bring_to_front, rect, windows_host, App, Ev, Mode, NEWTAB};
 
 /// The strip left at the top in focus mode. Pointing at it brings the toolbar back.
 pub const FOCUS_H: f64 = 4.0;
@@ -90,6 +90,31 @@ impl App {
         self.modes.was_vertical = Some(now);
     }
 
+    /// The full-height sidebar: the tab column reaches the top of the window, at the very left, and the
+    /// toolbar starts beside it. The gaming sidebar, when shown, stands next to it under the toolbar.
+    /// Not in focus mode or full screen, or with the column on the right.
+    pub(crate) fn full_side(&self) -> bool {
+        self.vertical() && self.settings.b("vertical_full") && !self.modes.focus && !self.fullscreen && !self.settings.b("vertical_right")
+    }
+
+    /// Where the tab column starts, below the window's own edge.
+    fn column_top(&self) -> f64 {
+        if self.full_side() {
+            0.0
+        } else {
+            self.page_top()
+        }
+    }
+
+    /// How far the toolbar has to start in, to clear the full-height sidebar.
+    pub(crate) fn side_room(&self) -> f64 {
+        if self.full_side() {
+            self.column_w()
+        } else {
+            0.0
+        }
+    }
+
     /// Whether the tab column is on the right of the window.
     pub(crate) fn column_right(&self) -> bool {
         self.vertical() && self.settings.b("vertical_right")
@@ -100,10 +125,11 @@ impl App {
     fn column_left(&self, full: f64, width: f64) -> f64 {
         if self.column_right() {
             let (w, _) = self.size();
-            let dw = if self.drawer_shown() { self.drawer_w() * self.drawer_frac } else { 0.0 };
-            w - 2.0 * self.edge() - dw - width
+            let dw = if self.drawer_shown() && !self.settings.b("drawer_left") { self.drawer_w() * self.drawer_frac } else { 0.0 };
+            w - 2.0 * self.edge() - dw - self.right_w() - width
         } else {
-            self.left_w() - (full - width)
+            // A full-height sidebar is at the window's edge; an ordinary column is past the gaming one.
+            (if self.full_side() { 0.0 } else { self.left_w() }) - (full - width)
         }
     }
 
@@ -118,12 +144,40 @@ impl App {
         }
     }
 
+    /// The browser's own rows as they are laid out now. Focus mode and full screen keep them at
+    /// the top, where they slide in from.
+    pub(crate) fn rows(&self) -> crate::frame::Frame {
+        let s = &self.settings;
+        let custom = !self.modes.focus && !self.fullscreen;
+        let (tabs_h, bar_h) = crate::looks::heights_of(s);
+        let marks = (s.b("show_bookmarks_bar") && !s.bookmarks.is_empty()).then(|| match s.s("marks_place") {
+            "top" if custom => Some(false),
+            "bottom" if custom => Some(true),
+            _ => None,
+        });
+        crate::frame::frame(&crate::frame::Wish {
+            vertical: self.vertical(),
+            tabs_bottom: custom && s.b("tabs_bottom"),
+            bar_bottom: custom && s.b("bar_bottom"),
+            bar_edge: custom && s.b("bar_edge"),
+            marks,
+            tabs_h,
+            bar_h,
+            marks_h: crate::looks::marks_of(s),
+        })
+    }
+
+    /// What the toolbar page needs to lay its rows out.
+    pub(crate) fn frame_json(&self) -> Value {
+        let rows = self.rows();
+        let names = |list: &[(crate::frame::Row, f64)]| list.iter().map(|r| r.0.name()).collect::<Vec<_>>();
+        json!({"on": !self.fullscreen && !self.modes.focus && !rows.classic(), "top": names(&rows.top), "bottom": names(&rows.bottom), "buttons": rows.buttons().name(), "flip": rows.flipped()})
+    }
+
     /// The tab strip, toolbar and bookmarks bar when they are all showing.
     pub(crate) fn bar_h(&self) -> f64 {
-        let (tall, bar) = crate::looks::heights(self.settings.s("density"));
-        let strip = if self.vertical() { 0.0 } else { tall };
-        let marks = if self.settings.b("show_bookmarks_bar") && !self.settings.bookmarks.is_empty() { BOOKMARKS_H } else { 0.0 };
-        strip + bar + marks
+        let rows = self.rows();
+        rows.top_h() + rows.bottom_h()
     }
 
     /// Where pages start. In focus mode they move down as the toolbar slides in.
@@ -133,22 +187,43 @@ impl App {
         } else if self.modes.focus {
             FOCUS_H + (self.bar_h() - FOCUS_H).max(0.0) * self.modes.reveal
         } else {
-            self.bar_h()
+            self.rows().top_h()
+        }
+    }
+
+    /// The room the rows at the bottom take.
+    pub(crate) fn page_bottom(&self) -> f64 {
+        if self.fullscreen || self.modes.focus {
+            0.0
+        } else {
+            self.rows().bottom_h()
         }
     }
 
     // ------------------------------------------------------------------ the tab column
+
+    pub(crate) fn column_view(&self) -> Option<&wry::WebView> {
+        self.modes.column.as_ref()
+    }
 
     pub(crate) fn ensure_column(&mut self) {
         if self.modes.column.is_some() || !self.vertical() {
             return;
         }
         let (w, h) = self.size();
-        let bg = self.bg();
+        let bg = self.frame_bg();
         if let Ok(v) = self.ui_view("https://thoren.chrome/?column", rect(-w, h, 10.0, 10.0), Ev::Column, bg) {
             let _ = v.set_visible(false);
             windows_host::watch_focus(&v.controller(), self.proxy.clone());
             self.modes.column = Some(v);
+        }
+    }
+
+    /// A full-height sidebar lies over the left end of the toolbar, which has made room for it, and
+    /// over the gaming sidebar while that slides in.
+    pub(crate) fn raise_column(&self) {
+        if let Some(v) = self.modes.column.as_ref().filter(|_| self.full_side()) {
+            crate::bring_to_front(v);
         }
     }
 
@@ -157,10 +232,12 @@ impl App {
         let width = self.column_w();
         if width > 0.0 {
             let (_, h) = self.size();
-            let (e, top) = (self.edge(), self.page_top());
+            let (e, top) = (self.edge(), self.column_top());
             // Sliding: the column keeps its width and comes in from the left.
             let full = if self.modes.focus && self.modes.reveal <= 0.0 { width } else { self.column_full_w() };
-            let _ = v.set_bounds(rect(e + self.column_left(full, width), e + top, full, h - 2.0 * e - top));
+            // A full-height sidebar reaches the bottom too; an ordinary column stops at the bottom rows.
+            let bottom = if self.full_side() { 0.0 } else { self.page_bottom() };
+            let _ = v.set_bounds(rect(e + self.column_left(full, width), e + top, full, h - 2.0 * e - top - bottom));
         }
         let _ = v.set_visible(width > 0.0);
     }
@@ -189,7 +266,7 @@ impl App {
                 return;
             }
             "ctx" => {
-                let (dx, dy) = (self.column_left(self.column_full_w(), self.column_w()), self.page_top());
+                let (dx, dy) = (self.column_left(self.column_full_w(), self.column_w()), self.column_top());
                 let x = v.get("x").and_then(Value::as_f64).unwrap_or(0.0);
                 let y = v.get("y").and_then(Value::as_f64).unwrap_or(0.0);
                 v["x"] = json!(x + dx);
@@ -314,7 +391,18 @@ impl App {
     }
 
     pub(crate) fn page_rect(&self, id: u32) -> Rect {
-        let (x, y, w, h) = self.content_area();
+        let (mut x, y, mut w, h) = self.content_area();
+        // While the sidebar narrows, a page waits where it is and moves once, when the strip has
+        // gone past; only the shared new tab page moves at once and glides with it.
+        if let Some((_, from)) = self.gx.rail_anim {
+            if !self.tabs.iter().any(|t| t.id == id && t.view.is_home()) {
+                let wait = (from - self.rail_w()).max(0.0);
+                if !self.side_right() {
+                    x += wait;
+                }
+                w = (w - wait).max(1.0);
+            }
+        }
         if self.glance_shown().is_some_and(|(g, _)| g == id) {
             return self.glance_rect();
         }

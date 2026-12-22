@@ -71,12 +71,19 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 #newtab { align-self: flex-end; margin: 0 0 2px 2px; width: 30px; height: 30px; border-radius: 8px; flex: none; }
 #drag { flex: 1; min-width: 30px; }
 #wc { display: flex; flex: none; }
-#wc button { width: 46px; display: flex; align-items: center; justify-content: center; color: var(--sub); transition: background var(--dur); }
-#wc button:hover { background: var(--hover); color: var(--text); }
-#wc button.close:hover { background: #e81123; color: #fff; }
+#wc button { position: relative; width: 46px; display: flex; align-items: center; justify-content: center; color: var(--sub); transition: color var(--dur); }
+/* A square around the sign, the same whatever height the row is. */
+#wc button::before { content: ''; position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 8px; background: var(--hover); opacity: 0; transform: scale(.8); transition: opacity .16s ease, transform .2s cubic-bezier(.3, 1.3, .5, 1), background var(--dur); }
+#wc button:hover { color: var(--text); }
+#wc button:hover::before { opacity: 1; transform: none; }
+#wc button:active::before { transform: scale(.92); }
+#wc button.close:hover { color: #fff; }
+#wc button.close::before { background: #e5484d; }
 /* Windows holds the pointer over the maximize button, so the browser says when it is there. */
-#wc button.hover { background: var(--hover); color: var(--text); }
-#wc svg { width: 11px; height: 11px; stroke-width: 1.2; }
+#wc button.hover { color: var(--text); }
+#wc button.hover::before { opacity: 1; transform: none; }
+#wc svg { position: relative; width: 10px; height: 10px; stroke-width: 1.2; }
+#tsearch { width: 28px; height: 28px; border-radius: 8px; }
 
 #toolbar { position: relative; height: 44px; display: flex; align-items: center; gap: 3px; padding: 0 8px; background: var(--panel); }
 #toolbar.flat { border-bottom: 1px solid var(--line-soft); }
@@ -184,9 +191,9 @@ body.still #shields.hit .s, body.still #shields.hit::after { animation: none; }
 /* Gaming mode: a lit button, a moving neon line under the toolbar, dimmed icons on sleeping tabs. */
 #gxside { display: none; }
 body.gaming #gxside, body.sideon #gxside { display: inline-flex; }
-body.gaming #gx { color: #fff; background: linear-gradient(135deg, #ff2d78, #8b5cff); box-shadow: 0 0 12px #ff2d7880; }
-#neon { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; display: none; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb, #8b5cff, #ff2d78); background-size: 200% 100%; animation: neon 4s linear infinite; }
-body.gaming #neon { display: block; }
+body.gaming #gx { color: var(--accent); background: var(--accent-soft); box-shadow: none; }
+#neon { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; display: none; background: var(--accent); opacity: .8; }
+
 @keyframes neon { to { background-position: -200% 0; } }
 body.still #neon { animation: none; }
 .tab.asleep .fav { opacity: .4; filter: grayscale(1); }
@@ -247,6 +254,68 @@ body.column.small #newtab { justify-content: center; padding: 0; }
 body.column #newtab span { display: inline; }
 body.column.small #newtab span { display: none; }
 body.column #tsearch { display: none !important; }
+/* The full-height sidebar (Settings, Layout): a header, New tab, pinned tiles, the tabs and the tools. */
+#sidehead, #sidetools { display: none; }
+body.column.full, body.column.full #strip { background: var(--side); }
+body.column.full #strip { position: relative; gap: 5px; padding: 8px 8px 9px; box-shadow: inset -1px 0 0 var(--line-soft); }
+body.column.full #sidehead { order: -3; display: flex; flex: none; align-items: center; gap: 9px; height: 34px; margin-bottom: 4px; padding: 0 8px; color: var(--text); font-size: 13.5px; font-weight: 600; cursor: default; }
+body.column.full #sidehead img { width: 19px; height: 19px; pointer-events: none; }
+body.column.full #collapse { position: absolute; top: 11px; right: 10px; width: 28px; height: 28px; }
+body.column.full #newtab { order: -2; justify-content: flex-start; height: 34px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-weight: 600; }
+body.column.full #newtab:hover { background: var(--hover); }
+body.column.full #tabs { flex: 1 1 auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(42px, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 3px; }
+body.column.full #tabs > .tab:not(.pinned), body.column.full #tabs > .chip, body.column.full #tabs > .slot { grid-column: 1 / -1; }
+body.column.full .tab { border-radius: 8px; }
+body.column.full .tab.active { background: var(--panel); box-shadow: 0 1px 2px #0004, inset 0 0 0 1px var(--line-soft); }
+body.column.full .tab.pinned, body.column.full .tab.pinned.active { height: 40px; background: var(--panel); }
+body.column.full .tab.pinned.active { box-shadow: inset 0 0 0 1px var(--accent); }
+body.column.full .tab.pinned .title, body.column.full .tab.pinned .x { display: none; }
+body.column.full .tab.pinned .in { justify-content: center; padding: 0; }
+body.column.full .tab.pinned + .tab:not(.pinned) { margin-top: 9px; }
+body.column.full .tab.pinned + .tab:not(.pinned)::before { content: ''; position: absolute; top: -6px; left: 6px; right: 6px; height: 1px; background: var(--line-soft); }
+body.column.full #sidetools { display: flex; flex: none; flex-direction: column; gap: 1px; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--line-soft); }
+#sidetools button { display: flex; align-items: center; gap: 11px; height: 32px; padding: 0 9px; border-radius: 8px; color: var(--sub); font-size: 12.5px; text-align: left; }
+#sidetools button:hover { background: var(--hover); color: var(--text); }
+#sidetools svg { width: 16px; height: 16px; flex: none; }
+body.column.full.small #sidehead { justify-content: center; padding: 0; margin: 0; }
+body.column.full.small #sidehead span, body.column.full.small #sidetools span { display: none; }
+body.column.full.small #collapse { position: static; order: -3; align-self: center; margin-bottom: 4px; }
+body.column.full.small #newtab { justify-content: center; }
+body.column.full.small #tabs { grid-template-columns: 1fr; }
+body.column.full.small #sidetools button { justify-content: center; padding: 0; }
+/* The toolbar and bookmarks start beside the full-height sidebar. */
+body:not(.column) #toolbar, body:not(.column) #bookmarks { margin-left: var(--side-room, 0px); }
+/* Soft tabs: each one on its own, not joined to the toolbar. */
+html body[data-tabs=floating]:not(.column) #tabs { align-items: center; gap: 5px; padding-top: 0; }
+html body[data-tabs=floating]:not(.column) .tab, html body[data-tabs=floating]:not(.column) .slot { height: calc(100% - 10px); border-radius: 8px; }
+html body[data-tabs=floating]:not(.column) .tab:hover { background: color-mix(in srgb, var(--panel) 60%, transparent); }
+html body[data-tabs=floating]:not(.column) .tab.active { background: var(--panel); box-shadow: 0 1px 3px #0005, inset 0 0 0 1px var(--line); }
+html body[data-tabs=floating]:not(.column) .tab.grouped::after { left: 9px; right: 9px; bottom: 2px; height: 2px; border-radius: 2px; }
+/* Rows at the bottom of the window too, or in another order: the page fills the window, the app
+   cuts it to its rows so the pages show between them, and each row's place is its flex order. */
+body.framed { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+body.framed::after { content: ""; order: 50; flex: 1; }
+body.framed > #title, body.framed > #strip, body.framed > #toolbar, body.framed > #bookmarks { flex: none; }
+/* The slim row for the window buttons when nothing else is at the top. */
+#title { display: none; height: 32px; align-items: stretch; padding-left: 12px; margin-left: var(--side-room, 0px); background: var(--bg); }
+body.titled #title { display: flex; }
+#title span { align-self: center; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+#title .grow { flex: 1; }
+/* The window buttons on the toolbar: with the tabs down the side or at the bottom. */
+body.wc-bar #wc { height: 32px; margin-right: -8px; }
+body.wc-bar #movegrip { display: block; width: 3px; }
+body.wc-bar #toolbar > #wc button { width: 38px; }
+/* A toolbar at the bottom keeps its line and its loading bar on the page's side. */
+body.bar-low #toolbar { border-top: 1px solid var(--line-soft); }
+body.bar-low #toolbar.flat { border-bottom: 0; }
+body.bar-low #progress, body.bar-low #neon { top: 0; bottom: auto; }
+body.marks-low #bookmarks { border-bottom: 0; border-top: 1px solid var(--line-soft); }
+/* Tabs at the very bottom of the window hang from the row above them. */
+body.flip #tabs { align-items: flex-start; padding-top: 0; padding-bottom: 6px; }
+body.flip .tab, body.flip .slot { border-radius: 0 0 9px 9px; }
+body.flip[data-tabs=square] .tab { border-radius: 0 0 3px 3px; }
+body.flip #newtab { align-self: flex-start; margin: 2px 0 0 2px; }
+body.flip .tab.grouped::after { top: 0; bottom: auto; border-radius: 0 0 3px 3px; }
 body.column #wname { margin: 0; align-self: stretch; text-align: center; line-height: 22px; }
 body.column.small #wname { display: none; }
 .tab .fav:not(.logo) img.pale, .bm .l img.pale { background: #2a3554 !important; }
@@ -267,7 +336,9 @@ document.addEventListener('load', (e) => {
 </head>
 <body>
 <div id="edge"></div>
+<div id="title"><span id="titletext"></span><div class="grow"></div></div>
 <div id="strip">
+  <div id="sidehead"><img src="/logo.png" alt="" draggable="false"><span>Thoren</span></div>
   <button id="collapse" class="icon" title="Narrow or widen the tab list"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
   <div id="tabs"></div>
   <button id="newtab" class="icon" title="New tab (Ctrl+T)"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>New tab</span></button>
@@ -279,10 +350,16 @@ document.addEventListener('load', (e) => {
     <button id="wmax" title="Maximize"></button>
     <button id="wclose" class="close" title="Close"><svg viewBox="0 0 10 10"><path d="M0 0l10 10M10 0L0 10"/></svg></button>
   </div>
+  <nav id="sidetools" aria-label="Tools">
+    <button type="button" data-tool="bookmarks" title="Bookmarks"><svg viewBox="0 0 24 24"><path d="M6 3.500h12v17l-6-4-6 4z"/></svg><span>Bookmarks</span></button>
+    <button type="button" data-tool="history" title="History"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/></svg><span>History</span></button>
+    <button type="button" data-tool="downloads" title="Downloads"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.500 11l4.500 4.500L16.500 11M5 20h14"/></svg><span>Downloads</span></button>
+    <button type="button" data-tool="settings" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.400 13.500a7.500 7.500 0 0 0 0-3l2-1.500-2-3.400-2.300.9a7.500 7.500 0 0 0-2.600-1.500L14 2.500h-4l-.4 2.500a7.500 7.500 0 0 0-2.600 1.500L4.600 5.600l-2 3.400 2 1.500a7.500 7.500 0 0 0 0 3l-2 1.500 2 3.400 2.400-.9a7.500 7.500 0 0 0 2.600 1.5l.4 2.500h4l.4-2.500a7.500 7.500 0 0 0 2.600-1.500l2.300.9 2-3.400z"/></svg><span>Settings</span></button>
+  </nav>
 </div>
 <div id="toolbar">
-  <button id="back" class="icon" title="Back (Alt+Left)"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
-  <button id="fwd" class="icon" title="Forward (Alt+Right)"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <button id="back" class="icon" title="Back (Alt+Left). Hold to see history"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6"/></svg></button>
+  <button id="fwd" class="icon" title="Forward (Alt+Right). Hold to see history"><svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   <button id="reload" class="icon" title="Reload (F5)"></button>
   <button id="home" class="icon" title="Home"><svg viewBox="0 0 24 24"><path d="M4 11.5L12 5l8 6.5"/><path d="M6 10v9h4v-5h4v5h4v-9"/></svg></button>
   <div id="omni">
@@ -318,11 +395,11 @@ document.addEventListener('load', (e) => {
 <div id="bookmarks"></div>
 <script>
 const $ = (id) => document.getElementById(id);
+const rightOf = (el) => el.getBoundingClientRect().right;
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 /* The same page also draws the column of tabs, when they are vertical. */
 const COLUMN = location.search === '?column';
 if (COLUMN) document.body.classList.add('column');
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const ICON = {
   reload: '<svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.05-4.95L19 9.1"/><path d="M19 5v4.1h-4.1"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
@@ -396,7 +473,7 @@ function renderTabs() {
     { const m = el.querySelector('.mute'); if (m) m.title = t.muted ? 'Muted. Click to unmute' : 'Playing sound. Click to mute. Right-click the tab for volume'; }
     el.classList.toggle('asleep', !!t.asleep);
     el.classList.toggle('split', !!t.split);
-    if (COLUMN) el.title = t.title;
+    if (COLUMN) el.title = t.link ? t.title + '\n' + t.link : t.title;
     el.dataset.pinned = t.pinned ? '1' : '0';
     el.dataset.group = t.group || 0;
     el.classList.toggle('grouped', !!g);
@@ -508,10 +585,14 @@ function render() {
   $('reload').title = t.loading ? 'Stop' : 'Reload (F5)';
   $('progress').className = t.loading ? 'on' : '';
   $('home').style.display = S.settings.show_home ? '' : 'none';
+  $('back').style.display = S.settings.show_back_btn === false ? 'none' : '';
+  $('fwd').style.display = S.settings.show_fwd_btn === false ? 'none' : '';
+  $('reload').style.display = S.settings.show_reload_btn === false ? 'none' : '';
   const lock = $('lock');
   if (t.warning) { lock.className = 'http'; lock.innerHTML = ICON.warn + 'Dangerous site'; }
   else if (t.secure === 'thoren') { lock.className = S.privateTab ? 'private' : 'thoren'; lock.innerHTML = S.privateTab ? ICON.mask + 'Private' : '<img src="/logo.png">Thoren'; }
   else if (t.secure === 'https') { lock.className = 'https'; lock.innerHTML = ICON.lock; lock.title = 'Connection is secure (HTTPS)'; }
+  else if (t.secure === 'local') { lock.className = 'local'; lock.innerHTML = ICON.lock + 'This PC'; lock.title = 'This page comes from your own PC: nothing crosses a network'; }
   else { lock.className = 'http'; lock.innerHTML = ICON.warn + 'Not secure'; lock.title = 'This connection is not encrypted'; }
   if (t.score != null) {
     lock.classList.add('score' + t.score);
@@ -597,10 +678,29 @@ function render() {
   document.body.classList.toggle('vtabs', side && !COLUMN);
   document.body.classList.toggle('glancing', !!S.glance);
   document.body.classList.toggle('small', COLUMN && !!S.settings.vertical_small);
+  document.body.classList.toggle('full', COLUMN && !!S.fullSide);
+  sideRoom(S.sideRoom || 0);
   document.body.classList.toggle('focusing', !!S.focusMode && !COLUMN);
-  // The window buttons live on the tab strip, or on the toolbar when there is no strip.
-  const wc = $('wc'), home = side ? $('toolbar') : $('strip');
-  if (!COLUMN && wc.parentNode !== home) { if (side) $('toolbar').insertBefore(wc, $('neon')); else $('strip').appendChild(wc); }
+  // Rows at the bottom, or in another order: the app says where each one goes.
+  const fr = S.frame || { on: false, top: [], bottom: [] }, framed = !!fr.on && !COLUMN;
+  const rows = { title: $('title'), tabs: $('strip'), bar: $('toolbar'), marks: $('bookmarks') };
+  for (const el of Object.values(rows)) el.style.order = '';
+  if (framed) {
+    fr.top.forEach((n, i) => { rows[n].style.order = i; });
+    fr.bottom.forEach((n, i) => { rows[n].style.order = 60 + i; });
+  }
+  document.body.classList.toggle('framed', framed);
+  document.body.classList.toggle('titled', framed && fr.buttons === 'title');
+  document.body.classList.toggle('bar-low', framed && fr.bottom.includes('bar'));
+  document.body.classList.toggle('marks-low', framed && fr.bottom.includes('marks'));
+  document.body.classList.toggle('flip', framed && !!fr.flip);
+  // The window buttons are in whichever row is at the very top.
+  const wc = $('wc'), host = rows[fr.buttons] || (side ? $('toolbar') : $('strip'));
+  document.body.classList.toggle('wc-bar', !COLUMN && host === $('toolbar'));
+  if (!COLUMN && wc.parentNode !== host) { if (host === $('toolbar')) host.insertBefore(wc, $('neon')); else host.appendChild(wc); }
+  if (framed && fr.buttons === 'title') $('titletext').textContent = ((S.tabs || []).find((t) => t.id === S.active) || {}).title || 'Thoren Browser';
+  // The buttons may have moved: Windows hears where the maximize button is now.
+  if (!COLUMN) requestAnimationFrame(sayMaxRect);
   const wn = $('wname');
   wn.style.display = S.windowName ? '' : 'none';
   wn.textContent = S.windowName || '';
@@ -618,7 +718,7 @@ window.focusAddress = () => { const a = $('addr'); a.focus(); a.select(); };
 let justDragged = false, endDrag = null;
 const tornAway = (ev) => COLUMN
   ? ev.clientX > innerWidth + 28 || ev.clientX < -28 || ev.clientY < -12 || ev.clientY > innerHeight + 12
-  : ev.clientY > $('strip').getBoundingClientRect().bottom + 28 || ev.clientY < -12 || ev.clientX < -12 || ev.clientX > innerWidth + 12;
+  : ((s) => ev.clientY < s.top - 28 || ev.clientY > s.bottom + 28 || ev.clientY < -12 || ev.clientY > innerHeight + 12 || ev.clientX < -12 || ev.clientX > innerWidth + 12)($('strip').getBoundingClientRect());
 /* The way a list runs: tabs down the side go top to bottom, everything else left to right. */
 const along = (ev) => (COLUMN ? ev.clientY : ev.clientX), across = (ev) => (COLUMN ? ev.clientX : ev.clientY);
 const lo = (r) => (COLUMN ? r.top : r.left), hi = (r) => (COLUMN ? r.bottom : r.right), len = (r) => (COLUMN ? r.height : r.width);
@@ -631,7 +731,9 @@ function sortable(box, sel, canSwap, onDrop, onTear) {
     if (e.button !== 0) return;
     const el = e.target.closest(sel);
     if (!el || e.target.closest('button.x') || el.classList.contains('closing') || el.classList.contains('chip')) return;
-    const startX = along(e), startY = across(e);
+    const startX = along(e), startY = across(e), rawX = e.clientX, rawY = e.clientY;
+    // Pinned tiles of the full-height sidebar are a grid, not a line.
+    const grid = document.body.classList.contains('full') && el.classList.contains('pinned');
     let on = false, torn = false, floated = false, items = [], rects = [], group = [], from = 0, to = 0;
     // Out of the strip, the browser floats a copy of the tab with the pointer.
     const float = (news) => post({ cmd: 'ghost', id: +el.dataset.id, on: news, was: pressedFrom });
@@ -656,7 +758,7 @@ function sortable(box, sel, canSwap, onDrop, onTear) {
       if (ev.pointerId !== e.pointerId) return;
       if (!(ev.buttons & 1)) { finish(!torn); return; } // the button came up somewhere we did not hear it
       if (!on) {
-        if (Math.abs(along(ev) - startX) < 6 && !(onTear && Math.abs(across(ev) - startY) > 12)) return;
+        if (grid ? Math.hypot(ev.clientX - rawX, ev.clientY - rawY) < 6 : Math.abs(along(ev) - startX) < 6 && !(onTear && Math.abs(across(ev) - startY) > 12)) return;
         start();
       }
       if (onTear) {
@@ -670,6 +772,19 @@ function sortable(box, sel, canSwap, onDrop, onTear) {
         }
       }
       const me = rects[from];
+      if (grid) {
+        const dx = ev.clientX - rawX, dy = ev.clientY - rawY, cx = me.left + me.width / 2 + dx, cy = me.top + me.height / 2 + dy;
+        el.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+        // It takes the place of the tile it is nearest to; the ones between move along by one.
+        const far = (i) => (rects[i].left + rects[i].width / 2 - cx) ** 2 + (rects[i].top + rects[i].height / 2 - cy) ** 2;
+        to = group.reduce((best, i) => (far(i) < far(best) ? i : best), from);
+        items.forEach((n, i) => {
+          if (n === el || !group.includes(i)) return;
+          const j = i > from && i <= to ? i - 1 : i < from && i >= to ? i + 1 : i;
+          n.style.transform = j === i ? '' : 'translate(' + (rects[j].left - rects[i].left) + 'px,' + (rects[j].top - rects[i].top) + 'px)';
+        });
+        return;
+      }
       const min = lo(rects[group[0]]) - lo(me), max = hi(rects[group[group.length - 1]]) - hi(me);
       const dx = Math.max(min, Math.min(max, along(ev) - startX));
       el.style.transform = shift(dx);
@@ -708,7 +823,7 @@ function sortable(box, sel, canSwap, onDrop, onTear) {
         onDrop(el, from, list().indexOf(el));
       }
       // Glide from where it was let go into its place.
-      const off = was - lo(el.getBoundingClientRect()), ms = animMs();
+      const off = grid ? 0 : was - lo(el.getBoundingClientRect()), ms = animMs();
       if (ms && Math.abs(off) > 1 && !(out && drop)) el.animate([{ transform: shift(off) }, { transform: 'none' }], { duration: ms, easing: 'ease-out' });
       for (const n of items) n.style.transition = '';
       render();
@@ -861,10 +976,25 @@ addEventListener('blur', releaseWidths);
 addEventListener('resize', releaseWidths);
 $('newtab').onclick = () => { releaseWidths(); post({ cmd: 'newtab' }); };
 
-/* The empty part of the tab strip moves the window. */
+/* The full-height sidebar lies over the left of the toolbar, which starts beside it. */
+window.sideRoom = (px) => { document.documentElement.style.setProperty('--side-room', (COLUMN ? 0 : px) + 'px'); };
+/* The sidebar's tools, at its foot. */
+$('sidetools').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tool]');
+  if (!b) return;
+  const tool = b.dataset.tool;
+  if (tool === 'settings') post({ cmd: 'settings' });
+  else if (tool === 'history') post({ cmd: 'key', key: 'history' });
+  else post({ cmd: 'drawer', name: tool });
+});
+/* The empty part of the tab strip, and the sidebar's header, move the window. */
 $('strip').addEventListener('pointerdown', (e) => {
-  if (e.button !== 0 || (e.target !== $('strip') && e.target !== $('drag'))) return;
+  if (e.button !== 0 || (e.target !== $('strip') && e.target !== $('drag') && !e.target.closest('#sidehead'))) return;
   if (e.detail >= 2) post({ cmd: 'maximize' }); else post({ cmd: 'drag' });
+});
+$('title').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || $('wc').contains(e.target)) return;
+  post({ cmd: e.detail >= 2 ? 'maximize' : 'drag' });
 });
 $('wmin').onclick = () => post({ cmd: 'minimize' });
 $('collapse').onclick = () => post({ cmd: 'vsmall' });
@@ -881,20 +1011,29 @@ $('addr').addEventListener('blur', hideSoon);
 $('wmax').onclick = () => post({ cmd: 'maximize' });
 $('wclose').onclick = () => post({ cmd: 'winclose' });
 
-$('back').onclick = () => post({ cmd: 'back' });
-$('fwd').onclick = () => post({ cmd: 'forward' });
+// Back and Forward: a press goes one page. Holding one (or a right click) lists where you have been,
+// so any of those pages is one click away.
+for (const [id, dir] of [['back', 'back'], ['fwd', 'forward']]) {
+  const b = $(id);
+  let timer = 0, held = false;
+  const list = () => { held = true; post({ cmd: 'nav-list', dir, left: b.getBoundingClientRect().left }); };
+  b.addEventListener('pointerdown', (e) => { held = false; clearTimeout(timer); if (e.button === 0) timer = setTimeout(list, 420); });
+  for (const over of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(over, () => clearTimeout(timer));
+  b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); if (!held) list(); });
+  b.onclick = () => { if (!held) post({ cmd: dir }); held = false; };
+}
 $('reload').onclick = () => { const t = S && S.tabs.find((x) => x.id === S.active); post({ cmd: t && t.loading ? 'stop' : 'reload' }); };
 $('home').onclick = () => post({ cmd: 'home' });
-$('star').onclick = () => { const r = $('star').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'star', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
+$('star').onclick = () => post({ cmd: 'ctx', kind: 'star', right: rightOf($('star')) });
 $('zoomchip').onclick = () => post({ cmd: 'zoom', delta: 0 });
 $('upd').onclick = () => post({ cmd: 'update-get' });
 $('gkeep').onclick = () => post({ cmd: 'glance-keep' });
 $('gclose').onclick = () => post({ cmd: 'glance-close' });
 let copiedT = 0;
 window.flashCopied = () => { $('copied').classList.add('show'); clearTimeout(copiedT); copiedT = setTimeout(() => $('copied').classList.remove('show'), 1600); };
-$('redir').onclick = () => { const r = $('redir').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'redirect', x: r.left, y: r.bottom + 6 }); };
+$('redir').onclick = () => post({ cmd: 'ctx', kind: 'redirect', x: $('redir').getBoundingClientRect().left });
 $('shields').onclick = () => post({ cmd: 'drawer', name: 'shields' });
-$('lock').onclick = () => post({ cmd: 'site-info' });
+$('lock').onclick = () => post({ cmd: 'site-info', left: $('lock').getBoundingClientRect().left });
 $('mic').onclick = () => post({ cmd: 'voice' });
 // Tells the browser where the maximize button is, so Windows can offer its window layouts there.
 window.maxHover = (on) => $('wmax').classList.toggle('hover', on);
@@ -934,9 +1073,9 @@ function shieldShows(n, tab) {
   shieldCount = n;
   shieldTab = tab;
 }
-$('pwkey').onclick = () => { const r = $('pwkey').getBoundingClientRect(); post({ cmd: 'passwords', x: Math.max(0, r.right - 244), y: r.bottom + 6 }); };
+$('pwkey').onclick = () => post({ cmd: 'passwords', right: rightOf($('pwkey')) });
 $('tsearch').onclick = () => post({ cmd: 'tabsearch' });
-$('castbtn').onclick = () => post({ cmd: 'cast' });
+$('castbtn').onclick = () => post({ cmd: 'cast', right: rightOf($('castbtn')) });
 /* Pinned extensions in the toolbar: at most five, and fewer in a narrow window so the toolbar stays tidy.
    The rest are one click away in the Extensions panel. */
 function drawPins() {
@@ -950,16 +1089,19 @@ function drawPins() {
     (p.icon ? '<img alt="" src="' + p.icon + '">' : '<span class="ph">' + String(p.name || '?').charAt(0).toUpperCase().replace(/[&<>"]/g, '') + '</span>') + '</button>').join('');
 }
 addEventListener('resize', drawPins);
-/* The panel and the small windows of extensions hang a few pixels under the toolbar, like the cast window. */
-const underBar = () => Math.max($('toolbar').getBoundingClientRect().bottom, $('ext').getBoundingClientRect().bottom) + 8;
-$('ext').onclick = () => { const r = $('ext').getBoundingClientRect(); post({ cmd: 'ext-btn', x: Math.max(0, r.right - 304), y: underBar() }); };
-$('extpins').onclick = (e) => { const b = e.target.closest('[data-ext]'); if (!b) return; const r = b.getBoundingClientRect(); post({ cmd: 'ext-pin-open', id: b.dataset.ext, right: r.right, y: underBar() }); };
-$('bat').onclick = () => { const r = $('bat').getBoundingClientRect(); post({ cmd: 'power', x: r.right, y: r.bottom + 6 }); };
+// In a row at the bottom of the window, menus open upward from the top of what was pressed.
+const low = (y) => document.body.classList.contains('framed') && y > innerHeight / 2;
+const hang = (el, gap = 6) => { const r = el.getBoundingClientRect(); return low(r.top) ? { y: r.top - gap, up: true } : { y: r.bottom + gap }; };
+/* The toolbar's popups are placed by the browser, the same gap for each: it only needs to know
+   where the button's right edge is. */
+$('ext').onclick = () => post({ cmd: 'ext-btn', right: rightOf($('ext')) });
+$('extpins').onclick = (e) => { const b = e.target.closest('[data-ext]'); if (!b) return; post({ cmd: 'ext-pin-open', id: b.dataset.ext, right: rightOf(b) }); };
+$('bat').onclick = () => post({ cmd: 'power', right: rightOf($('bat')) });
 $('dl').onclick = () => post({ cmd: 'drawer', name: 'downloads' });
 $('bmk').onclick = () => post({ cmd: 'drawer', name: S && S.drawer === 'reading' ? 'reading' : 'bookmarks' });
-$('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu' });
-$('tor').onclick = () => { const r = $('tor').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'tor', x: Math.max(0, r.right - 244), y: underBar() }); };
-$('who').onclick = () => { const r = $('who').getBoundingClientRect(); post({ cmd: 'ctx', kind: 'profiles', x: Math.max(0, r.right - 244), y: underBar() }); };
+$('menu').onclick = () => post({ cmd: 'ctx', kind: 'appmenu', right: rightOf($('menu')) });
+$('tor').onclick = () => post({ cmd: 'ctx', kind: 'tor', right: rightOf($('tor')) });
+$('who').onclick = () => post({ cmd: 'ctx', kind: 'profiles', right: rightOf($('who')) });
 $('gx').onclick = () => post({ cmd: 'gaming' });
 $('gxside').onclick = () => post({ cmd: 'gaming-side' });
 $('bookmarks').addEventListener('mouseup', (e) => {
@@ -976,7 +1118,7 @@ let listOpen = false, touched = false, own = null;
 function askList() {
   const r = $('omni').getBoundingClientRect();
   own = null;
-  post({ cmd: 'suggest', text: touched ? addr.value : '', x: r.left, y: r.bottom + 4, w: r.width });
+  post({ cmd: 'suggest', text: touched ? addr.value : '', x: r.left, w: r.width, ...hang($('omni'), 4) });
 }
 window.suggestOpen = (open) => { listOpen = open; };
 window.suggestFill = (text) => {
@@ -1009,12 +1151,12 @@ document.addEventListener('pointerdown', () => post({ cmd: 'press' }), true);
 document.addEventListener('contextmenu', (e) => {
   if (e.target === addr) return;
   e.preventDefault();
-  const x = e.clientX, y = e.clientY, tab = e.target.closest('.tab'), bm = e.target.closest('[data-bm]'), chip = e.target.closest('.chip');
-  if (chip) post({ cmd: 'ctx', kind: 'group', id: +chip.dataset.group, x, y });
-  else if (tab) post({ cmd: 'ctx', kind: 'tab', id: +tab.dataset.id, x, y });
-  else if (bm && S) post({ cmd: 'ctx', kind: 'bookmark', url: S.settings.bookmarks[+bm.dataset.bm].url, x, y });
-  else if (e.target.closest('#bookmarks')) post({ cmd: 'ctx', kind: 'bookmarkbar', x, y });
-  else if (e.target.closest('#strip')) post({ cmd: 'ctx', kind: 'strip', x, y });
+  const x = e.clientX, y = e.clientY, up = low(e.clientY) || undefined, tab = e.target.closest('.tab'), bm = e.target.closest('[data-bm]'), chip = e.target.closest('.chip');
+  if (chip) post({ cmd: 'ctx', kind: 'group', id: +chip.dataset.group, x, y, up });
+  else if (tab) post({ cmd: 'ctx', kind: 'tab', id: +tab.dataset.id, x, y, up });
+  else if (bm && S) post({ cmd: 'ctx', kind: 'bookmark', url: S.settings.bookmarks[+bm.dataset.bm].url, x, y, up });
+  else if (e.target.closest('#bookmarks')) post({ cmd: 'ctx', kind: 'bookmarkbar', x, y, up });
+  else if (e.target.closest('#strip')) post({ cmd: 'ctx', kind: 'strip', x, y, up });
 });
 document.addEventListener('keydown', (e) => {
   const c = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
@@ -1048,4 +1190,5 @@ document.addEventListener('keydown', (e) => {
 });
 post({ cmd: 'ready' });
 </script>
+<script src="/switches.js"></script>
 </body></html>

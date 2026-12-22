@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
 use crate::Mode;
-use windows::core::HSTRING;
+use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW};
+use windows::core::{Interface, HSTRING};
 use wry::{WebView, WebViewExtWindows};
 
 use crate::{bring_to_front, family, pages, rect, shields, App, Ev, NEWTAB};
@@ -44,7 +45,12 @@ pub struct Pal {
     snap: Option<(Instant, (f64, f64), (f64, f64))>,
     /// A new tab page that should open the companion panel once it has loaded.
     open_panel: Option<u32>,
+    /// Since when nobody could see it (pal_idle).
+    away: Option<Instant>,
 }
+
+/// How long it may stay made while nobody can see it.
+const AWAY: Duration = Duration::from_secs(60);
 
 /// How long the pull into a corner takes, in seconds.
 const SNAP: f64 = 0.42;
@@ -146,14 +152,17 @@ impl App {
         let site = self.pal_site();
         // Switched off in Settings: its page and its process go away, they are not just hidden.
         if (!self.settings.b("companion_overlay") || !self.settings.b("newtab_companion")) && self.pal.view.is_some() {
-            self.pal.view = None;
-            self.pal.ready = false;
-            self.pal.shaped = false;
-            self.pal.host.clear();
+            self.drop_pal();
         }
         if site.is_some() && self.pal.view.is_none() {
             if let Ok(v) = self.ui_view("https://thoren.pal/", rect(0.0, 0.0, SMALL, SMALL), Ev::Pal, (30, 34, 48, 255)) {
                 let _ = v.set_visible(false);
+                // It is a small page: the engine may keep it lean.
+                unsafe {
+                    if let Ok(w19) = v.webview().cast::<ICoreWebView2_19>() {
+                        let _ = w19.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+                    }
+                }
                 self.pal.view = Some(v);
                 self.pal.size = (SMALL, SMALL);
                 self.pal.ready = false;
@@ -169,6 +178,31 @@ impl App {
             _ => {}
         }
         self.layout_pal();
+    }
+
+    /// Its page and its process go away, they are not just hidden.
+    fn drop_pal(&mut self) {
+        self.pal.view = None;
+        self.pal.ready = false;
+        self.pal.shaped = false;
+        self.pal.host.clear();
+        self.pal.away = None;
+    }
+
+    /// Called about once a second. A companion nobody can see (the page in front is not one it
+    /// goes to, it is snoozed, or the window is minimized) is taken away after a minute and made
+    /// again when it is needed, so it does not sit in memory for nothing.
+    pub(crate) fn pal_idle(&mut self) {
+        if self.pal.view.is_none() {
+            self.pal.away = None;
+            return;
+        }
+        let seen = self.pal_site().is_some() && !self.window.is_minimized();
+        if seen || self.pal.snap.is_some() || self.pal.from.is_some() {
+            self.pal.away = None;
+        } else if self.pal.away.get_or_insert_with(Instant::now).elapsed() > AWAY {
+            self.drop_pal();
+        }
     }
 
     /// Where the mouse pointer is on the screen, in logical pixels.

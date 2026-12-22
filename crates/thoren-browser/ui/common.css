@@ -4,7 +4,7 @@
   --line: #222d4a; --line-soft: #1a2340; --text: #e9eef9; --sub: #b4bfd8; --muted: #7d89a8;
   --field: #070a13; --deep: #0b1020;
   --accent: #3d7bff; --accent-2: #22c5eb; --on-accent: #ffffff; --accent-soft: #3d7bff26;
-  --grad: linear-gradient(135deg, #3d7bff, #22c5eb);
+  --grad: linear-gradient(#3d7bff, #3d7bff);
   --green: #19c98f; --amber: #f5a524; --red: #f0475a; --violet: #8b6cff;
   --dur: .18s; --tab-w: 232px;
   --ease: cubic-bezier(.2, .8, .2, 1);
@@ -29,47 +29,79 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { :root { --dur: 0s; } }
+/* A switch being slid: --p is how far across the knob is, --travel how far it can go. */
+div.sw.sw.drag, button.sw.sw.drag { transition: none; background: color-mix(in srgb, var(--accent) calc(var(--p, 0) * 100%), var(--hover)); }
+div.sw.sw.drag::after, button.sw.sw.drag::after { transition: none; transform: translateX(calc(var(--p, 0) * var(--travel, 16px))); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--sub)); }
+/* A yes/no box drawn as a switch: <span class="swc"><input type="checkbox"><i></i></span>. */
+.swc { position: relative; display: inline-block; flex: none; width: 32px; height: 18px; vertical-align: middle; touch-action: none; user-select: none; }
+.swc input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.swc i { position: absolute; inset: 0; border-radius: 9px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); transition: background var(--dur); }
+.swc i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--sub); transition: transform .24s cubic-bezier(.3, 1.35, .5, 1), background var(--dur); }
+.swc input:checked + i { background: var(--accent); box-shadow: none; }
+.swc input:checked + i::after { transform: translateX(14px); background: #fff; }
+.swc input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swc.drag i { transition: none; background: color-mix(in srgb, var(--accent) calc(var(--p, 0) * 100%), var(--hover)); box-shadow: none; }
+.swc.drag i::after { transition: none; transform: translateX(calc(var(--p, 0) * var(--travel, 14px))); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--sub)); }
 
 /* Background picker: previews in two groups with a line between them. */
 .bgpick h4 { display: flex; align-items: center; gap: 10px; margin: 12px 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--muted); }
 .bgpick h4::after { content: ""; flex: 1; height: 1px; background: var(--line); }
-.bggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 6px; }
-.bgc { display: flex; flex-direction: column; align-items: stretch; gap: 5px; padding: 4px 4px 3px; border-radius: 11px; border: 2px solid transparent; color: var(--sub); font-size: 11.5px; text-align: center; transition: border-color var(--dur), background var(--dur); }
-.bgc:hover { background: var(--hover); color: var(--text); }
-.bgc.on { border-color: var(--accent); color: var(--text); font-weight: 600; }
-.bgc i { display: block; height: 46px; border-radius: 7px; border: 1px solid var(--line); background: #070a13; }
-.bgc[data-v=aurora] i { background: radial-gradient(60% 70% at 20% 10%, #3d7bffaa, transparent 70%), radial-gradient(60% 80% at 80% 100%, #8b6cff99, transparent 70%), #0a0e1a; }
-.bgc[data-v=mountains] i { background: linear-gradient(160deg, transparent 62%, #171334 63%), linear-gradient(200deg, transparent 55%, #372d62 56%), linear-gradient(#0b1030, #7a4f86 70%, #e08a6d); }
-.bgc[data-v=space] i { background: radial-gradient(circle at 25% 30%, #fff 1px, transparent 2px), radial-gradient(circle at 70% 65%, #fff 1px, transparent 2px), radial-gradient(circle at 55% 20%, #fff 1px, transparent 2px), radial-gradient(60% 70% at 75% 25%, #5b3fd688, transparent 70%), #04050d; }
-.bgc[data-v=sunset] i { background: radial-gradient(circle at 50% 66%, #ffd98a 9px, transparent 10px), linear-gradient(#1d1446, #e4575a 58%, #ffb25e 68%, #1b1238 69%); }
-.bgc[data-v=image] i { background: radial-gradient(circle at 70% 30%, #e9eef9 5px, transparent 6px), linear-gradient(150deg, transparent 55%, #2a3554 56%), #18213a; }
-.bgc[data-v=grid] i { background: linear-gradient(#2b3860 1px, transparent 1px) 0 0 / 12px 12px, linear-gradient(90deg, #2b3860 1px, transparent 1px) 0 0 / 12px 12px, #0a0e1a; }
-.bgc[data-v=plain] i { background: var(--bg); }
-.bgc[data-v=gx-grid] i { background: linear-gradient(#ff6fb4, #ff6fb4) 0 62% / 100% 1px no-repeat, linear-gradient(#ff4fa8 0 1px, transparent 1px) 0 82% / 100% 1px no-repeat, linear-gradient(115deg, transparent 49%, #8b62ff 50%, transparent 52%) 12% 100% / 30px 36% no-repeat, linear-gradient(65deg, transparent 49%, #8b62ff 50%, transparent 52%) 88% 100% / 30px 36% no-repeat, linear-gradient(90deg, #8b62ff 1px, transparent 1px) 50% 100% / 1px 36% no-repeat, linear-gradient(#0000 62%, #05040c 62%), radial-gradient(circle at 50% 76%, #120c2c 15px, #8feaff 16px, transparent 17px), linear-gradient(#04050f, #2c1148 62%); }
-.bgc[data-v=live-sky] i { background: radial-gradient(circle at 26% 62%, #fff1b8 7px, transparent 8px), linear-gradient(100deg, #5b9fe0 0 34%, #e58a86 34% 66%, #111a48 66%); }
-.bgc[data-v=live-sunset] i { background: radial-gradient(circle at 50% 64%, #ffd98a 10px, transparent 11px), linear-gradient(#3b2466, #d9557a 50%, #ffb25e 66%, #3a2150 67%); }
-.bgc[data-v=live-clouds] i { background: radial-gradient(ellipse 14px 7px at 26% 34%, #fff 98%, transparent), radial-gradient(ellipse 18px 8px at 70% 48%, #fff 98%, transparent), linear-gradient(160deg, transparent 72%, #4f9d5d 73%), linear-gradient(#4b8fdc, #d3edff); }
-.bgc[data-v=live-balloons] i { background: radial-gradient(ellipse 7px 9px at 30% 40%, #ff6b6b 98%, transparent), radial-gradient(ellipse 5px 7px at 64% 28%, #ffd23f 98%, transparent), radial-gradient(ellipse 4px 5px at 82% 52%, #5ac8fa 98%, transparent), linear-gradient(160deg, transparent 70%, #4a3566 71%), linear-gradient(#6b6fc2, #f3a7a0 60%, #ffd9a0); }
-.bgc[data-v=live-night] i { background: radial-gradient(circle at 78% 28%, #eef2ff 5px, transparent 6px), radial-gradient(circle at 20% 24%, #fff 1px, transparent 2px), radial-gradient(circle at 46% 16%, #fff 1px, transparent 2px), radial-gradient(circle at 58% 42%, #fff 1px, transparent 2px), linear-gradient(160deg, transparent 66%, #0a1228 67%), linear-gradient(205deg, transparent 57%, #192757 58%), linear-gradient(#030512, #122254 68%, #2a3d73); }
-.bgc[data-v=gx-city] i { background: linear-gradient(#0a0a1f, #0a0a1f) 8% 100% / 14px 55% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 34% 100% / 18px 38% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 63% 100% / 12px 70% no-repeat, linear-gradient(#0a0a1f, #0a0a1f) 92% 100% / 20px 46% no-repeat, radial-gradient(circle at 78% 24%, #ffd9f2 5px, transparent 6px), linear-gradient(#101a44, #8a2a7a); }
-.bgc[data-v=gx-rain] i { background: repeating-linear-gradient(#010a07 0 3px, transparent 3px 6px), linear-gradient(#0000 10%, #19ff9c) 12% 0 / 3px 80% no-repeat, linear-gradient(#0000, #19ff9c) 30% 100% / 3px 60% no-repeat, linear-gradient(#0000, #19ff9c) 52% 20% / 3px 70% no-repeat, linear-gradient(#0000, #19ff9c) 70% 80% / 3px 55% no-repeat, linear-gradient(#0000, #19ff9c) 88% 0 / 3px 65% no-repeat, #010a07; }
-.bgc[data-v=gx-warp] i { background: radial-gradient(circle, #02030a 8px, transparent 22px), repeating-conic-gradient(from 3deg at 50% 50%, #8fd8ffcc 0 1deg, transparent 1deg 13deg), radial-gradient(circle, #2447b5, #02030a 75%); }
-.bgc[data-v=gx-hex] i { background: radial-gradient(circle at 30% 35%, #22c5eb99 8px, transparent 9px), radial-gradient(circle at 72% 68%, #ff3d7f99 8px, transparent 9px), linear-gradient(60deg, transparent 48%, #3a6ea8 49% 51%, transparent 52%) 0 0 / 16px 28px, linear-gradient(-60deg, transparent 48%, #3a6ea8 49% 51%, transparent 52%) 0 0 / 16px 28px, #071022; }
-.bgc[data-v=gx-embers] i { background: radial-gradient(circle at 22% 62%, #ffb347 2px, transparent 4px), radial-gradient(circle at 48% 30%, #ffb347 1.5px, transparent 3px), radial-gradient(circle at 68% 70%, #ffb347 2px, transparent 4px), radial-gradient(circle at 82% 38%, #ffb347 1.5px, transparent 3px), radial-gradient(90% 70% at 50% 110%, #ff5a1f, transparent 70%), #180607; }
-.bgc[data-v=gx-rgb] i { background: radial-gradient(70% 80% at 12% 10%, #ff2d78, transparent 70%), radial-gradient(70% 80% at 85% 20%, #8b5cff, transparent 70%), radial-gradient(70% 80% at 70% 100%, #16d6c6, transparent 70%), radial-gradient(70% 80% at 15% 95%, #2f6bff, transparent 70%), #07060f; }
-.bgc[data-v=gx-arcade] i { background: radial-gradient(circle at 78% 26%, #fff2c9 6px, transparent 7px), linear-gradient(#29c56f, #29c56f) 0 82% / 100% 6px no-repeat, linear-gradient(#241a54, #241a54) 10% 70% / 24px 18px no-repeat, linear-gradient(#241a54, #241a54) 55% 70% / 34px 12px no-repeat, linear-gradient(#3b2a7a, #3b2a7a) 80% 70% / 28px 22px no-repeat, linear-gradient(#0d0b2b 0 40%, #2f1f6e 40% 82%, #2e1a34 82%); }
-.bgc[data-v=gx-vortex] i { background: radial-gradient(circle at 50% 54%, #000 5px, #ffe6bf 5.5px 6.5px, transparent 8px), radial-gradient(48% 9% at 50% 54%, #fff, #ffb35c 45%, #b4501c 80%, transparent), radial-gradient(52% 60% at 50% 54%, #ff8a2e33, transparent), #02010a; }
-.bgc[data-v=gx-aliens] i { background: linear-gradient(#ff3d9a, #ff3d9a) 20% 28% / 12px 8px no-repeat, linear-gradient(#ff3d9a, #ff3d9a) 50% 28% / 12px 8px no-repeat, linear-gradient(#ff3d9a, #ff3d9a) 80% 28% / 12px 8px no-repeat, linear-gradient(#22e5ff, #22e5ff) 20% 56% / 12px 8px no-repeat, linear-gradient(#22e5ff, #22e5ff) 50% 56% / 12px 8px no-repeat, linear-gradient(#22e5ff, #22e5ff) 80% 56% / 12px 8px no-repeat, linear-gradient(#eaf0ff, #eaf0ff) 50% 90% / 10px 6px no-repeat, #04050f; }
-.bgc[data-v=gx-circuit] i { background: radial-gradient(circle at 22% 30%, #3dffb0 3px, transparent 4px), radial-gradient(circle at 76% 70%, #22e5ff 3px, transparent 4px), linear-gradient(#17856b, #17856b) 22% 30% / 30px 2px no-repeat, linear-gradient(#17856b, #17856b) 76% 70% / 34px 2px no-repeat, linear-gradient(#17856b, #17856b) 50% 48% / 2px 18px no-repeat, #03140f; }
-.bgc[data-v=gx-meteor] i { background: linear-gradient(35deg, transparent 49%, #ffb347 50%, transparent 52%) 18% 20% / 24px 17px no-repeat, linear-gradient(35deg, transparent 49%, #fff4d6 50%, transparent 52%) 62% 36% / 30px 21px no-repeat, radial-gradient(circle at 88% 108%, #5a1d3a 20px, #ff7a5c 21px, transparent 22px), linear-gradient(#05040f, #240d28); }
-.bgc[data-v=live-petals] i { background: radial-gradient(ellipse 4px 2px at 22% 30%, #ffc2dd 98%, transparent), radial-gradient(ellipse 4px 3px at 58% 62%, #ff9cc6 98%, transparent), radial-gradient(ellipse 3px 2px at 80% 28%, #ffc2dd 98%, transparent), radial-gradient(ellipse 3px 2px at 38% 78%, #ffe3ef 98%, transparent), linear-gradient(#34194a, #a84f78); }
-.bgc[data-v=live-bubbles] i { background: radial-gradient(circle at 24% 66%, transparent 4px, #bfeaff 5px, transparent 6px), radial-gradient(circle at 62% 36%, transparent 6px, #bfeaff 7px, transparent 8px), radial-gradient(circle at 82% 74%, transparent 2px, #bfeaff 3px, transparent 4px), linear-gradient(#0d5f8c, #041a33); }
-.bgc[data-v=live-rain] i { background: repeating-linear-gradient(97deg, transparent 0 11px, #cfe0ff55 11px 12px), linear-gradient(#0c1222, #0c1222) 12% 100% / 18px 40% no-repeat, linear-gradient(#0c1222, #0c1222) 70% 100% / 22px 52% no-repeat, linear-gradient(#0a0f1c, #2b3550); }
-.bgc[data-v=live-lights] i { background: radial-gradient(70% 60% at 30% 20%, #1fe0a0cc, transparent 70%), radial-gradient(70% 60% at 75% 40%, #a46cffbb, transparent 70%), #040a1a; }
-.bgc[data-v=live-stars] i { background: linear-gradient(25deg, transparent 49%, #fff 50%, transparent 51%) 30% 30% / 26px 14px no-repeat, radial-gradient(circle at 75% 70%, #fff 1px, transparent 2px), radial-gradient(circle at 20% 75%, #fff 1px, transparent 2px), radial-gradient(circle at 85% 20%, #fff 1px, transparent 2px), #060818; }
-.bgc[data-v=live-waves] i { background: radial-gradient(60% 40% at 25% 100%, #0a3a63 98%, transparent), radial-gradient(60% 50% at 80% 100%, #11588a 98%, transparent), linear-gradient(#10224a, #4c7fb8); }
-.bgc[data-v=live-snow] i { background: radial-gradient(circle at 20% 25%, #fff 2px, transparent 3px), radial-gradient(circle at 55% 60%, #fff 2px, transparent 3px), radial-gradient(circle at 80% 35%, #fff 1.5px, transparent 2.5px), radial-gradient(circle at 35% 80%, #fff 1.5px, transparent 2.5px), linear-gradient(#18264a, #55719c); }
-.bgc[data-v=live-flies] i { background: radial-gradient(circle at 25% 40%, #ffe27a 2px, transparent 5px), radial-gradient(circle at 70% 60%, #ffe27a 2px, transparent 5px), radial-gradient(circle at 55% 25%, #ffe27a 1.5px, transparent 4px), linear-gradient(#08172a, #0f2f2a); }
+.bggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 14px 12px; }
+.bgc { display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; font-size: 12px; text-align: left; white-space: nowrap; overflow: visible; cursor: pointer; }
+.bgc:hover { color: var(--text); }
+.bgc i { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; background: #0b0f1a center / cover no-repeat; box-shadow: 0 0 0 1px var(--line), 0 1px 3px #0003; transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
+.bgc:hover i { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--muted), 0 10px 22px #0005; }
+.bgc:focus-visible { outline: 0; }
+.bgc:focus-visible i { outline: 2px solid var(--text); outline-offset: 2px; }
+.bgc.on { color: var(--text); font-weight: 600; }
+.bgc.on i { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bgc.on i::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5 9-10'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 1px 4px #0006; }
+.bgc[data-v=aurora] i { background-image: url(/thumbs/aurora.jpg); }
+.bgc[data-v=fx-aurora] i { background-image: url(/thumbs/fx-aurora.jpg); }
+.bgc[data-v=fx-embers] i { background-image: url(/thumbs/fx-embers.jpg); }
+.bgc[data-v=fx-forest] i { background-image: url(/thumbs/fx-forest.jpg); }
+.bgc[data-v=fx-mint] i { background-image: url(/thumbs/fx-mint.jpg); }
+.bgc[data-v=fx-ocean] i { background-image: url(/thumbs/fx-ocean.jpg); }
+.bgc[data-v=fx-rain] i { background-image: url(/thumbs/fx-rain.jpg); }
+.bgc[data-v=fx-sakura] i { background-image: url(/thumbs/fx-sakura.jpg); }
+.bgc[data-v=fx-sky] i { background-image: url(/thumbs/fx-sky.jpg); }
+.bgc[data-v=fx-snow] i { background-image: url(/thumbs/fx-snow.jpg); }
+.bgc[data-v=fx-space] i { background-image: url(/thumbs/fx-space.jpg); }
+.bgc[data-v=fx-synthwave] i { background-image: url(/thumbs/fx-synthwave.jpg); }
+.bgc[data-v=grid] i { background-image: url(/thumbs/grid.jpg); }
+.bgc[data-v=gx-aliens] i { background-image: url(/thumbs/gx-aliens.jpg); }
+.bgc[data-v=gx-arcade] i { background-image: url(/thumbs/gx-arcade.jpg); }
+.bgc[data-v=gx-circuit] i { background-image: url(/thumbs/gx-circuit.jpg); }
+.bgc[data-v=gx-city] i { background-image: url(/thumbs/gx-city.jpg); }
+.bgc[data-v=gx-embers] i { background-image: url(/thumbs/gx-embers.jpg); }
+.bgc[data-v=gx-grid] i { background-image: url(/thumbs/gx-grid.jpg); }
+.bgc[data-v=gx-hex] i { background-image: url(/thumbs/gx-hex.jpg); }
+.bgc[data-v=gx-meteor] i { background-image: url(/thumbs/gx-meteor.jpg); }
+.bgc[data-v=gx-rain] i { background-image: url(/thumbs/gx-rain.jpg); }
+.bgc[data-v=gx-rgb] i { background-image: url(/thumbs/gx-rgb.jpg); }
+.bgc[data-v=gx-vortex] i { background-image: url(/thumbs/gx-vortex.jpg); }
+.bgc[data-v=gx-warp] i { background-image: url(/thumbs/gx-warp.jpg); }
+.bgc[data-v=live-balloons] i { background-image: url(/thumbs/live-balloons.jpg); }
+.bgc[data-v=live-bubbles] i { background-image: url(/thumbs/live-bubbles.jpg); }
+.bgc[data-v=live-clouds] i { background-image: url(/thumbs/live-clouds.jpg); }
+.bgc[data-v=live-embers] i { background-image: url(/thumbs/live-embers.jpg); }
+.bgc[data-v=live-flies] i { background-image: url(/thumbs/live-flies.jpg); }
+.bgc[data-v=live-lights] i { background-image: url(/thumbs/live-lights.jpg); }
+.bgc[data-v=live-night] i { background-image: url(/thumbs/live-night.jpg); }
+.bgc[data-v=live-petals] i { background-image: url(/thumbs/live-petals.jpg); }
+.bgc[data-v=live-rain] i { background-image: url(/thumbs/live-rain.jpg); }
+.bgc[data-v=live-sky] i { background-image: url(/thumbs/live-sky.jpg); }
+.bgc[data-v=live-snow] i { background-image: url(/thumbs/live-snow.jpg); }
+.bgc[data-v=live-stars] i { background-image: url(/thumbs/live-stars.jpg); }
+.bgc[data-v=live-sunset] i { background-image: url(/thumbs/live-sunset.jpg); }
+.bgc[data-v=live-waves] i { background-image: url(/thumbs/live-waves.jpg); }
+.bgc[data-v=mountains] i { background-image: url(/thumbs/mountains.jpg); }
+.bgc[data-v=space] i { background-image: url(/thumbs/space.jpg); }
+.bgc[data-v=sunset] i { background-image: url(/thumbs/sunset.jpg); }
+/* Your own picture, or a sign that asks for one. */
+.bgc[data-v=image] i { background-color: var(--raised); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2.5'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E"); background-size: 30px; }
+.bgc[data-v=image] i.mine { background-size: cover; }
+.bgc[data-v=plain] i { background: linear-gradient(to top right, transparent calc(50% - 1px), var(--line) calc(50% - .5px), var(--line) calc(50% + .5px), transparent calc(50% + 1px)), var(--bg); }
 
 /* The pages that stop you (a blocked site, no secure connection): plain and left-aligned, as a
    browser's own error pages are. */
@@ -87,3 +119,35 @@ svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width:
 .problem .btn.link:hover { color: var(--text); text-decoration: underline; }
 .problem .btn:disabled { opacity: .4; cursor: not-allowed; }
 .problem .by { margin-top: 40px; color: var(--muted); font-size: 12px; }
+
+/* The layout drawings. */
+.lay { position: relative; display: block; overflow: hidden; background: var(--solid-bg); }
+.lay i { position: absolute; display: block; box-sizing: border-box; }
+/* The parts are shades of the theme's own two colours, so each one stands out on any theme. */
+.lay .d-bar { background: color-mix(in srgb, var(--solid-text) 7%, var(--solid-bg)); }
+.lay .d-tool { background: color-mix(in srgb, var(--solid-text) 14%, var(--solid-bg)); }
+.lay .d-tab { border-radius: 3px; background: color-mix(in srgb, var(--solid-text) 30%, var(--solid-bg)); }
+.lay .d-tab.d-on { background: var(--accent); }
+.lay .d-field { border-radius: 3px; background: color-mix(in srgb, var(--solid-text) 28%, var(--solid-bg)); }
+.lay .d-chip { border-radius: 3px; background: color-mix(in srgb, var(--solid-text) 46%, var(--solid-bg)); }
+.lay .d-page { background: color-mix(in srgb, var(--solid-text) 11%, var(--solid-bg)); }
+.lay .d-page.d-round { border-radius: 5px; }
+.lay .d-page.d-rounder { border-radius: 9px; }
+.lay .d-field.d-round { border-radius: 999px; }
+.lay .d-card { border-radius: 4px; background: color-mix(in srgb, var(--solid-text) 16%, var(--solid-bg)); border: 1px solid color-mix(in srgb, var(--solid-text) 24%, var(--solid-bg)); }
+.lay .d-logo { border-radius: 50%; background: var(--accent); }
+.lay .d-text { border-radius: 3px; background: color-mix(in srgb, var(--solid-text) 70%, var(--solid-bg)); }
+
+/* Fluid highlights (fluid.js). */
+[data-glide] { position: relative; }
+[data-glide] > button { position: relative; z-index: 1; }
+.glide { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 8px; background: var(--raised); box-shadow: 0 1px 2px #0003, inset 0 0 0 1px var(--line-soft); pointer-events: none; transition: transform .36s cubic-bezier(.3, 1.25, .4, 1), width .36s cubic-bezier(.3, 1.25, .4, 1); }
+.glide.line { top: auto; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: none; }
+.lit { position: relative; }
+.lit::after { content: ''; position: absolute; inset: var(--lit-in, 0px); border-radius: inherit; padding: 1px; box-sizing: border-box; background: radial-gradient(130px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 80%, var(--text)), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.lit:hover::after { opacity: 1; }
+input.fx { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 4px; margin: 0; border-radius: 2px; outline: 0; cursor: pointer; background: linear-gradient(to right, var(--accent) var(--fill, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--fill, 0%)); }
+input.fx::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px #0006; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1); }
+input.fx:hover::-webkit-slider-thumb { transform: scale(1.1); }
+input.fx:active::-webkit-slider-thumb { transform: scale(1.2); }
+input.fx:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }

@@ -17,7 +17,10 @@ use windows::Win32::Security::Cryptography::{BCryptDeriveKeyPBKDF2, BCryptGenRan
 use crate::profiles::People;
 use crate::{pages, App};
 
-const ROUNDS: u64 = 210_000;
+/// How much work checking a password takes (PBKDF2 with SHA-256, as OWASP advises).
+const ROUNDS: u64 = 600_000;
+/// What passwords saved by earlier versions were stretched with.
+const OLD_ROUNDS: u64 = 210_000;
 pub const PASSWORD_LEAST: usize = 4;
 /// Wrong tries before there is a wait.
 const TRIES: u32 = 5;
@@ -207,6 +210,7 @@ impl Kid {
 struct Secret {
     salt: String,
     hash: String,
+    rounds: u64,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -219,21 +223,21 @@ fn random<const N: usize>() -> Option<[u8; N]> {
     Some(bytes)
 }
 
-fn stretch(text: &str, salt: &str) -> Option<String> {
+fn stretch(text: &str, salt: &str, rounds: u64) -> Option<String> {
     let mut out = [0u8; 32];
-    unsafe { BCryptDeriveKeyPBKDF2(BCRYPT_HMAC_SHA256_ALG_HANDLE, Some(text.as_bytes()), Some(salt.as_bytes()), ROUNDS, &mut out, 0) }.ok().ok()?;
+    unsafe { BCryptDeriveKeyPBKDF2(BCRYPT_HMAC_SHA256_ALG_HANDLE, Some(text.as_bytes()), Some(salt.as_bytes()), rounds, &mut out, 0) }.ok().ok()?;
     Some(hex(&out))
 }
 
 impl Secret {
     fn of(text: &str) -> Option<Secret> {
         let salt = hex(&random::<16>()?);
-        let hash = stretch(text, &salt)?;
-        Some(Secret { salt, hash })
+        let hash = stretch(text, &salt, ROUNDS)?;
+        Some(Secret { salt, hash, rounds: ROUNDS })
     }
 
     fn matches(&self, text: &str) -> bool {
-        stretch(text, &self.salt).is_some_and(|h| h.len() == self.hash.len() && h.bytes().zip(self.hash.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0)
+        stretch(text, &self.salt, self.rounds).is_some_and(|h| h.len() == self.hash.len() && h.bytes().zip(self.hash.bytes()).fold(0, |d, (a, b)| d | (a ^ b)) == 0)
     }
 }
 
@@ -276,7 +280,7 @@ impl Family {
         let Some(v) = read(file(root)).or_else(|| read(file(root).with_extension("bak"))) else { return Family::default() };
         let text = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let n = |v: &Value, k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
-        let secret = |k: &str| v.get(k).map(|s| Secret { salt: text(s, "salt"), hash: text(s, "hash") }).filter(|s| !s.hash.is_empty());
+        let secret = |k: &str| v.get(k).map(|s| Secret { salt: text(s, "salt"), hash: text(s, "hash"), rounds: s.get("rounds").and_then(Value::as_u64).filter(|r| (OLD_ROUNDS..=ROUNDS * 10).contains(r)).unwrap_or(OLD_ROUNDS) }).filter(|s| !s.hash.is_empty());
         let kids = v.get("kids").and_then(Value::as_object).into_iter().flatten().filter(|(id, _)| crate::profiles::valid_id(id)).map(|(id, k)| {
             let rules = Rules::from_json(k.get("rules").unwrap_or(&Value::Null));
             (id.clone(), Kid { rules, day: text(k, "day"), used: n(k, "used"), seen: n(k, "seen"), extra: n(k, "extra"), free_until: n(k, "free_until"), off: text(k, "off") })
@@ -286,7 +290,7 @@ impl Family {
 
     pub fn save(&self, root: &Path) {
         let _ = std::fs::create_dir_all(root);
-        let secret = |s: &Option<Secret>| s.as_ref().map_or(Value::Null, |s| json!({"salt": s.salt, "hash": s.hash}));
+        let secret = |s: &Option<Secret>| s.as_ref().map_or(Value::Null, |s| json!({"salt": s.salt, "hash": s.hash, "rounds": s.rounds}));
         let kids: serde_json::Map<String, Value> = self.kids.iter().map(|(id, k)| (id.clone(), json!({"rules": k.rules.to_json(), "day": k.day, "used": k.used, "seen": k.seen, "extra": k.extra, "free_until": k.free_until, "off": k.off}))).collect();
         let text = json!({"password": secret(&self.password), "code": secret(&self.code), "hello": self.hello, "locked": self.locked, "kids": kids, "wrong": self.wrong, "wait_until": self.wait_until}).to_string();
         let tmp = file(root).with_extension("tmp");
@@ -332,6 +336,14 @@ impl Family {
         let typed = if recovery { plain(typed) } else { typed.to_string() };
         if secret.as_ref().is_some_and(|s| s.matches(&typed)) {
             self.wrong = 0;
+            // One stretched less hard by an earlier version is done again, now that it is known.
+            if secret.as_ref().is_some_and(|s| s.rounds < ROUNDS) {
+                let fresh = Secret::of(&typed);
+                let slot = if recovery { &mut self.code } else { &mut self.password };
+                if fresh.is_some() {
+                    *slot = fresh;
+                }
+            }
             return Ok(());
         }
         self.wrong += 1;
@@ -523,6 +535,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_older_password_still_opens_and_is_stretched_harder_after() {
+        let salt = "00112233445566778899aabbccddeeff".to_string();
+        let hash = stretch("open sesame", &salt, OLD_ROUNDS).unwrap();
+        let mut f = Family { password: Some(Secret { salt, hash, rounds: OLD_ROUNDS }), ..Family::default() };
+        assert!(f.check_password("wrong", 1000).is_err());
+        assert!(f.check_password("open sesame", 1000).is_ok());
+        assert_eq!(f.password.as_ref().unwrap().rounds, ROUNDS);
+        assert!(f.check_password("open sesame", 1001).is_ok());
+    }
 
     #[test]
     fn password_and_recovery_code() {

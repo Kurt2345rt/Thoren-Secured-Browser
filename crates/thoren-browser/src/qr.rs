@@ -643,23 +643,310 @@ fn read_dark(dark: &[bool], w: usize, h: usize) -> Option<String> {
     None
 }
 
+/// Dark or light by comparing each point with the average around it, so a code lit unevenly (a
+/// shadow, a glare, a colour fade behind it) is still read. The window is a quarter of the picture
+/// wide, which is wider than the black middle of a corner square.
+fn local_dark(gray: &[u8], w: usize, h: usize) -> Vec<bool> {
+    let stride = w + 1;
+    // Running totals, so any window's sum costs four lookups. Wrapping, since only differences count.
+    let mut sum = vec![0u32; stride * (h + 1)];
+    for y in 0..h {
+        let mut row = 0u32;
+        for x in 0..w {
+            row = row.wrapping_add(u32::from(gray[y * w + x]));
+            sum[(y + 1) * stride + x + 1] = sum[y * stride + x + 1].wrapping_add(row);
+        }
+    }
+    let reach = (w.max(h) / 8).clamp(6, 240);
+    let mut out = Vec::with_capacity(w * h);
+    for y in 0..h {
+        let (y0, y1) = (y.saturating_sub(reach), (y + reach + 1).min(h));
+        for x in 0..w {
+            let (x0, x1) = (x.saturating_sub(reach), (x + reach + 1).min(w));
+            let total = sum[y1 * stride + x1].wrapping_add(sum[y0 * stride + x0]).wrapping_sub(sum[y0 * stride + x1]).wrapping_sub(sum[y1 * stride + x0]);
+            let area = ((x1 - x0) * (y1 - y0)) as u64;
+            // Clearly darker than what is around it.
+            out.push(u64::from(gray[y * w + x]) * area * 100 < u64::from(total) * 90);
+        }
+    }
+    out
+}
+
+/// The picture twice as big, smoothed between points. Small, soft codes (a thumbnail, a far away
+/// screen) have squares only a pixel or two wide, which read better once they are spread out.
+fn doubled(gray: &[u8], w: usize, h: usize) -> (Vec<u8>, usize, usize) {
+    let (nw, nh) = (w * 2, h * 2);
+    let mut out = vec![0u8; nw * nh];
+    for y in 0..nh {
+        // Where this row sits in the old picture, counting from the middle of the first row.
+        let fy = ((y as f64 + 0.5) / 2.0 - 0.5).clamp(0.0, (h - 1) as f64);
+        let (y0, ty) = (fy.floor() as usize, fy.fract());
+        let y1 = (y0 + 1).min(h - 1);
+        for x in 0..nw {
+            let fx = ((x as f64 + 0.5) / 2.0 - 0.5).clamp(0.0, (w - 1) as f64);
+            let (x0, tx) = (fx.floor() as usize, fx.fract());
+            let x1 = (x0 + 1).min(w - 1);
+            let at = |xx: usize, yy: usize| f64::from(gray[yy * w + xx]);
+            let top = at(x0, y0) * (1.0 - tx) + at(x1, y0) * tx;
+            let bottom = at(x0, y1) * (1.0 - tx) + at(x1, y1) * tx;
+            out[y * nw + x] = (top * (1.0 - ty) + bottom * ty).round() as u8;
+        }
+    }
+    (out, nw, nh)
+}
+
+/// Tries one set of dark squares, and then the same turned round (a light code on a dark page).
+fn read_either(mut dark: Vec<bool>, w: usize, h: usize) -> Option<String> {
+    if let Some(text) = read_dark(&dark, w, h) {
+        return Some(text);
+    }
+    dark.iter_mut().for_each(|d| *d = !*d);
+    read_dark(&dark, w, h)
+}
+
 /// What a QR code in the picture says, if there is one. `gray` is one brightness per pixel.
+///
+/// The quick way (one cut between dark and light for the whole picture) is tried first. Only when
+/// that finds nothing are the slower ones tried: a cut that follows the light across the picture,
+/// and both again with the picture spread out for small codes.
 pub fn read(gray: &[u8], w: usize, h: usize) -> Option<String> {
     if w < 21 || h < 21 || gray.len() < w * h {
         return None;
     }
+    let gray = &gray[..w * h];
     let (low, high) = gray.iter().fold((255u8, 0u8), |(l, hi), v| (l.min(*v), hi.max(*v)));
-    if high - low < 60 {
+    if high - low < 40 {
         return None;
     }
     let middle = ((u16::from(low) + u16::from(high)) / 2) as u8;
-    let mut dark: Vec<bool> = gray[..w * h].iter().map(|v| *v < middle).collect();
-    if let Some(text) = read_dark(&dark, w, h) {
+    let global = |g: &[u8]| -> Vec<bool> { g.iter().map(|v| *v < middle).collect() };
+    if let Some(text) = read_either(global(gray), w, h) {
         return Some(text);
     }
-    // A light code on a dark page.
-    dark.iter_mut().for_each(|d| *d = !*d);
-    read_dark(&dark, w, h)
+    if let Some(text) = read_either(local_dark(gray, w, h), w, h) {
+        return Some(text);
+    }
+    if w.max(h) <= 800 {
+        let (big, bw, bh) = doubled(gray, w, h);
+        if let Some(text) = read_either(global(&big), bw, bh) {
+            return Some(text);
+        }
+        return read_either(local_dark(&big, bw, bh), bw, bh);
+    }
+    None
+}
+
+/// A web address written without its "https://", as many codes are: "www.shop.com/sale" or
+/// "shop.com/sale". Nothing else (a file name, a sentence, an email) counts.
+pub fn as_address(code: &str) -> Option<String> {
+    let t = code.trim();
+    if t.is_empty() || t.len() > 2000 || t.contains(char::is_whitespace) || t.contains('@') || t.contains("://") {
+        return None;
+    }
+    let host = t.split(['/', '?', '#']).next()?;
+    if host.contains(':') {
+        return None;
+    }
+    let (_, end) = host.rsplit_once('.')?;
+    let known = ["com", "net", "org", "io", "co", "app", "dev", "info", "me", "ly", "xyz", "site", "online", "shop", "link", "ph", "ru", "top", "gov", "edu", "tv", "gg", "ai"];
+    let ok = (host.starts_with("www.") && end.len() >= 2) || (known.contains(&end.to_ascii_lowercase().as_str()) && host.len() > end.len() + 2);
+    ok.then(|| format!("https://{t}"))
+}
+
+/// What a code holds, in words: a title, a few plain lines, and what could be copied from it.
+pub struct Described {
+    pub title: String,
+    pub text: String,
+    /// (button label, what it copies)
+    pub copies: Vec<(String, String)>,
+}
+
+/// "key:value;key:value;;", the way Wi-Fi and contact codes write their parts. A backslash puts a
+/// character in as it is.
+fn fields(body: &str) -> Vec<(String, String)> {
+    let (mut out, mut key, mut value) = (Vec::new(), String::new(), String::new());
+    let (mut in_value, mut escaped) = (false, false);
+    for c in body.chars() {
+        if escaped {
+            if in_value { value.push(c) } else { key.push(c) }
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' => escaped = true,
+            ':' if !in_value => in_value = true,
+            ';' if in_value => {
+                out.push((key.trim().to_ascii_uppercase(), value.trim().to_string()));
+                (key, value, in_value) = (String::new(), String::new(), false);
+            }
+            ';' => {}
+            _ if in_value => value.push(c),
+            _ => key.push(c),
+        }
+    }
+    if in_value && !key.trim().is_empty() {
+        out.push((key.trim().to_ascii_uppercase(), value.trim().to_string()));
+    }
+    out
+}
+
+fn field<'a>(all: &'a [(String, String)], name: &str) -> &'a str {
+    all.iter().find(|(k, _)| k == name).map_or("", |(_, v)| v.as_str())
+}
+
+/// Shortens for the card, on a letter boundary.
+fn cut(s: &str, n: usize) -> String {
+    let t: String = s.chars().take(n).collect();
+    if s.chars().count() > n { format!("{t}…") } else { t }
+}
+
+/// The value of a "KEY:value" or "KEY;PARAM=x:value" line of a contact or calendar card.
+fn card_line(card: &str, key: &str) -> String {
+    card.lines()
+        .map(str::trim)
+        .find(|l| l.len() > key.len() && l[..key.len()].eq_ignore_ascii_case(key) && matches!(l.as_bytes()[key.len()], b':' | b';'))
+        .and_then(|l| l.split_once(':').map(|(_, v)| v.replace("\\,", ",").replace("\\n", " ").trim().to_string()))
+        .unwrap_or_default()
+}
+
+/// Explains a code that is not a web address. Nothing here is ever opened or joined: it only
+/// says what the code would do, and what to be careful about.
+pub fn describe(code: &str) -> Described {
+    let t = code.trim();
+    let lower = t.to_ascii_lowercase();
+    let copy = |label: &str, value: &str| (label.to_string(), value.to_string());
+    let made = |title: &str, text: String, copies: Vec<(String, String)>| Described { title: title.to_string(), text, copies };
+    let query = |u: &url::Url, name: &str| u.query_pairs().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.into_owned()).unwrap_or_default();
+
+    if lower.starts_with("wifi:") {
+        let all = fields(&t[5..]);
+        let (name, secret, kind) = (field(&all, "S"), field(&all, "P"), field(&all, "T").to_ascii_uppercase());
+        let open = kind == "NOPASS" || secret.is_empty();
+        let how = match kind.as_str() {
+            _ if open => "Open: no password at all",
+            "WEP" => "WEP (an old, weak kind of password)",
+            _ => "WPA (password protected)",
+        };
+        let mut text = format!("Network: {}\nSecurity: {how}", if name.is_empty() { "(no name)" } else { name });
+        if field(&all, "H").eq_ignore_ascii_case("true") {
+            text.push_str("\nIt is a hidden network.");
+        }
+        text.push_str(if open {
+            "\nAn open network lets anyone nearby read what you send. Do not sign in to anything on it."
+        } else {
+            "\nJoin only if you know who runs it: a fake network with a real-looking name can read what you send."
+        });
+        let mut copies = Vec::new();
+        if !secret.is_empty() {
+            copies.push(copy("Copy password", secret));
+        }
+        if !name.is_empty() {
+            copies.push(copy("Copy name", name));
+        }
+        return made("QR code: Wi-Fi network", cut(&text, 600), copies);
+    }
+    if lower.starts_with("otpauth:") || lower.starts_with("otpauth-migration:") {
+        let who = url::Url::parse(t).ok().map(|u| (query(&u, "issuer"), u.path().trim_start_matches('/').to_string())).unwrap_or_default();
+        let name = [who.0.as_str(), who.1.as_str()].iter().filter(|s| !s.is_empty()).map(|s| cut(s, 60)).collect::<Vec<_>>().join(" · ");
+        let text = format!("{}It holds the secret key for two-step sign-in. Only scan it with your own authenticator app, for a site you are setting up yourself. Anyone who gets it can sign in as you, so never send it or post it.", if name.is_empty() { String::new() } else { format!("For: {name}\n") });
+        return made("QR code: two-step sign-in key", text, Vec::new());
+    }
+    if lower.starts_with("mailto:") || lower.starts_with("matmsg:") {
+        let (to, subject) = if lower.starts_with("matmsg:") {
+            let all = fields(&t[7..]);
+            (field(&all, "TO").to_string(), field(&all, "SUB").to_string())
+        } else {
+            let to = t[7..].split('?').next().unwrap_or("").replace("%40", "@");
+            (to, url::Url::parse(t).ok().map(|u| query(&u, "subject")).unwrap_or_default())
+        };
+        let mut text = format!("To: {}", cut(&to, 120));
+        if !subject.is_empty() {
+            text.push_str(&format!("\nSubject: {}", cut(&subject, 120)));
+        }
+        text.push_str("\nCheck the address letter by letter before writing: scammers use names that look almost right.");
+        return made("QR code: email", text, vec![copy("Copy address", &to)]);
+    }
+    if lower.starts_with("tel:") {
+        let number = t[4..].trim();
+        return made("QR code: phone number", format!("Number: {}\nCalls to some numbers cost money. Only call one you expect.", cut(number, 60)), vec![copy("Copy number", number)]);
+    }
+    if lower.starts_with("sms:") || lower.starts_with("smsto:") || lower.starts_with("mms:") || lower.starts_with("mmsto:") {
+        let rest = &t[t.find(':').map_or(0, |i| i + 1)..];
+        let (number, message) = match rest.split_once([':', '?']) {
+            Some((n, m)) => (n.to_string(), m.strip_prefix("body=").unwrap_or(m).replace('+', " ")),
+            None => (rest.to_string(), String::new()),
+        };
+        let mut text = format!("To: {}", cut(&number, 60));
+        if !message.is_empty() {
+            text.push_str(&format!("\nMessage: {}", cut(&message, 160)));
+        }
+        text.push_str("\nA text to some numbers costs money or signs you up to paid services.");
+        return made("QR code: text message", text, vec![copy("Copy number", &number)]);
+    }
+    if lower.starts_with("geo:") {
+        let place = t[4..].split(['?', ';']).next().unwrap_or("");
+        return made("QR code: map place", format!("Position: {}\nIt only names a place on a map.", cut(place, 80)), vec![copy("Copy position", place)]);
+    }
+    if lower.starts_with("begin:vcard") || lower.starts_with("mecard:") {
+        let (name, phone, mail, firm) = if lower.starts_with("mecard:") {
+            let all = fields(&t[7..]);
+            (field(&all, "N").replace(',', " "), field(&all, "TEL").to_string(), field(&all, "EMAIL").to_string(), String::new())
+        } else {
+            (card_line(t, "FN"), card_line(t, "TEL"), card_line(t, "EMAIL"), card_line(t, "ORG"))
+        };
+        let mut lines = vec![format!("Name: {}", if name.is_empty() { "(none)" } else { &name })];
+        for (label, v) in [("Company", &firm), ("Phone", &phone), ("Email", &mail)] {
+            if !v.is_empty() {
+                lines.push(format!("{label}: {}", cut(v, 80)));
+            }
+        }
+        let mut copies = Vec::new();
+        if !phone.is_empty() {
+            copies.push(copy("Copy number", &phone));
+        }
+        if !mail.is_empty() {
+            copies.push(copy("Copy email", &mail));
+        }
+        return made("QR code: contact card", lines.join("\n"), copies);
+    }
+    if lower.starts_with("begin:vevent") || lower.starts_with("begin:vcalendar") {
+        let (what, start) = (card_line(t, "SUMMARY"), card_line(t, "DTSTART"));
+        return made("QR code: calendar event", format!("Event: {}\nStarts: {}", cut(&what, 100), if start.is_empty() { "(not given)".into() } else { start }), Vec::new());
+    }
+    for coin in ["bitcoin", "bitcoincash", "litecoin", "ethereum", "monero", "dogecoin", "solana", "tron"] {
+        if let Some(rest) = lower.strip_prefix(&format!("{coin}:")) {
+            let address = t[coin.len() + 1..].split('?').next().unwrap_or("").to_string();
+            let amount = rest.split_once("amount=").map(|(_, a)| a.split('&').next().unwrap_or("").to_string()).unwrap_or_default();
+            let mut text = format!("Pay to: {}", cut(&address, 90));
+            if !amount.is_empty() {
+                text.push_str(&format!("\nAmount: {amount} {coin}"));
+            }
+            text.push_str("\nA payment in coins can never be taken back. Pay only if you started this, and the address matches what the person you are paying shows you.");
+            return made("QR code: coin payment", text, vec![copy("Copy address", &address)]);
+        }
+    }
+    if lower.starts_with("upi:") {
+        let u = url::Url::parse(t).ok();
+        let q = |name: &str| u.as_ref().map(|u| query(u, name)).unwrap_or_default();
+        let (to, name, amount) = (q("pa"), q("pn"), q("am"));
+        let mut text = format!("Pay to: {}", cut(&if name.is_empty() { to.clone() } else { format!("{name} ({to})") }, 120));
+        if !amount.is_empty() {
+            text.push_str(&format!("\nAmount: {amount}"));
+        }
+        text.push_str("\nCodes that ask you to pay are used in scams: check who you are paying before you confirm in your payment app.");
+        return made("QR code: payment request", text, vec![copy("Copy account", &to)]);
+    }
+    if ["javascript:", "data:", "vbscript:", "file:", "blob:"].iter().any(|s| lower.starts_with(s)) {
+        let what = if lower.starts_with("file:") { "It points at a file on a computer, not a website." } else { "It holds a script or a page of its own, not a website address." };
+        return made("QR code: do not open", format!("{what} Real codes for shops and menus do not do this.\nIt says: {}", cut(t, 200)), vec![copy("Copy", t)]);
+    }
+    // "name:" or "name://" followed by something: another program's link.
+    if let Some((scheme, _)) = t.split_once(':') {
+        if (2..=24).contains(&scheme.len()) && scheme.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')) && !t.contains(char::is_whitespace) {
+            return made("QR code: link for another app", format!("It would open an app ({scheme}), not a website.\nIt says: {}\nOnly use it if you know which app it is for.", cut(t, 200)), vec![copy("Copy", t)]);
+        }
+    }
+    made("QR code: text", format!("It says: {}\nIt is only words. Be careful with any that ask you to pay, call, message or sign in.", cut(t, 300)), vec![copy("Copy", t)])
 }
 
 /// The code as a picture, black on white with the quiet border cameras need.
@@ -731,6 +1018,124 @@ mod tests {
         }
         assert_eq!(repair(&mut block, 10), Some(()));
         assert_eq!(block, good);
+    }
+
+    /// A picture with the light and the quality of a real screen or photo: a shadow across it, soft
+    /// edges and noise. `squares` pixels to a module, `fade` the darkest the shadow makes the page.
+    fn messy(grid: &Grid, squares: usize, fade: f64, blur: bool) -> (Vec<u8>, usize) {
+        let (clean, side) = picture(grid, squares, 0);
+        let mut out = clean.clone();
+        if blur {
+            // Each point becomes the average of its neighbours.
+            for y in 1..side - 1 {
+                for x in 1..side - 1 {
+                    let mut sum = 0u32;
+                    for (dx, dy) in [(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1), (0, 2), (1, 2), (2, 2)] {
+                        sum += u32::from(clean[(y + dy - 1) * side + x + dx - 1]);
+                    }
+                    out[y * side + x] = (sum / 9) as u8;
+                }
+            }
+        }
+        let mut noise = 12345u32;
+        for y in 0..side {
+            for x in 0..side {
+                noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let light = 1.0 - fade * (x as f64 / side as f64);
+                let n = f64::from((noise >> 16) as u8 % 17) - 8.0;
+                out[y * side + x] = (f64::from(out[y * side + x]) * light + n).clamp(0.0, 255.0) as u8;
+            }
+        }
+        (out, side)
+    }
+
+    #[test]
+    fn codes_in_uneven_light_and_small_soft_pictures_are_read() {
+        let text = "https://example.com/menu?table=12";
+        let grid = encode(text.as_bytes()).unwrap();
+        // A shadow that makes one side of the page almost as dark as the code is on the other.
+        let (p, side) = messy(&grid, 6, 0.62, false);
+        assert_eq!(read(&p, side, side).as_deref(), Some(text), "shadow");
+        // One cut for the whole picture (how it was read before) cannot do this one: it is why the
+        // cut that follows the light exists.
+        let (low, high) = p.iter().fold((255u8, 0u8), |(l, h), v| (l.min(*v), h.max(*v)));
+        let middle = ((u16::from(low) + u16::from(high)) / 2) as u8;
+        assert_eq!(read_either(p.iter().map(|v| *v < middle).collect(), side, side), None, "the plain cut fails here");
+        // Two pixels to a square and noisy: a thumbnail.
+        let (p, side) = messy(&grid, 2, 0.0, false);
+        assert_eq!(read(&p, side, side).as_deref(), Some(text), "small");
+        // Softened, as a photo of a screen is.
+        let (p, side) = messy(&grid, 4, 0.0, true);
+        assert_eq!(read(&p, side, side).as_deref(), Some(text), "soft");
+        // Both at once.
+        let (p, side) = messy(&grid, 3, 0.5, true);
+        assert_eq!(read(&p, side, side).as_deref(), Some(text), "shadow, soft");
+        // A page with writing and no code is not mistaken for one.
+        let (mut page, side) = (vec![255u8; 300 * 300], 300);
+        for y in (20..280).step_by(9) {
+            for x in 20..(60 + (y * 7) % 200) {
+                page[y * side + x] = 0;
+            }
+        }
+        assert_eq!(read(&page, side, side), None);
+    }
+
+    #[test]
+    fn plain_addresses_are_found_in_codes() {
+        assert_eq!(as_address("www.shop.com/sale").as_deref(), Some("https://www.shop.com/sale"));
+        assert_eq!(as_address("shop.com").as_deref(), Some("https://shop.com"));
+        assert_eq!(as_address("menu.cafe.ph/table/3").as_deref(), Some("https://menu.cafe.ph/table/3"));
+        for no in ["hello world.com", "report.pdf", "me@shop.com", "https://a.io", "12:30", "just words", "a.b", "tel:+639171234567", ""] {
+            assert_eq!(as_address(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn other_codes_are_explained_in_plain_words() {
+        // Wi-Fi: the name and the password are taken out, with escaped characters.
+        let d = describe(r"WIFI:T:WPA;S:Cafe\;Guest;P:pass\:word;H:true;;");
+        assert!(d.title.contains("Wi-Fi") && d.text.contains("Cafe;Guest") && d.text.contains("hidden") && d.text.contains("fake network"), "{}", d.text);
+        assert!(!d.text.contains("pass:word"), "the password is not shown");
+        assert_eq!(d.copies[0], ("Copy password".to_string(), "pass:word".to_string()));
+        // An open network is called what it is.
+        let open = describe("WIFI:T:nopass;S:Airport Free;;");
+        assert!(open.text.contains("Open: no password") && open.text.contains("anyone nearby"));
+        // Two-step keys never show their secret.
+        let otp = describe("otpauth://totp/Bank:me@x.com?secret=JBSWY3DPEHPK3PXP&issuer=Bank");
+        assert!(otp.title.contains("two-step") && !otp.text.contains("JBSWY3DPEHPK3PXP") && otp.text.contains("Bank") && otp.copies.is_empty());
+        // Payments and coins carry a warning.
+        assert!(describe("bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.5").text.contains("never be taken back"));
+        let upi = describe("upi://pay?pa=shop@bank&pn=Corner%20Shop&am=250");
+        assert!(upi.text.contains("Corner Shop") && upi.text.contains("250"));
+        // Scripts and files are called dangerous.
+        assert!(describe("javascript:alert(1)").title.contains("do not open"));
+        assert!(describe("data:text/html;base64,PGgxPg==").title.contains("do not open"));
+        // Calls, texts, mail, places, contacts.
+        assert!(describe("tel:+639171234567").text.contains("+639171234567"));
+        let sms = describe("smsto:12345:STOP ALL");
+        assert!(sms.text.contains("To: 12345") && sms.text.contains("Message: STOP ALL"));
+        let mail = describe("mailto:help@shop.com?subject=Hi%20there");
+        assert!(mail.text.contains("To: help@shop.com") && mail.text.contains("Subject: Hi there"));
+        assert!(describe("geo:14.5995,120.9842").text.contains("14.5995,120.9842"));
+        let card = describe("BEGIN:VCARD\nVERSION:3.0\nFN:Ana Cruz\nTEL;TYPE=CELL:+639170000000\nEMAIL:ana@x.com\nEND:VCARD");
+        assert!(card.text.contains("Ana Cruz") && card.copies.len() == 2);
+        assert!(describe("BEGIN:VEVENT\nSUMMARY:Party\nDTSTART:20261224T180000\nEND:VEVENT").text.contains("Party"));
+        // Another app's link, and plain words.
+        assert!(describe("market://details?id=com.x").title.contains("another app"));
+        assert_eq!(describe("table 12").title, "QR code: text");
+        // Very long text is cut for the card.
+        assert!(describe(&"x ".repeat(2000)).text.chars().count() < 400);
+    }
+
+    /// Writes a code as rows of 0 and 1, to be drawn into test pictures:
+    /// `THOREN_QR_TEXT=https://a.io THOREN_QR_OUT=C:\code.txt cargo test -p thoren-browser dump_a_code -- --ignored`
+    #[test]
+    #[ignore = "makes a file for picture tests"]
+    fn dump_a_code() {
+        let (text, out) = (std::env::var("THOREN_QR_TEXT").unwrap(), std::env::var("THOREN_QR_OUT").unwrap());
+        let grid = encode(text.as_bytes()).unwrap();
+        let rows: Vec<String> = (0..grid.size).map(|y| (0..grid.size).map(|x| if grid.dark[y * grid.size + x] { '1' } else { '0' }).collect()).collect();
+        std::fs::write(out, rows.join("\n")).unwrap();
     }
 
     /// The published number of data words at the other levels: checks their tables.

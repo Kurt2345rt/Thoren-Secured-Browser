@@ -1,7 +1,7 @@
 //! The basic helper's conversation: a small classifier that learns from example sentences on this
 //! PC, so it still understands a sentence that is typed wrong. It is not a chat model: it works out
-//! which of the things it knows you meant, and answers with one of several replies. You can also
-//! teach it your own ("when i say gg say good game"). Nothing is sent anywhere.
+//! which of the things it knows you meant, and answers with one of several replies. What you teach
+//! it yourself is in teach.rs. Nothing is sent anywhere.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
@@ -22,7 +22,9 @@ macro_rules! intent {
 const INTENTS: &[Intent] = &[
     intent!("greet", ["hi", "hello", "hey", "hello there", "hi there", "hey there", "yo", "hiya", "good day", "hello thoren", "hi thoren", "heya", "howdy", "sup", "kumusta", "hi ai"],
         ["Hello, {name}! What can I do for you?", "Hey {name}! Good to see you.", "Hi {name}! What are we doing today?", "Hello hello! Ready when you are, {name}.", "Hey! I was just here, guarding your tabs.", "Hi {name}! Ask me something, or try \"help\"."]),
-    intent!("how_are_you", ["how are you", "how are you doing", "how is it going", "how have you been", "are you ok", "are you okay", "how do you feel", "hows your day", "how are things", "kamusta ka"],
+    intent!("improved", ["are you now better", "are you better now", "are you smarter now", "did you improve", "have you improved", "are you updated", "are you better than before", "you are better now"],
+        ["A bit: I follow on from what you asked, and you can teach me. Press Teach under any answer.", "Better than before. Tell me \"when i say ... say ...\", or \"that is wrong\" when I miss, and I remember."]),
+    intent!("how_are_you", ["how are you", "are you fine", "are you sure you are fine", "are you alright", "are you good", "you good", "how are you doing", "how is it going", "how have you been", "are you ok", "are you okay", "how do you feel", "hows your day", "how are things", "kamusta ka"],
         ["Running smooth and ad-free, thanks. How about you, {name}?", "Pretty good: zero pop-ups in my life today. You?", "All systems happy. How is your day going?", "I am a small program, so: excellent. How are you?", "Great! I just finished counting your tabs. You okay?"]),
     intent!("good_morning", ["good morning", "morning", "good mornin", "gm", "magandang umaga", "morning thoren"],
         ["Good morning, {name}! Water first, then tabs.", "Morning! A fresh day and a fresh history.", "Good morning! What is first on the list?", "Morning, {name}. Did you sleep well?"]),
@@ -246,7 +248,7 @@ pub fn words(text: &str) -> Vec<String> {
 }
 
 /// Letters to change, add, drop or swap to get from one word to the other.
-fn distance(a: &str, b: &str) -> usize {
+pub(crate) fn distance(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for (i, row) in d.iter_mut().enumerate() {
@@ -373,29 +375,6 @@ pub fn crisis(text: &str) -> bool {
 }
 
 pub const CRISIS_REPLY: &str = "I am really sorry you are feeling this way. You deserve help from a person, right now if you can.\n• If you are in danger, call your local emergency number (911 in the Philippines and the US).\n• Philippines: NCMH Crisis Line 1553, or 0917 899 8727.\n• US: call or text 988.\nPlease also tell someone you trust that you are not okay. You do not have to explain everything.";
-
-/// "when i say gg say good game": the two parts.
-pub fn lesson(typed: &str) -> Option<(String, String)> {
-    let lower = typed.to_lowercase();
-    let lead = ["when i say ", "if i say ", "whenever i say "].iter().find(|l| lower.starts_with(**l))?;
-    let rest = typed.get(lead.len()..)?;
-    let rest_lower = rest.to_lowercase();
-    let (at, between) = [", say ", " say ", ", reply ", " reply ", " you say ", ", answer ", " answer "].iter().find_map(|w| rest_lower.find(w).map(|at| (at, *w)))?;
-    let (heard, answer) = (rest.get(..at)?.trim().trim_matches(['"', ',']), rest.get(at + between.len()..)?.trim().trim_matches('"'));
-    (!heard.is_empty() && !answer.is_empty() && heard.chars().count() <= 100 && answer.chars().count() <= 300).then(|| (heard.to_string(), answer.to_string()))
-}
-
-/// Your own answer for this, when you have taught one that fits.
-pub fn taught<'a>(typed: &str, lessons: &'a [(String, String)]) -> Option<&'a str> {
-    let said = words(typed);
-    let said_fixed = mended(&said);
-    lessons.iter().rev().find(|(heard, _)| {
-        let want = words(heard);
-        // The same words, give or take a slip in one of them.
-        want == said || want == said_fixed || (want.len() == said.len() && want.iter().zip(&said).all(|(a, b)| distance(a, b) <= usize::from(a.chars().count() >= 4)))
-    })
-    .map(|(_, answer)| answer.as_str())
-}
 
 /// What is kept between messages.
 #[derive(Default)]
@@ -531,16 +510,6 @@ mod tests {
         for typed in ["how to kill a process", "suicide squad movie", "my battery died", "i am dying of laughter"] {
             assert!(!crisis(typed), "{typed}");
         }
-    }
-
-    #[test]
-    fn it_can_be_taught() {
-        assert_eq!(lesson("when i say gg say good game"), Some(("gg".into(), "good game".into())));
-        assert_eq!(lesson("If I say Where Are My Keys, reply Check the fridge"), Some(("Where Are My Keys".into(), "Check the fridge".into())));
-        assert_eq!(lesson("when i say hello"), None);
-        let lessons = vec![("where are my keys".to_string(), "Check the fridge".to_string())];
-        assert_eq!(taught("wher are my keys?", &lessons), Some("Check the fridge"));
-        assert_eq!(taught("where is my phone", &lessons), None);
     }
 
     #[test]

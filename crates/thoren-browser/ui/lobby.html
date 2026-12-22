@@ -113,7 +113,6 @@ button.face:hover em, button.face:focus-visible em { opacity: 1; }
 .person small { position: absolute; top: 12px; left: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
 .add .face { background: transparent; border: 2px dashed var(--line); color: var(--muted); box-shadow: none; }
 label.ask { display: inline-flex; align-items: center; gap: 9px; margin-top: 30px; color: var(--sub); cursor: pointer; }
-label.ask input { width: 16px; height: 16px; accent-color: var(--accent); }
 footer { position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px 18px; min-height: 76px; }
 footer > * { min-width: 190px; }
 footer:not(:empty) { display: grid; grid-template-columns: 1fr auto 1fr; }
@@ -397,7 +396,7 @@ function people() {
   return '<h1>' + words(manage ? 'Your profiles' : 'Who is browsing?', []) + '</h1><p class="lead">Each profile has its own history, bookmarks, sign-ins and settings.</p><div class="cards">' +
     S.people.map((p) => '<div class="card person">' + (p.open ? '<small title="Open now"></small>' : '') + (p.kid ? '<i class="badge">KIDS</i>' : '') + '<button class="pick" data-pick="' + p.id + '" title="Browse as ' + esc(p.name) + '">' + face({ name: p.name, colour: p.colour, url: p.picture }, 92) + '<span class="who">' + esc(p.name) + '</span></button><button class="icon edit" data-edit="' + p.id + '" title="Edit">' + PEN + '</button></div>').join('') +
     (S.people.length < S.most ? '<div class="card person add"><button class="pick" data-add>' + '<span class="face" style="--size:92px">' + PLUS + '</span><span class="who">Add profile</span></button></div>' : '') +
-    '</div><div>' + (S.people.length > 1 ? '<label class="ask"><input type="checkbox" id="ask"' + (S.ask ? ' checked' : '') + '>Ask who is browsing when Thoren starts</label>' : '') + '</div>';
+    '</div><div>' + (S.people.length > 1 ? '<label class="ask"><span class="swc"><input type="checkbox" id="ask"' + (S.ask ? ' checked' : '') + '><i></i></span>Ask who is browsing when Thoren starts</label>' : '') + '</div>';
 }
 
 /* The rules of a kids profile. */
@@ -636,5 +635,7 @@ window.lobby = (state, said) => {
 
 post({ cmd: 'ready' });
 </script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.swc');</script>
 </body>
 </html>

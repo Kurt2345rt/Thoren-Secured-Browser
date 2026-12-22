@@ -121,6 +121,10 @@ impl Page {
     fn mine(&self) -> Option<&WebView> {
         self.own.as_ref().or_else(|| self.home.as_ref().filter(|(id, h)| h.owner() == *id).map(|(_, h)| h.view()))
     }
+    /// The view this tab is showing through now: its own, or the shared new tab page it holds.
+    pub(crate) fn shown(&self) -> Option<&WebView> {
+        self.mine()
+    }
     /// A page of its own.
     pub fn get(&self) -> Option<&WebView> {
         self.own.as_ref()
@@ -220,7 +224,10 @@ impl App {
         let (proxy_nav, who_nav) = (self.proxy.clone(), owner.clone());
         let (proxy_drop, who_drop) = (self.proxy.clone(), owner.clone());
         let bounds = self.content_rect();
-        let bg = self.bg();
+        let mut bg = self.bg();
+        if self.settings.b("glass") {
+            bg.3 = 0;
+        }
         let view = wry::WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_url(crate::NEWTAB)
             .with_bounds(bounds)
@@ -309,6 +316,7 @@ impl App {
         let front = self.active;
         if self.tab_index(front).is_some_and(|i| self.tabs[i].view.is_home()) && home.claim(front) {
             let _ = home.view().evaluate_script("window.__ntReset && __ntReset()");
+            self.page_sizes.home_moved();
         }
         let extra: Vec<u32> = self.tabs.iter().filter(|t| t.view.is_home() && t.id != home.owner() && self.page_visible(t.id)).map(|t| t.id).collect();
         for id in extra {

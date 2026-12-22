@@ -17,9 +17,9 @@ use crate::brain;
 
 /// Where Ollama answers. Any other address is a test's stand-in, and nothing is started for it.
 const HOME: &str = "http://127.0.0.1:11434";
-/// How long it stays after an answer: long enough for one that follows at once. A model takes a
-/// gigabyte or more of memory, so it is not kept waiting.
-pub const LINGER: Duration = Duration::from_secs(10);
+/// How long it stays after an answer, so that the next question of a chat is answered at once. It
+/// goes sooner when the panel is closed, Thoren is left for something else or a game starts.
+pub const LINGER: Duration = Duration::from_secs(120);
 
 /// The Ollama that Thoren started.
 struct Ours {
@@ -133,6 +133,13 @@ fn start(state: &mut State, program: &Path) -> bool {
     stop(state);
     let mut command = Command::new(program);
     command.arg("serve").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // Half the memory for what it keeps of the conversation, one model at a time, one question at a
+    // time. A setting of the user's own wins.
+    for (name, value) in [("OLLAMA_FLASH_ATTENTION", "1"), ("OLLAMA_KV_CACHE_TYPE", "q8_0"), ("OLLAMA_NUM_PARALLEL", "1"), ("OLLAMA_MAX_LOADED_MODELS", "1")] {
+        if std::env::var_os(name).is_none() {
+            command.env(name, value);
+        }
+    }
     // Outside the browser's own job: gaming mode's limits are for pages.
     let Ok(child) = command.creation_flags(NO_WINDOW | BREAKAWAY).spawn().or_else(|_| command.creation_flags(NO_WINDOW).spawn()) else { return false };
     let job = tie(&child);
@@ -183,6 +190,15 @@ fn watch() {
 /// The AI panel was closed: nothing is left to wait for.
 pub fn panel_closed() {
     state().until = Some(Instant::now());
+}
+
+/// Nobody is chatting just now: it goes within this long, unless a question comes.
+pub fn hurry(within: Duration) {
+    let mut state = state();
+    let soon = Instant::now() + within;
+    if state.until.is_some_and(|t| t > soon) {
+        state.until = Some(soon);
+    }
 }
 
 /// An answer or a download is under way.

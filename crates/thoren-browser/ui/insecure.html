@@ -14,7 +14,6 @@ html, body { overflow: auto; }
   <div class="actions"><button class="btn primary" id="back">Go back</button><button class="btn" id="go">Continue to the site</button></div>
 </main>
 <script>
-window.__theme=()=>{document.getElementById('themecss').href='/theme.css?'+Date.now()};
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const u = new URLSearchParams(location.search).get('u') || '';
 let host = u; try { host = new URL(u).host; } catch (e) {}

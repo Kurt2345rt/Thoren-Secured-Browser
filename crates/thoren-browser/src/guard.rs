@@ -370,6 +370,7 @@ impl Upgrades {
 /// Must be attached before the tab loads its first page.
 pub fn watch_navigation(core: &ICoreWebView2, id: u32, shared: Arc<Shared>, nav: Arc<NavShared>, proxy: EventLoopProxy<Ev>) {
     let (n1, n2) = (nav.clone(), nav);
+    let moved = proxy.clone();
     let starting = NavigationStartingEventHandler::create(Box::new(move |_, args: Option<ICoreWebView2NavigationStartingEventArgs>| {
         let Some(args) = args else { return Ok(()) };
         unsafe {
@@ -411,6 +412,7 @@ pub fn watch_navigation(core: &ICoreWebView2, id: u32, shared: Arc<Shared>, nav:
         Ok(())
     }));
     let changed = SourceChangedEventHandler::create(Box::new(move |sender: Option<ICoreWebView2>, _| {
+        let _ = moved.send_event(Ev::Shown(id));
         let Some(sender) = sender else { return Ok(()) };
         let mut uri = PWSTR::null();
         unsafe { sender.Source(&mut uri)? };

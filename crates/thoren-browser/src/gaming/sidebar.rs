@@ -43,6 +43,11 @@ const KEYS: &[&str] = &["gx_perf", "gx_perf_fps", "gx_perf_res", "gx_auto_tune",
 const SOUNDS: &[(&str, &str)] = &[("soft", "Soft"), ("clicky", "Clicky"), ("thock", "Thock"), ("blue", "Blue switch"), ("typewriter", "Typewriter"), ("bubble", "Bubble"), ("wood", "Wood"), ("arcade", "Arcade"), ("cream", "Cream"), ("linear", "Linear"), ("glass", "Glass"), ("marble", "Marble"), ("droplet", "Droplet"), ("kalimba", "Kalimba"), ("bamboo", "Bamboo")];
 /// Width of the icon strip, height of a panel's title row, and the edge that resizes an app panel.
 const RAIL: f64 = 48.0;
+/// The same as a wide list with names.
+const WIDE: f64 = 212.0;
+const FLOAT: f64 = 62.0;
+/// How long the sidebar takes to slide from one width to another, in seconds.
+const RAIL_SLIDE: f64 = 0.26;
 /// What stays visible of a hidden strip.
 const TUCK: f64 = 6.0;
 const HEADER: f64 = 44.0;
@@ -185,10 +190,58 @@ impl App {
         }
     }
 
+    /// How wide the strip is for the style picked.
+    fn rail_full(&self) -> f64 {
+        match self.settings.s("side_style") {
+            "labels" => 76.0,
+            "names" | "grid" => WIDE,
+            "float" => FLOAT,
+            _ => RAIL,
+        }
+    }
+
+    /// How wide the strip is. While it slides, pages are already where they will end up.
+    pub(crate) fn rail_w(&self) -> f64 {
+        self.rail_full()
+    }
+
+    /// Another style was picked: the strip slides to its new width from `from`. The slide is drawn
+    /// by the sidebar's own page, as smoothly as the screen can show it; Windows moves the views
+    /// only once, to a sidebar view wide enough for both widths until the slide is over.
+    pub(crate) fn slide_rail(&mut self, from: f64) {
+        let to = self.rail_full();
+        // Not with a panel open, for the floating card, while the strip is tucked away, or while the
+        // whole sidebar is still coming in or going out.
+        let plain = !self.gx.side.open && self.gx.side_anim.is_none() && self.settings.s("side_style") != "float" && from != FLOAT && !(self.tucked() && self.gx.side.hidden > 0.0);
+        if !self.settings.b("animations") || !self.side_shown() || !plain || (to - from).abs() <= 1.0 {
+            return;
+        }
+        self.gx.rail_slides += 1;
+        self.gx.rail_anim = Some((Instant::now(), from));
+        // The new tab page is moved and resized once; its content glides there with the strip.
+        // On the right the page's left edge stays where it is.
+        let moved = if self.side_right() { 0.0 } else { (to - from) * self.window.scale_factor() };
+        if let Some(t) = self.active_tab().filter(|t| t.view.is_home()) {
+            let _ = t.view.evaluate_script(&format!("window.__ntGlide && __ntGlide({moved},{})", RAIL_SLIDE * 1000.0));
+        }
+        self.layout();
+        self.push_side();
+    }
+
+    pub(crate) fn step_rail(&mut self) {
+        let Some((since, _)) = self.gx.rail_anim else { return };
+        // A little longer than the slide, so the view narrows only after the page has finished.
+        if since.elapsed().as_secs_f64() >= RAIL_SLIDE + 0.09 {
+            self.gx.rail_anim = None;
+            self.layout();
+            self.page_sizes.home_moved();
+        }
+    }
+
     fn panel_w(&self) -> f64 {
         let w = self.size().0;
         if is_app(&self.gx.side.panel) {
-            (self.settings.n("gx_panel_width") as f64).min(w - RAIL - 200.0).max(300.0)
+            (self.settings.n("gx_panel_width") as f64).min(w - self.rail_w() - 200.0).max(300.0)
         } else if w < 1000.0 {
             264.0
         } else {
@@ -209,24 +262,39 @@ impl App {
     /// How wide the sidebar is right now.
     fn side_width(&self) -> f64 {
         if self.tucked() {
-            return RAIL - (RAIL - TUCK) * self.gx.side.hidden;
+            return self.rail_w() - (self.rail_w() - TUCK) * self.gx.side.hidden;
         }
         let at = self.gx.side.at;
-        let width = RAIL * at.min(1.0) + self.panel_w() * (at - 1.0).max(0.0);
+        let width = self.rail_w() * at.min(1.0) + self.panel_w() * (at - 1.0).max(0.0);
         // In a narrow window a docked panel steps aside while the right-hand panel is open.
-        let crowded = !self.floating() && self.drawer_shown() && self.size().0 - RAIL - self.panel_w() - self.drawer_w() < 360.0;
-        if crowded { width.min(RAIL) } else { width }
+        let crowded = !self.floating() && self.drawer_shown() && self.size().0 - self.rail_w() - self.panel_w() - self.drawer_w() < 360.0;
+        if crowded { width.min(self.rail_w()) } else { width }
     }
 
     /// How far the page starts from the left edge: a floating panel does not move it past the icon
     /// strip.
     pub(crate) fn left_w(&self) -> f64 {
+        if self.side_right() { 0.0 } else { self.taken_w() }
+    }
+
+    /// The sidebar is on the right edge of the window rather than the left.
+    pub(crate) fn side_right(&self) -> bool {
+        self.settings.b("side_right")
+    }
+
+    /// How far the pages stop short of the right edge because of the sidebar.
+    pub(crate) fn right_w(&self) -> f64 {
+        if self.side_right() { self.taken_w() } else { 0.0 }
+    }
+
+    /// The room the sidebar takes from the pages, whichever edge it is on.
+    fn taken_w(&self) -> f64 {
         if !self.side_shown() {
             0.0
         } else if self.tucked() {
             self.side_width()
         } else if self.floating() {
-            self.side_width().min(RAIL)
+            self.side_width().min(self.rail_w())
         } else {
             self.side_width()
         }
@@ -240,13 +308,18 @@ impl App {
         }
     }
 
+    pub(crate) fn side_view(&self) -> Option<&wry::WebView> {
+        self.gx.side.view.as_ref()
+    }
+
     fn ensure_side(&mut self) {
         if self.gx.side.view.is_some() {
             return;
         }
         let (w, h) = self.size();
-        let bg = self.bg();
-        if let Ok(v) = self.ui_view("https://thoren.gaming/", rect(-w, h, 10.0, 10.0), Ev::Side, bg) {
+        // Clear behind, so what is under the view shows where the strip does not reach as it slides.
+        let (r, g, b, _) = self.frame_bg();
+        if let Ok(v) = self.ui_view("https://thoren.gaming/", rect(-w, h, 10.0, 10.0), Ev::Side, (r, g, b, 0)) {
             let _ = v.set_visible(false);
             windows_host::watch_focus(&v.controller(), self.proxy.clone());
             self.gx.side.view = Some(v);
@@ -283,11 +356,19 @@ impl App {
         let Some(v) = &self.gx.side.view else { return };
         let shown = self.side_shown();
         let (_, h) = self.size();
-        let (e, top) = (self.edge(), self.page_top());
+        let (e, top, bottom) = (self.edge(), self.page_top(), self.page_bottom());
+        let (right, win_w) = (self.side_right(), self.size().0);
+        // From the left, past the full-height tab sidebar when there is one.
+        let left = e + self.side_room();
+        let rail = self.rail_w();
         let w = if shown { self.side_width() } else { 0.0 };
         if shown {
-            // Narrower than the strip it slides in from the left; wider, the panel is uncovered.
-            let _ = v.set_bounds(rect(e - (RAIL - w).max(0.0), e + top, w.max(RAIL), h - 2.0 * e - top));
+            // Wider than the strip, the panel is uncovered.
+            let sliding = self.gx.rail_anim.map_or(0.0, |(_, from)| from);
+            let wide = w.max(rail).max(sliding);
+            // Narrower than the strip, it hangs out past its own edge of the window.
+            let x = if right { win_w - e + (rail - w).max(0.0) - wide } else { left - (rail - w).max(0.0) };
+            let _ = v.set_bounds(rect(x, e + top, wide, h - 2.0 * e - top - bottom));
         }
         let _ = v.set_visible(shown);
         if shown {
@@ -295,10 +376,11 @@ impl App {
         }
         // The open app covers its panel, below the title row.
         for (id, t) in &self.gx.side.apps {
-            let width = w - RAIL - HANDLE;
+            let width = w - rail - HANDLE;
             let show = shown && self.gx.side.open && self.gx.side.panel == *id && self.gx.side.at >= 1.999 && width > 100.0;
             if show {
-                let _ = t.view.set_bounds(rect(e + RAIL, e + top + HEADER, width, h - 2.0 * e - top - HEADER));
+                let x = if right { win_w - e - w + HANDLE } else { left + rail };
+                let _ = t.view.set_bounds(rect(x, e + top + HEADER, width, h - 2.0 * e - top - bottom - HEADER));
             }
             let _ = t.view.set_visible(show);
             if show {
@@ -328,6 +410,7 @@ impl App {
             self.move_pages();
             self.layout_column();
             self.layout_side();
+            self.raise_column();
         }
     }
 
@@ -366,6 +449,7 @@ impl App {
             self.move_pages();
             self.layout_column();
             self.layout_side();
+            self.raise_column();
         }
     }
 
@@ -639,7 +723,11 @@ impl App {
     /// A choice made in the strip's menu: saved and shown at once, without redoing every setting
     /// (which made the open menu and the pages flicker with each tick).
     fn side_choice(&mut self, key: &str, value: &Value) {
+        let from = self.rail_w();
         if self.settings.set_any(key, value) {
+            if key == "side_style" {
+                self.slide_rail(from);
+            }
             self.drop_hidden_apps();
             self.refresh_pages(); // saves, lays out, and lets an open new tab or Settings page follow
             self.push_side();
@@ -694,7 +782,15 @@ impl App {
         items.push(item("gx-hide", "", "Hide sidebar", ""));
         let (e, top) = (self.edge(), self.top_h());
         // Beside the strip of icons, never over it.
-        self.show_menu(items, e + x.max(RAIL + 4.0), e + top + y);
+        let at = if self.side_right() {
+            // Beside the strip on its page side, growing towards the middle of the window.
+            let win_w = self.size().0;
+            let view_x = win_w - e - self.side_width().max(self.rail_w());
+            (view_x + x - 244.0).min(win_w - e - self.rail_w() - 248.0)
+        } else {
+            e + self.side_room() + x.max(self.rail_w() + 4.0)
+        };
+        self.show_menu(items, at, e + top + y);
         self.opened("sidemenu");
     }
 
@@ -822,6 +918,15 @@ impl App {
             "off" if !self.gaming_on() => self.change_setting("side_on", &json!(false)),
             "off" | "toggle" => self.toggle_gaming(),
             "panel" => self.open_panel(&s("name")),
+            // The arrow at the top: icons only, or with names.
+            "wide" => {
+                // The arrow goes between the wide and the narrow style last used.
+                let (now, other) = (self.settings.s("side_style").to_string(), self.settings.s("side_swap").to_string());
+                let wide = |style: &str| matches!(style, "names" | "grid");
+                let to = if wide(&other) != wide(&now) { other } else if wide(&now) { "icons".into() } else { "names".into() };
+                self.settings.set_any("side_swap", &json!(now));
+                self.side_choice("side_style", &json!(to));
+            }
             // The Home panel's search box: an address or words, as in the address bar.
             "home-go" => {
                 let target = self.suggestion_for(&s("text"));
@@ -1066,7 +1171,9 @@ impl App {
         let muted: Vec<&str> = side.apps.iter().filter(|(_, t)| t.muted).map(|(a, _)| a.as_str()).collect();
         let sites: Vec<Value> = self.settings.side_sites.iter().map(|s| json!({"id": format!("{OWN}{}", s.url), "title": s.title, "url": s.url, "icon": crate::icons::address(&s.url)})).collect();
         let data = json!({
-            "sounds": SOUNDS, "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(),
+            "sounds": SOUNDS, "unread": unread, "muted": muted, "sites": sites, "canAddPage": self.page_to_add().is_some(), "style": self.settings.s("side_style"), "motion": self.settings.b("animations"),
+            "right": self.side_right(),
+            "slide": self.gx.rail_anim.map(|(_, from)| json!({"id": self.gx.rail_slides, "from": from, "to": self.rail_full(), "ms": (RAIL_SLIDE * 1000.0) as u32})),
             "open": side.open, "tucked": self.tucked() && !side.peek, "panel": side.panel, "app": app, "width": self.panel_w(),
             "loaded": loaded, "muteAll": side.mute_all, "wallpaper": wallpaper::version(),
             "gaming": self.gaming_on(), "auto": self.gx.game.is_some(), "limiting": self.limiting(), "canCap": crate::limits::can_cap(),

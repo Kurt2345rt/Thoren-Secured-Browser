@@ -8,6 +8,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde_json::{json, Value};
 use thoren_core::web;
 use webview2_com::CallDevToolsProtocolMethodCompletedHandler;
+use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2;
 use windows::core::HSTRING;
 
 use crate::{shields, store, App};
@@ -199,38 +200,68 @@ impl App {
         self.push_state();
     }
 
-    /// The certificate of the page in front, shown in Windows' own certificate window.
+    /// The certificate of a tab's site, shown in Windows' own certificate window.
     pub(crate) fn show_certificate(&mut self, id: u32) {
         let Some(i) = self.tab_index(id) else { return };
         let Ok(address) = url::Url::parse(&self.tabs[i].url) else { return };
         if address.scheme() != "https" {
             return self.ask_bar("No certificate", "This page is not on an encrypted connection, so it has no certificate.", &[("close", "OK")]);
         }
+        let Some(core) = self.tabs[i].view.webview() else { return self.no_certificate() };
         let origin = address.origin().ascii_serialization();
-        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, answer: String| {
-            let first = serde_json::from_str::<Value>(&answer).ok().and_then(|v| v["tableNames"][0].as_str().map(str::to_string));
-            if let (Ok(()), Some(Some(der))) = (result, first.map(|c| unbase64(&c))) {
-                let file = std::env::temp_dir().join("thoren-site-certificate.cer");
-                if std::fs::write(&file, der).is_ok() {
-                    // Windows' viewer: it shows who it was issued to, by whom, and until when.
-                    let _ = std::process::Command::new("rundll32.exe").arg("cryptext.dll,CryptExtOpenCER").arg(&file).spawn();
-                }
-            }
-            Ok(())
-        }));
-        let args = json!({ "origin": origin }).to_string();
-        unsafe {
-            if let Some(core) = self.tabs[i].view.webview() {
-                let _ = core.CallDevToolsProtocolMethod(&HSTRING::from("Network.getCertificate"), &HSTRING::from(args), &done);
-            }
-        }
+        let proxy = self.proxy.clone();
+        // The engine only keeps a site's certificate while it is watching the traffic. So it is asked
+        // to watch, one small file of the site is asked for again, and then it has the certificate.
+        let (c1, c2, c3) = (core.clone(), core.clone(), core.clone());
+        devtools(&core, "Network.enable", json!({}), move |_| {
+            devtools(&c1, "Runtime.evaluate", json!({"expression": ASK_AGAIN, "awaitPromise": true}), move |_| {
+                devtools(&c2, "Network.getCertificate", json!({ "origin": origin }), move |answer| {
+                    devtools(&c3, "Network.disable", json!({}), |_| {});
+                    let first = serde_json::from_str::<Value>(&answer).ok().and_then(|v| v["tableNames"][0].as_str().map(str::to_string));
+                    let file = std::env::temp_dir().join("thoren-site-certificate.cer");
+                    let written = first.and_then(|c| unbase64(&c)).is_some_and(|der| std::fs::write(&file, der).is_ok());
+                    if written {
+                        // Windows' viewer: it shows who it was issued to, by whom, and until when.
+                        let _ = std::process::Command::new("rundll32.exe").arg("cryptext.dll,CryptExtOpenCER").arg(&file).spawn();
+                    } else {
+                        let _ = proxy.send_event(crate::Ev::NoCertificate);
+                    }
+                });
+            });
+        });
+    }
+
+    pub(crate) fn no_certificate(&mut self) {
+        self.ask_bar("Could not get the certificate", "Reload that page, then press View certificate again.", &[("close", "OK")]);
     }
 }
 
-/// Windows' list of the certificates this PC trusts.
+/// Asks the site for one small file, past the cache. A page's own rules may forbid one way of
+/// asking, so a picture is tried as well. Never waits longer than a few seconds.
+const ASK_AGAIN: &str = "Promise.race([fetch(location.origin + '/favicon.ico', {cache: 'reload'}).catch(() => new Promise((done) => { const i = new Image(); i.onload = i.onerror = done; i.src = location.origin + '/favicon.ico?thoren=' + Date.now(); })), new Promise((done) => setTimeout(done, 4000))]).then(() => 1)";
+
+/// One command to the engine's developer protocol, and what to do with its answer.
+fn devtools(core: &ICoreWebView2, method: &str, args: Value, then: impl FnOnce(String) + 'static) {
+    let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |_, answer: String| {
+        then(answer);
+        Ok(())
+    }));
+    unsafe {
+        let _ = core.CallDevToolsProtocolMethod(&HSTRING::from(method), &HSTRING::from(args.to_string()), &done);
+    }
+}
+
+/// Windows' list of the certificates this PC trusts. It asks for permission first, so it is opened
+/// the way Explorer opens it: starting it directly fails without a word on an administrator account.
 pub fn open_certificate_manager() {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
     let windows = std::env::var_os("SystemRoot").map(std::path::PathBuf::from).unwrap_or_else(|| r"C:\Windows".into());
-    let _ = std::process::Command::new(windows.join("System32\\mmc.exe")).arg(windows.join("System32\\certmgr.msc")).spawn();
+    let file = HSTRING::from(windows.join("System32\\certmgr.msc").as_os_str());
+    unsafe {
+        ShellExecuteW(None, w!("open"), PCWSTR(file.as_ptr()), None, None, SW_SHOWNORMAL);
+    }
 }
 
 #[cfg(test)]

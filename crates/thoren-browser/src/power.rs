@@ -89,7 +89,7 @@ impl App {
             mark("on", "Always while on battery"),
             mark("off", "Off"),
         ];
-        self.show_menu(items, x - 180.0, y);
+        self.show_menu(items, x, y);
     }
 }
 

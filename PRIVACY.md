@@ -1,6 +1,6 @@
 # Thoren Privacy Policy
 
-Updated 17 December 2026.
+Updated 22 December 2026.
 
 ## The short version
 
@@ -39,7 +39,7 @@ Each service below sees your internet address, as any website does.
 - Updates: Thoren asks GitHub whether there is a newer version. You can turn this off.
 - Ad and tracker lists: downloaded from EasyList and Fanboy.
 - New tab widgets: the weather place you type goes to Open-Meteo, its country to date.nager.at, and news comes from the sites you pick.
-- Translation, only when you ask: page text goes to MyMemory, selected text to Bing Translator.
+- Translation, only when you ask: page text, and text read from the screen, goes to MyMemory; selected text goes to Bing Translator.
 - Search suggestions (off unless you turn it on): what you type goes to your search engine as you type.
 - Password leak check (off unless you turn it on): only the first 5 characters of a scrambled form of a password go to Have I Been Pwned.
 - New website warning (off unless you turn it on): the site's name goes to rdap.org.
@@ -49,12 +49,14 @@ Each service below sees your internet address, as any website does.
 - Voice typing uses Windows voice typing, from Microsoft.
 - Preload pages (on unless you turn it off): when you point at a link, the next page on the same site may start loading before you click. When you press the mouse on a link to another site, Thoren connects to it a moment early.
 - "Search this picture with Google Lens", only when you pick it: the picture's address goes to Google.
+- Thoren Lens, only when you pick a search site: the part of the screen you boxed is pasted into Google Lens, Bing Visual Search, TinEye or Yandex Images, whichever you pick.
 
 ## Thoren AI
 
 The AI is off unless you turn it on.
 
 - The basic helper and the free models run on your PC. What you type is not sent anywhere, with one exception: when you ask the basic helper a question and it looks the answer up on the web, only that question is sent to DuckDuckGo and Wikipedia, and Thoren then reads a few of the pages they point to, as a browser would. This is on by default and can be turned off in Settings ("Let Thoren AI look things up on the web"). It is never done on a kids profile. A site is otherwise visited only when you ask the AI to open or search something.
+- What you teach Thoren AI ("when I ask this, answer that", "remember that ...") is kept on your PC until you remove it.
 - If you add your own Claude key, your question, your profile name and the text of pages you ask about go to Anthropic.
 - Downloads: Thoren Engine comes from GitHub and models come from ollama.com.
 

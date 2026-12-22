@@ -170,6 +170,8 @@ pub struct Cast {
     card: Option<WebView>,
     shown: bool,
     height: f64,
+    /// How far the cast button's right edge is from the window's, once it has been pressed.
+    from_right: Option<f64>,
     opened: Option<Instant>,
     source: Source,
     found: Vec<Device>,
@@ -380,6 +382,12 @@ impl App {
         }
     }
 
+    /// The toolbar button, with its right edge as the toolbar page saw it.
+    pub(crate) fn cast_button(&mut self, right: f64) {
+        self.cast.from_right = Some(self.size().0 - self.button_right(right));
+        self.toggle_cast();
+    }
+
     /// The toolbar button: opens the cast window, or closes it.
     pub(crate) fn toggle_cast(&mut self) {
         if self.cast.shown {
@@ -548,7 +556,7 @@ impl App {
         }
         let picture = self.cast.source != Source::Sound && device.video;
         let Some(url) = self.cast.server.as_ref().map(|s| s.address(picture)) else {
-            crate::message_box("Casting needs a home network.\n\nConnect this computer to the same Wi-Fi or cable network as the TV, then try again.");
+            self.notice("warn", "Casting needs a home network", "Connect this computer to the same Wi-Fi or cable network as the TV, then try again.");
             return;
         };
         if self.cast.sound.is_none() {
@@ -800,17 +808,17 @@ impl App {
 
     // ------------------------------------------------------------------ on the screen
 
-    /// The cast window sits under the toolbar on the right. The recording follows the page.
+    /// The cast window hangs from the address bar row, under its button. The recording follows the
+    /// page.
     pub(crate) fn layout_cast(&self) {
         if let Some(v) = &self.cast.card {
-            let (w, h) = self.size();
-            let (e, top) = (self.edge(), self.page_top());
-            let drawer = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
-            let tall = self.cast.height.min(h - top - 2.0 * e - 12.0).max(100.0);
+            let tall = self.cast.height.min(self.hang_room()).max(100.0);
             let shown = self.cast.shown && !self.fullscreen;
             let _ = v.set_visible(shown);
             if shown {
-                let _ = v.set_bounds(rect((w - e - drawer - WIDTH - 10.0).max(0.0), e + crate::looks::heights(self.settings.s("density")).0 + crate::looks::heights(self.settings.s("density")).1 + 8.0, WIDTH, tall));
+                let (line, up) = self.hang_line();
+                let right = self.size().0 - self.cast.from_right.unwrap_or(crate::popups::GAP);
+                let _ = v.set_bounds(rect(self.hang_x(right, WIDTH), if up { line - tall } else { line }, WIDTH, tall));
                 round_corners(v, WIDTH, tall, CORNER, self.window.scale_factor());
                 bring_to_front(v);
             }

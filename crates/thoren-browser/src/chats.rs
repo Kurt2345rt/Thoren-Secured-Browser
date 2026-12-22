@@ -62,6 +62,58 @@ pub fn listed(all: &[Value]) -> Value {
     all.iter().map(|c| json!({"id": c["id"], "title": c["title"], "at": c["at"], "count": c["messages"].as_array().map_or(0, Vec::len)})).collect()
 }
 
+/// "give me places exact", "tell me more", "which ones?": asking for more about what was just
+/// looked up. Gives the words to look up now, or None when the message is about something else.
+/// `before` is the chat so far, true where the words are the user's.
+pub fn follow_up(typed: &str, before: &[(bool, &str)]) -> Option<String> {
+    const POINTS: &[&str] = &["more", "exact", "exactly", "specific", "specifically", "example", "examples", "list", "names", "them", "those", "these", "ones", "one", "it", "that", "there", "places", "detail", "details", "further", "else", "again"];
+    const LEADS: &[&str] = &["give", "tell", "show", "list", "name", "which", "where", "what about", "how about", "and", "can you give", "can you tell", "can you list", "can you name", "any", "more", "explain"];
+    const EMPTY: &[&str] = &["give", "me", "tell", "show", "can", "could", "you", "please", "what", "which", "where", "about", "how", "and", "them", "those", "these", "ones", "one", "it", "that", "there", "more", "exact", "exactly", "specific", "specifically", "again", "else", "further", "detail", "details", "like", "for", "some", "the", "a", "an", "of", "list", "names", "name", "any", "example", "examples", "explain", "are", "is"];
+    let words = crate::chat::words(typed);
+    if words.is_empty() || words.len() > 10 {
+        return None;
+    }
+    let plain = words.join(" ");
+    let starts = |lead: &str| plain == lead || plain.starts_with(&format!("{lead} "));
+    let points = words.iter().any(|w| POINTS.contains(&w.as_str()));
+    let asks = LEADS.iter().any(|l| starts(l)) && (points || ["what about", "how about", "and"].iter().any(|l| starts(l)));
+    let points_back = words.len() <= 3 && points && !words.iter().any(|w| w == "i");
+    if !asks && !points_back {
+        return None;
+    }
+    // Only straight after something was looked up.
+    let start = before.len().saturating_sub(4);
+    let at = start + before[start..].iter().rposition(|(me, text)| !me && (text.starts_with("From the web") || text.starts_with("Looking up")))?;
+    // What it was about: the last thing asked that was not itself a follow-up.
+    let is_follow = |text: &str| {
+        let said = crate::chat::words(text).join(" ");
+        said.split(' ').count() <= 3 || LEADS.iter().any(|l| said.starts_with(&format!("{l} ")))
+    };
+    let asked = before[..at]
+        .iter()
+        .rev()
+        .filter(|(me, _)| *me)
+        .find(|(_, text)| text.to_lowercase().starts_with("who ") || text.to_lowercase().starts_with("what ") || !is_follow(text))?
+        .1;
+    let asked = crate::chat::words(asked);
+    let lead_in = ["what", "which", "who", "where", "when", "are", "is", "was", "were", "the", "a", "an", "some", "tell", "me", "about", "give", "show", "list", "name", "can", "you", "please", "look", "up"];
+    let topic: Vec<&str> = asked.iter().map(String::as_str).skip_while(|w| lead_in.contains(w)).collect();
+    if topic.is_empty() {
+        return None;
+    }
+    let mut query = topic.join(" ");
+    for w in words.iter().filter(|w| !EMPTY.contains(&w.as_str())) {
+        query.push(' ');
+        query.push_str(w);
+    }
+    if words.iter().any(|w| ["exact", "exactly", "specific", "specifically", "list", "names", "name", "which", "ones"].contains(&w.as_str())) {
+        query.push_str(" list of names");
+    } else if words.iter().any(|w| ["more", "detail", "details", "further", "else"].contains(&w.as_str())) {
+        query.push_str(" more");
+    }
+    Some(query)
+}
+
 /// "what did we talk about", "do you remember what i said about the trip": the thing asked about,
 /// empty for all of it. None when it is not such a question.
 pub fn asked_about(typed: &str) -> Option<String> {
@@ -151,5 +203,23 @@ mod tests {
         assert!(answer.contains("You said: I am planning a trip to Cebu") && answer.contains("I answered: Sounds fun"), "{answer}");
         assert!(recall(&[], &all, "new", "").unwrap().contains("Cebu"));
         assert_eq!(recall(&[], &all, "new", "mars"), None);
+    }
+
+    #[test]
+    fn a_follow_up_is_looked_up_with_its_subject() {
+        let said = [(true, "hello"), (false, "Hello, Sam! What can I do for you?"), (true, "what are the most beautiful islands in the world"), (false, "Looking up \"what are the most beautiful islands in the world\" on the web..."), (false, "From the web:\n- a list")];
+        let query = super::follow_up("give me places exact", &said).unwrap();
+        assert_eq!(query, "most beautiful islands in the world places list of names");
+        assert_eq!(super::follow_up("tell me more", &said).unwrap(), "most beautiful islands in the world more");
+        assert!(super::follow_up("which ones?", &said).unwrap().starts_with("most beautiful islands in the world"));
+        // A second follow-up still knows the subject.
+        let mut on = said.to_vec();
+        on.extend([(true, "give me places exact"), (false, "From the web:\n- places")]);
+        assert!(super::follow_up("tell me more", &on).unwrap().starts_with("most beautiful islands in the world"));
+        for other in ["tell me a joke", "thanks", "open youtube", "i like that one a lot", "what is the weather like today in manila right now ok"] {
+            assert_eq!(super::follow_up(other, &said), None, "{other}");
+        }
+        // Without a look-up just before, it is not a follow-up.
+        assert_eq!(super::follow_up("tell me more", &said[..2]), None);
     }
 }

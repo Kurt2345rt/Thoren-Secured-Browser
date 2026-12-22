@@ -15,7 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
 use crate::history::{self, Visit};
 use crate::shields::host_of;
 use crate::store::{self, Bookmark};
-use crate::{bring_to_front, pages, rect, App, Mode};
+use crate::{bring_to_front, pages, App, Mode};
 
 const MAX_ROWS: usize = 8;
 const ROW_H: f64 = 34.0;
@@ -482,13 +482,18 @@ impl App {
         self.ensure_overlay();
         let e = self.edge();
         let (_, wh) = self.size();
-        self.sugg.at = (e + x, e + y, w, height.min(wh - e - y - 4.0));
+        // Under the address box, or above it when the box is at the bottom of the window.
+        let up = std::mem::take(&mut self.hang_up);
+        let tall = height.min(if up { e + y - 4.0 } else { wh - e - y - 4.0 });
+        self.sugg.at = (e + x, if up { e + y - tall } else { e + y }, w, tall);
         self.mode = Mode::Suggest;
         self.app_menu_open = false;
-        let Some(o) = &self.overlay else { return };
+        if self.overlay.is_none() {
+            return;
+        }
         let (x, y, w, h) = self.sugg.at;
-        let _ = o.set_bounds(rect(x, y, w, h));
-        crate::round_corners(o, w, h, crate::CORNER, self.window.scale_factor());
+        self.place_overlay(x, y, w, h);
+        let Some(o) = &self.overlay else { return };
         // Shown without being given the keyboard: the typing goes on in the address bar.
         let _ = o.set_visible(true);
         bring_to_front(o);

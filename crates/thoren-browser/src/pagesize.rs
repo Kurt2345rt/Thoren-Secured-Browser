@@ -2,9 +2,14 @@
 //! right, and the page inside it stops short, leaving a dark band at the right and the bottom. The
 //! page on screen is asked what size it is; when two answers running disagree with its view, the
 //! view is resized by a hair and back, which makes the engine measure again.
+//!
+//! The shared new tab page was once seen drawn up over the toolbar, with its window where it
+//! belonged. It is nudged the same way a moment after it goes to another tab or the sidebar stops.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
+
+use wry::WebViewExtWindows;
 
 use crate::{rect, App, Ev};
 
@@ -17,6 +22,14 @@ pub struct Watch {
     /// How many answers running were wrong, for each tab.
     wrong: HashMap<u32, u8>,
     nudged: bool,
+    /// The shared new tab page just went to a tab, or the sidebar just stopped: nudge it once.
+    home_due: Option<Instant>,
+}
+
+impl Watch {
+    pub(crate) fn home_moved(&mut self) {
+        self.home_due = Some(Instant::now());
+    }
 }
 
 /// True when a page's own size is not the size of its view. A page counts in whole points, so a
@@ -27,6 +40,11 @@ fn stale((w, h, dpr): (f64, f64, f64), view: (f64, f64)) -> bool {
 }
 
 impl App {
+    /// True while something is sliding and the pages are on their way.
+    fn sliding(&self) -> bool {
+        self.drawer_anim.is_some() || self.gx.side_anim.is_some() || self.gx.rail_anim.is_some() || self.modes.slide.is_some() || self.modes.col_slide.is_some()
+    }
+
     /// Asked on every tick of the clock; the pages are asked once a second.
     pub(crate) fn watch_page_sizes(&mut self) {
         // The hair is given back one tick after it was taken.
@@ -34,7 +52,15 @@ impl App {
             self.layout();
             return;
         }
-        if self.window.is_minimized() || self.drawer_anim.is_some() || self.page_sizes.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        if self.window.is_minimized() || self.sliding() {
+            return;
+        }
+        if self.page_sizes.home_due.is_some_and(|t| t.elapsed() >= Duration::from_millis(200)) {
+            self.page_sizes.home_due = None;
+            self.nudge_home();
+            return;
+        }
+        if self.page_sizes.asked.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
             return;
         }
         self.page_sizes.asked = Some(Instant::now());
@@ -43,6 +69,27 @@ impl App {
             let _ = t.view.evaluate_script_with_callback(ASK, move |reply| {
                 let _ = proxy.send_event(Ev::PageSize(id, reply));
             });
+        }
+    }
+
+    /// The new tab page is resized by a hair; the next tick gives the hair back.
+    fn nudge_home(&mut self) {
+        let Some(i) = self.tab_index(self.active).filter(|i| self.tabs[*i].view.is_home()) else { return };
+        let (scale, area) = (self.window.scale_factor(), self.page_rect(self.active));
+        let (at, size) = (area.position.to_logical::<f64>(scale), area.size.to_logical::<f64>(scale));
+        let _ = self.tabs[i].view.set_bounds(rect(at.x, at.y, size.width, size.height - 1.0));
+        self.page_sizes.nudged = true;
+    }
+
+    /// Windows does not tell the views that the window moved; a list that drops down in a page
+    /// would open where the window used to be.
+    pub(crate) fn window_moved(&self) {
+        let own = [Some(&self.chrome), self.side_view(), self.column_view(), self.drawer.as_ref()];
+        let pages = self.tabs.iter().filter(|t| self.page_visible(t.id)).filter_map(|t| t.view.shown());
+        for view in own.into_iter().flatten().chain(pages) {
+            unsafe {
+                let _ = view.controller().NotifyParentWindowPositionChanged();
+            }
         }
     }
 

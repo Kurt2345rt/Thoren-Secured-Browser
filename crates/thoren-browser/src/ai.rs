@@ -15,7 +15,7 @@ use std::sync::Arc;
 use chrono::Timelike;
 use serde_json::{json, Value};
 
-use crate::{brain, chat, chats, helper, linkcheck, mind, pages, smart, store, suggest, App};
+use crate::{brain, chat, chats, helper, linkcheck, mind, pages, smart, store, suggest, teach, App};
 
 /// What a request asks for.
 #[derive(Debug, PartialEq)]
@@ -333,10 +333,10 @@ fn read(typed: &str) -> Ask {
     if phrase(&["read aloud", "read out", "read this", "read it", "read the page", "read the article", "read to me", "read me"]) {
         return Ask::ReadAloud;
     }
-    if has(&["time", "clock"]) && (words.len() <= 2 || has(&["what", "now", "current"])) {
+    if has(&["time", "clock"]) && (words.len() <= 2 || has(&["what", "whats", "now", "current", "tell"])) {
         return Ask::Time;
     }
-    if has(&["date", "day", "today"]) && (words.len() <= 2 || has(&["what", "which"])) {
+    if has(&["date", "day", "today"]) && (words.len() <= 2 || has(&["what", "whats", "which", "tell"])) {
         return Ask::Date;
     }
     if has(&["summarize", "summarise", "summary", "shorten", "tldr"]) || phrase(&["main points", "what is this page about", "what is this about"]) {
@@ -473,7 +473,9 @@ fn system(claude: bool, private_page: bool, name: Option<&str>) -> String {
             "You cannot click, browse the web or change anything yourself. The browser carries out short orders typed by the user, such as \"open youtube\", \"new tab\", \"read this aloud\" or \"gaming mode on\".\n\
              If the user asks about their tab or page and you were given no <page> text, tell them to press “Use this page” under the chat."
         } else {
-            "You can use the browser with your tools: open sites in a new tab or in the tab in front, search, read the page in front, find words on it, follow links, list, switch and close tabs, go back and scroll. When the user asks for any of that, call the tool. A request may need several tools, one after another. Only say you did something when a tool in this turn says it happened: earlier answers may have used tools without showing it, so to do something now you must call the tool now. Never describe a page whose words you have not been given. To answer about the page in front, call read_page unless its text is already here. Do only what the user asked. You cannot fill in forms, press buttons, buy, send or delete anything.\n\
+            "Keep the whole conversation in mind: \"it\", \"that\", \"them\", \"again\" and \"the other one\" mean things said before, so look back before you answer. Stay consistent with what you already said, and when the user corrects you, take the correction.\n\
+             People also just chat, joke, or ask odd or pointless questions. Answer those too, warmly and in your own words; never call a question unnecessary or outside your job, and use no tool for talk. Answer in the language the user writes in.\n\
+             You can use the browser with your tools: open sites in a new tab or in the tab in front, search, read the page in front, find words on it, follow links, list, switch and close tabs, go back and scroll. When the user asks for any of that, call the tool. A request may need several tools, one after another. Only say you did something when a tool in this turn says it happened: earlier answers may have used tools without showing it, so to do something now you must call the tool now. Never describe a page whose words you have not been given. To answer about the page in front, call read_page unless its text is already here. Do only what the user asked. You cannot fill in forms, press buttons, buy, send or delete anything.\n\
              Be as sharp as you can. For sums, money, times, dates, logic, riddles and code, work it out in a few short numbered steps first, check each, and only then give the answer; use calculate for arithmetic. When a question needs facts you are not sure of, or anything recent, look it up: search_web, then click_link on a good result, and answer from what you read, naming the site. If you do not know, say so rather than guess."
         }
     );
@@ -516,6 +518,10 @@ pub struct Chat {
     asked: String,
     /// What the page was asked about, while its words are on their way.
     about: Option<String>,
+    /// A question that was answered wrongly, waiting to be told the right answer.
+    teaching: Option<(String, String)>,
+    /// What was said before the part of the chat a model is given, in short.
+    earlier: Option<String>,
     /// Think before answering.
     think: bool,
     /// The model has been given a page's words for this question.
@@ -631,7 +637,7 @@ fn chat_need(ask: &Ask) -> Option<f64> {
     match ask {
         Ask::Unknown | Ask::Offer(_) | Ask::Say(_) | Ask::Joke => Some(0.6),
         // Only a sentence it learned nearly word for word.
-        Ask::Web(_) | Ask::Gaming(_) | Ask::Settings(..) | Ask::Do(..) | Ask::Time | Ask::Date | Ask::Safe => Some(0.93),
+        Ask::Web(_) | Ask::Gaming(_) | Ask::Settings(..) | Ask::Do(..) | Ask::Safe => Some(0.93),
         _ => None,
     }
 }
@@ -642,6 +648,11 @@ fn first_number(answer: &str) -> Option<f64> {
 }
 
 /// The notes of the profile in use. They stay on this PC.
+/// What the user has said about themselves, kept while "Remember our chats" is on.
+fn facts_file() -> std::path::PathBuf {
+    store::browser_dir().join("facts.json")
+}
+
 fn notes() -> Vec<String> {
     std::fs::read(store::browser_dir().join("notes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
@@ -785,6 +796,17 @@ impl App {
                 self.ai_ask(&s("text"), &history, req, v.get("page").and_then(Value::as_bool).unwrap_or(false));
             }
             "ai-stop" => self.ai_stop(),
+            // Typing has started: a model on this PC is loaded meanwhile. Never while a game runs.
+            "ai-warm" => {
+                let model = self.settings.s("ai_model").to_string();
+                if self.settings.b("thoren_ai") && self.settings.s("ai_engine") == "local" && !model.is_empty() && self.gx.game.is_none() {
+                    std::thread::spawn(move || {
+                        let base = brain::local_base();
+                        let _using = crate::ollama::begin(&base, &model);
+                        brain::warm(&base, &model);
+                    });
+                }
+            }
             // Past chats: kept only when asked to remember, and never from a private tab.
             "ai-keep" => {
                 let id = s("id");
@@ -797,6 +819,28 @@ impl App {
                 }
             }
             "ai-chats" => self.ai_chat_list(),
+            // The Teach button and the list of what was taught.
+            "ai-teach" => {
+                let dir = store::browser_dir();
+                let mut lessons = teach::load(&dir);
+                let private = self.active_tab().is_some_and(|t| t.private);
+                if !private && teach::add(&mut lessons, &s("when"), &s("say")) {
+                    teach::save(&dir, &lessons);
+                    self.ai_script("window.toast && toast('Learned')");
+                } else {
+                    self.ai_script(&format!("window.toast && toast({})", json!(if private { "Not saved in a private tab" } else { "Could not learn that" })));
+                }
+                self.ai_taught_list();
+            }
+            "ai-unteach" => {
+                let dir = store::browser_dir();
+                let mut lessons = teach::load(&dir);
+                if teach::remove(&mut lessons, &s("when")) {
+                    teach::save(&dir, &lessons);
+                }
+                self.ai_taught_list();
+            }
+            "ai-taught" => self.ai_taught_list(),
             "ai-chat" => {
                 if let Some(found) = chats::load().into_iter().find(|c| c["id"] == s("id").as_str()) {
                     self.ai_script(&format!("window.aiOpened && aiOpened({found})"));
@@ -809,7 +853,7 @@ impl App {
                 self.ai_chat_list();
             }
             "ai-chats-clear" => {
-                let _ = std::fs::remove_file(store::browser_dir().join("facts.json"));
+                let _ = std::fs::remove_file(facts_file());
                 self.ai.talk.mind.facts.clear();
                 chats::save(&[]);
                 self.ai_chat_list();
@@ -1051,6 +1095,13 @@ impl App {
         }
         self.ai_stop();
         let basic = !matches!(self.settings.s("ai_engine"), "claude" | "local");
+        // What is said in a chat with a private tab in front is never kept.
+        let private = self.ai.private_chats.contains(&self.ai.chat_id);
+        if ["forget everything about me", "forget what you know about me", "forget about me", "forget what i told you", "forget me"].contains(&chat::words(typed).join(" ").as_str()) {
+            self.ai.talk.mind.facts.clear();
+            let _ = std::fs::remove_file(facts_file());
+            return self.ai_say("Done. I have forgotten what you told me about yourself.");
+        }
         // Someone who may be in danger is answered plainly, before anything else.
         if basic && chat::crisis(typed) {
             return self.ai_say(chat::CRISIS_REPLY);
@@ -1059,8 +1110,8 @@ impl App {
         if let Some(about) = chats::asked_about(typed).filter(|_| basic) {
             return self.ai_recall(history, &about);
         }
-        // What you taught it, and teaching it.
-        if basic && self.ai_lessons(typed) {
+        // What you taught it, and teaching it: the same whatever answers.
+        if self.ai_teaching(typed, history, private) {
             return;
         }
         // The basic helper follows on from what was just said, plays, and knows some things itself.
@@ -1069,21 +1120,28 @@ impl App {
             let said: Vec<(bool, &str)> = history.iter().filter_map(|m| Some((m["me"].as_bool()?, m["text"].as_str()?))).collect();
             let before = mind::before(&said);
             let remember = self.settings.b("ai_memory");
-            let facts = store::browser_dir().join("facts.json");
-            if remember && self.ai.talk.mind.facts.is_empty() {
-                self.ai.talk.mind.facts = std::fs::read(&facts).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            if remember {
+                self.ai_facts_load();
             }
             let had = self.ai.talk.mind.facts.clone();
             let name = my_name();
             let out = mind::first(&mut self.ai.talk.mind, typed, before, name.as_deref(), &mut |n| pick(0, n as u64 - 1) as usize);
-            if remember && had != self.ai.talk.mind.facts {
-                let _ = std::fs::create_dir_all(store::browser_dir());
-                let _ = thoren_core::fileio::write_atomic(&facts, json!(self.ai.talk.mind.facts).to_string().as_bytes());
+            if had != self.ai.talk.mind.facts {
+                if private {
+                    self.ai.talk.mind.facts = had;
+                } else if remember {
+                    self.ai_facts_save();
+                }
             }
             match out {
                 Some(mind::Out::Say(reply)) => return self.ai_reply(&reply),
                 Some(mind::Out::Mean(words)) => meant = Some(words),
-                None => {}
+                // "give me places exact" after a look-up: more about the same thing.
+                None => {
+                    if let Some(query) = chats::follow_up(typed, &said) {
+                        return self.ai_web(&query);
+                    }
+                }
             }
         }
         let typed = meant.as_deref().unwrap_or(typed);
@@ -1094,6 +1152,15 @@ impl App {
         }
         let engine = self.settings.s("ai_engine").to_string();
         let model = engine == "claude" || engine == "local";
+        // A model does the talking, so what the user says about themselves is only noted here.
+        if model && !private && self.settings.b("ai_memory") {
+            self.ai_facts_load();
+            let had = self.ai.talk.mind.facts.clone();
+            mind::learn(&mut self.ai.talk.mind, typed);
+            if had != self.ai.talk.mind.facts {
+                self.ai_facts_save();
+            }
+        }
         let typed: String = typed.chars().take(if model { 8000 } else { 500 }).collect();
         let ask = if model {
             match command(&typed).filter(|ask| matches!(ask, Ask::SiteSearch(..)) || !(engine == "local" && several(&typed))) {
@@ -1207,8 +1274,8 @@ impl App {
             }
             Ask::Password => match crate::security::strong_password() {
                 Some(made) => {
-                    crate::pagemenu::set_clipboard(&made);
-                    self.ai_say("I made a strong password and copied it. Paste it on the site, then choose Save when Thoren asks.");
+                    crate::pagemenu::set_secret_clipboard(&made);
+                    self.ai_say("I made a strong password and copied it. Paste it on the site within a minute, then choose Save when Thoren asks.");
                 }
                 None => self.ai_say("I could not make one just now."),
             },
@@ -1382,34 +1449,96 @@ impl App {
     }
 
     /// "when i say X say Y", the list of them, forgetting them, and using one. True when handled.
-    fn ai_lessons(&mut self, typed: &str) -> bool {
-        let file = store::browser_dir().join("taught.json");
-        let mut lessons: Vec<(String, String)> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        let keep = |lessons: &[(String, String)]| {
-            let _ = std::fs::create_dir_all(store::browser_dir());
-            let _ = thoren_core::fileio::write_atomic(&store::browser_dir().join("taught.json"), json!(lessons).to_string().as_bytes());
-        };
-        let plain = chat::words(typed).join(" ");
-        if let Some((heard, answer)) = chat::lesson(typed) {
-            lessons.retain(|(h, _)| chat::words(h) != chat::words(&heard));
-            if lessons.len() >= 200 {
-                lessons.remove(0);
+    /// Teaching, corrections and what was taught before. True when that settled the message.
+    fn ai_teaching(&mut self, typed: &str, history: &[Value], private: bool) -> bool {
+        const NOT_KEPT: &str = "A private tab is in front, so I am not saving anything from this chat.";
+        // Only an answer asked for in this same chat counts.
+        let waiting = self.ai.teaching.take().filter(|(chat, _)| *chat == self.ai.chat_id).map(|(_, question)| question);
+        let dir = store::browser_dir();
+        let mut lessons = teach::load(&dir);
+        // The last thing asked that was not itself teaching: what a correction is about.
+        let asked = history.iter().rev().filter(|m| m["me"].as_bool() == Some(true)).filter_map(|m| m["text"].as_str()).find(|t| teach::parse(t).is_none()).map(str::to_string);
+        let parsed = teach::parse(typed);
+        match parsed {
+            Some(_) if private && !matches!(parsed, Some(teach::Teach::List)) => self.ai_say(NOT_KEPT),
+            Some(teach::Teach::Add(heard, answer)) => {
+                if teach::add(&mut lessons, &heard, &answer) {
+                    teach::save(&dir, &lessons);
+                    self.ai_say(&format!("Learned. When you say \"{heard}\", I will say \"{answer}\"."));
+                } else {
+                    self.ai_say("That is too long, or has no words in it, for me to keep.");
+                }
             }
-            self.ai_say(&format!("Learned. When you say \"{heard}\", I will say \"{answer}\"."));
-            lessons.push((heard, answer));
-            keep(&lessons);
-        } else if ["what did i teach you", "show what i taught you", "what have you learned"].contains(&plain.as_str()) {
-            let list: Vec<String> = lessons.iter().map(|(h, a)| format!("• \"{h}\" → {a}")).collect();
-            self.ai_say(&if list.is_empty() { "Nothing yet. Say \"when i say gg say good game\" to teach me.".to_string() } else { list.join("\n") });
-        } else if ["forget what i taught you", "forget everything i taught you"].contains(&plain.as_str()) {
-            keep(&[]);
-            self.ai_say("Forgotten. I am back to what I knew before.");
-        } else if let Some(answer) = chat::taught(typed, &lessons) {
-            self.ai_say(answer);
-        } else {
-            return false;
+            Some(teach::Teach::Correct(answer)) => match waiting.or(asked) {
+                Some(question) if teach::add(&mut lessons, &question, &answer) => {
+                    teach::save(&dir, &lessons);
+                    self.ai_say(&format!("Thank you. When you ask \"{question}\", I will answer \"{answer}\"."));
+                }
+                _ => self.ai_say("What was the question? Ask it, then tell me the answer."),
+            },
+            Some(teach::Teach::Wrong) => match asked {
+                Some(question) => {
+                    self.ai_say(&format!("Sorry. What should I have said to \"{question}\"? Type it and I will remember, or say \"cancel\"."));
+                    self.ai.teaching = Some((self.ai.chat_id.clone(), question));
+                }
+                None => self.ai_say("Sorry. Ask it again, then tell me the right answer."),
+            },
+            Some(teach::Teach::Remember(note)) => {
+                let mut all = notes();
+                all.retain(|n| *n != note);
+                all.push(note.chars().take(500).collect());
+                if all.len() > 100 {
+                    all.remove(0);
+                }
+                save_notes(&all);
+                self.ai_say("I will remember that. Ask me about it any time.");
+            }
+            Some(teach::Teach::Forget(heard)) => {
+                if teach::remove(&mut lessons, &heard) {
+                    teach::save(&dir, &lessons);
+                    self.ai_say(&format!("Forgotten what to say for \"{heard}\"."));
+                } else {
+                    self.ai_say(&format!("You have not taught me anything for \"{heard}\"."));
+                }
+            }
+            Some(teach::Teach::ForgetAll) => {
+                teach::save(&dir, &[]);
+                self.ai_say("Forgotten. I am back to what I knew before.");
+            }
+            Some(teach::Teach::List) => {
+                let list: Vec<String> = lessons.iter().rev().take(30).map(|(h, a)| format!("• \"{h}\" → {a}")).collect();
+                self.ai_say(&if list.is_empty() { "Nothing yet. Say \"when i ask what is my cat called, answer Miso\", or press Teach under an answer.".to_string() } else { list.join("\n") });
+            }
+            None => match waiting {
+                // The answer that was asked for, unless they thought better of it.
+                Some(question) => {
+                    if ["cancel", "never mind", "nevermind", "no"].contains(&chat::words(typed).join(" ").as_str()) {
+                        self.ai_say("All right, I will leave it.");
+                    } else if teach::add(&mut lessons, &question, typed) {
+                        teach::save(&dir, &lessons);
+                        self.ai_say(&format!("Learned. When you ask \"{question}\", I will answer \"{}\".", typed.trim()));
+                    } else {
+                        self.ai_say("That is too long for me to keep.");
+                    }
+                }
+                None => {
+                    if let Some(answer) = teach::find(typed, &lessons) {
+                        self.ai_say(answer);
+                    } else if let Some(note) = teach::recall(typed, &notes()) {
+                        self.ai_say(&format!("You told me: {note}"));
+                    } else {
+                        return false;
+                    }
+                }
+            },
         }
         true
+    }
+
+    /// What has been taught, for the panel's list.
+    fn ai_taught_list(&self) {
+        let all: Vec<Value> = teach::load(&store::browser_dir()).iter().rev().map(|(h, a)| json!({"when": h, "say": a})).collect();
+        self.ai_script(&format!("window.aiTaught && aiTaught({})", json!(all)));
     }
 
     /// Timers and reminders that are due.
@@ -1428,8 +1557,22 @@ impl App {
     /// Puts a question to the connected model, with the page's words when it is about the page.
     fn ai_model_ask(&mut self, typed: &str, history: &[Value], req: u64, page: bool) {
         self.ai.now.store(req, Ordering::Relaxed);
-        let turns = brain::turns(history, typed);
         let claude = self.settings.s("ai_engine") == "claude";
+        let (turns, earlier) = if claude {
+            (brain::turns(history, typed), None)
+        } else {
+            // The page's words need room too.
+            let with_page = page || wants_page(typed);
+            let letters = match (brain::context() >= 16384, with_page) {
+                (true, false) => 32_000,
+                (true, true) => 16_000,
+                (false, false) => 14_000,
+                (false, true) => 5_000,
+            };
+            let (turns, left) = brain::fit(history, typed, brain::LOCAL_TURNS, letters);
+            (turns, brain::digest(&left))
+        };
+        self.ai.earlier = earlier;
         self.ai.asked = typed.to_string();
         (self.ai.read, self.ai.read_private) = (false, false);
         let tab = self.ai_page().filter(|_| page || wants_page(typed)).and_then(|(id, url)| self.tab_index(id).map(|i| (i, url)));
@@ -1457,7 +1600,7 @@ impl App {
         let Some(mut waiting) = self.ai.waiting.take_if(|w| w.req == req) else { return };
         let text = serde_json::from_str::<Value>(reply).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
         // A model on this PC has less room than Claude.
-        let most = if self.settings.s("ai_engine") == "claude" { 60_000 } else { 16_000 };
+        let most = if self.settings.s("ai_engine") == "claude" { 60_000 } else if brain::context() >= 16384 { 18_000 } else { 9_000 };
         brain::with_page(&mut waiting.turns, &waiting.url, &text, most);
         self.ai_answer_from(req, waiting.turns, false);
     }
@@ -1473,9 +1616,16 @@ impl App {
         let Some(engine) = engine else {
             return self.ai_piece(req, brain::Piece::End(Some(if claude { "Add your API key first." } else { "Choose a model on this PC first." }.into())));
         };
-        let (proxy, now, think) = (self.proxy.clone(), self.ai.now.clone(), self.ai.think);
+        // Asked for, or a question that is better thought through.
+        let (proxy, now, think) = (self.proxy.clone(), self.ai.now.clone(), self.ai.think || brain::needs_thought(&self.ai.asked));
         let order = is_order(&self.ai.asked);
-        let system = system(claude, private_page, my_name().as_deref());
+        let mut system = system(claude, private_page, my_name().as_deref());
+        if !claude {
+            for more in [self.ai_known(), self.ai.earlier.clone()].into_iter().flatten() {
+                system.push_str("\n\n");
+                system.push_str(&more);
+            }
+        }
         std::thread::spawn(move || {
             let stale = || now.load(Ordering::Relaxed) != req;
             let mut send = |piece| {
@@ -1509,6 +1659,36 @@ impl App {
             };
             brain::run_local(base, model, &system, &turns, think, order, &stale, &mut send, Some(&mut act));
         });
+    }
+
+    /// What a model on this PC is told it already knows: what the user said about themselves while
+    /// "Remember our chats" is on, and the notes they asked to be kept.
+    fn ai_known(&mut self) -> Option<String> {
+        let mut said = String::new();
+        if self.settings.b("ai_memory") {
+            self.ai_facts_load();
+            for (what, value) in &self.ai.talk.mind.facts {
+                said.push_str(&format!("\n- Their {what}: {value}"));
+            }
+        }
+        for note in notes().iter().rev().take(20) {
+            said.push_str(&format!("\n- A note they asked you to keep: {}", note.chars().take(150).collect::<String>()));
+        }
+        for (heard, answer) in teach::load(&store::browser_dir()).iter().rev().take(30) {
+            said.push_str(&format!("\n- They taught you: when they say \"{}\", answer \"{}\"", heard.chars().take(100).collect::<String>(), answer.chars().take(200).collect::<String>()));
+        }
+        (!said.is_empty()).then(|| format!("What you already know about this user from before. Use it when it helps, and do not recite it unasked:{said}"))
+    }
+
+    fn ai_facts_load(&mut self) {
+        if self.ai.talk.mind.facts.is_empty() {
+            self.ai.talk.mind.facts = std::fs::read(facts_file()).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        }
+    }
+
+    fn ai_facts_save(&self) {
+        let _ = std::fs::create_dir_all(store::browser_dir());
+        let _ = thoren_core::fileio::write_atomic(&facts_file(), json!(self.ai.talk.mind.facts).to_string().as_bytes());
     }
 
     /// Says in the panel what the model just did.

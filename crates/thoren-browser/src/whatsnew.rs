@@ -2,14 +2,20 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
-    "Tor rework: a new animated Thoren x Tor logo with the official Tor onion. The two logos glide together and merge with a soft pulse. The wolf tears up as the onion comes close, and its eyes heat up when they merge. Hover over the logo to see it again.",
-    "The Tor page has a new background: a quiet network of relays, with a line that crosses it now and then. The text stays easy to read.",
-    "The Tor button and menu entry now use the real Tor onion."
+    "Stormfang: design your own layout. Move the tabs, address bar, bookmarks, sidebar, side panel and toolbar buttons, resize them and save it, in Settings under Appearance.",
+    "Hold or right-click Back or Forward to see where a tab has been, and jump straight there.",
+    "New add-on themes, see-through windows with sliders, more home page layouts and sidebar styles, and a new Customize panel.",
+    "The screen reader can translate what it reads, search a picture with Thoren Lens, and say what a QR code would really do.",
+    "Thoren AI keeps more of the chat in mind, and you can teach it your own answers.",
+    "Thoren shows its own notices instead of Windows boxes, and dragging a tab out to a new window is faster.",
+    "Fingerprint protection gives each site slightly different answers about your PC, new every time Thoren starts.",
+    "Copied passwords are kept out of the clipboard history and cleared after a minute.",
+    "Security fix: a tab dragged out of a Tor window can no longer open outside Tor.",
 ];
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "2.0.1.21";
+pub const FOR: &str = "2.1.0.0";
 
 #[cfg(test)]
 mod tests {

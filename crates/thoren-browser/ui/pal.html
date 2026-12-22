@@ -51,6 +51,9 @@
   .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: transform .15s; }
   #acts.menu button span.sw { flex: none; width: 28px; }
   .sw.on { background: var(--accent, #5b9cff); } .sw.on::after { transform: translateX(12px); }
+  .sw { touch-action: none; }
+  .sw.sw.drag { transition: none; background: color-mix(in srgb, var(--accent, #5b9cff) calc(var(--p, 0) * 100%), var(--line, #2a3352)); }
+  .sw.sw.drag::after { transition: none; transform: translateX(calc(var(--p, 0) * var(--travel, 12px))); }
   .pbar { display: grid; grid-template-columns: 62px 1fr 26px; align-items: center; gap: 8px; margin-top: 4px; font-size: 11px; color: var(--sub, #9aa4b8); }
   .pbar div { height: 5px; border-radius: 3px; background: var(--hover, #232b45); overflow: hidden; }
   .pbar i { display: block; height: 100%; border-radius: 3px; transition: width .35s; }
@@ -63,6 +66,7 @@
   #acts.care button.cmain small { color: rgba(255,255,255,.9); }
   #acts.care button:disabled { opacity: .45; cursor: default; }
   #acts.care button.wide { grid-column: 1 / -1; flex-direction: row; justify-content: center; }
+  body.still *, body.still *::before, body.still *::after { animation-play-state: paused !important; }
   @keyframes cpoint { 50% { transform: translateY(-3px); } }
 </style>
 </head>
@@ -371,7 +375,8 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) close(); });
 
   window.palAway = () => close();
-  window.palFocus = (on) => { S.active = on; };
+  // With the browser behind another window nothing moves, which also spares the processor.
+  window.palFocus = (on) => { S.active = on; document.body.classList.toggle('still', !on); };
   window.palUnlock = () => companion.pal.unlock();
   /* The browser tells it which site is in front, and which corner it is in. A new site gets a hello a moment later. */
   window.palSite = (s) => {
@@ -390,5 +395,7 @@
   refresh().then(() => { shape(0); post({ cmd: 'pal-ready' }); });
 })();
 </script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('#acts .sw');</script>
 </body>
 </html>

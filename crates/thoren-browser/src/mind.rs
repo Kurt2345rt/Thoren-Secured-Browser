@@ -143,6 +143,12 @@ fn follow(plain: &str, mended: &str, typed: &str, before: Before) -> Option<Out>
     None
 }
 
+/// Notes what someone says about themselves without answering, for when a model does the talking.
+pub fn learn(mind: &mut Mind, typed: &str) {
+    let plain = chat::words(typed).join(" ");
+    let _ = about_you(mind, typed, &plain, None);
+}
+
 fn keep(mind: &mut Mind, key: &str, value: String) {
     if mind.facts.len() < 60 || mind.facts.contains_key(key) {
         mind.facts.insert(key.to_string(), value);
@@ -164,10 +170,14 @@ fn about_you(mind: &mut Mind, typed: &str, plain: &str, name: Option<&str>) -> O
         };
     }
     if let Some(rest) = plain.strip_prefix("what is my ") {
-        if let Some(v) = mind.facts.get(rest) {
-            return say(format!("Your {rest} is {v}."));
+        // "what is my cat called" asks about the cat.
+        let named = rest.strip_suffix(" called").or_else(|| rest.strip_suffix(" named"));
+        let thing = named.unwrap_or(rest);
+        if let Some(v) = mind.facts.get(thing) {
+            return say(format!("Your {thing} is {v}."));
         }
-        return say(format!("You have not told me your {rest} yet. Say \"my {rest} is ...\"."));
+        let what = if named.is_some() { format!("your {thing}\u{2019}s name") } else { format!("your {thing}") };
+        return say(format!("You have not told me {what} yet. Say \"my {thing} is ...\", or press Teach under this."));
     }
     if ["what do i like", "what are my hobbies", "what do you know about me", "what have i told you", "do you remember me"].contains(&plain) {
         if mind.facts.is_empty() {
@@ -640,6 +650,10 @@ pub fn listen(mind: &mut Mind, typed: &str) -> Option<Reply> {
         }
         return None;
     }
+    // A request is not something to reflect back: it is looked up, or owned up to.
+    if ["give", "tell", "list", "name", "explain", "recommend", "suggest", "find", "teach"].contains(&first) {
+        return None;
+    }
     // An order it cannot carry out is not something to chat about, nor to look up.
     if ["turn", "open", "close", "make", "create", "start", "stop", "show", "send", "delete", "set", "install", "change", "build", "write", "draw", "fix"].contains(&first) {
         return Some(Reply { text: "I cannot do that one. I can handle tabs, pages, settings, sums, timers, notes and games.".into(), buttons: vec![("What can you do?".into(), "help".into())] });
@@ -668,7 +682,11 @@ pub fn listen(mind: &mut Mind, typed: &str) -> Option<Reply> {
         return reply("That makes sense. Is there more to it?".into());
     }
     if words.len() >= 3 {
-        return reply(of(&["I follow. What happened next?", "Interesting. Why does that matter to you?", "Tell me more about that.", "I see. How do you feel about it?"]));
+        // Only talk about oneself is listened to like this; anything else is looked up.
+        if !words.iter().any(|w| ["i", "me", "my", "we", "our", "im"].contains(&w.as_str())) {
+            return None;
+        }
+        return reply(of(&["I follow. What happened next?", "Tell me more about that.", "I see. How do you feel about it?"]));
     }
     Some(Reply { text: of(&["I did not quite catch that. Say it another way?", "Hmm, I do not know that one yet. You can teach me: \"when i say ... say ...\".", "Not sure what you mean. Try a full sentence, or ask what I can do."]), buttons: vec![("What can you do?".into(), "help".into())] })
 }

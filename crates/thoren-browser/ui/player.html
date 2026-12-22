@@ -41,7 +41,7 @@ body.other #card { display: flex; }
 #cardbtns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
 #cardbtns button { height: 36px; min-width: 148px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid #8886; color: var(--text); background: transparent; }
 #cardbtns button:hover { background: #8882; }
-#cardbtns button.main { border-color: transparent; background: var(--grad); color: #fff; }
+#cardbtns button.main { border-color: transparent; background: var(--grad); color: var(--on-accent); }
 
 #msg { position: fixed; inset: 0 0 72px 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--sub); padding: 30px; pointer-events: none; }
 #msg.on { display: flex; }
@@ -330,7 +330,6 @@ addEventListener('pointermove', wake); addEventListener('keydown', wake); addEve
 addEventListener('dragover', (e) => { if (e.dataTransfer && e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('drop').classList.add('on'); } });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('on'); });
 addEventListener('drop', () => $('drop').classList.remove('on'));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 
 sharpen(); volume(1); show(0); wake();
 </script>

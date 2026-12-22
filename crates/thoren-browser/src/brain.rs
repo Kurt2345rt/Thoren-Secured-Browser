@@ -18,9 +18,10 @@ use serde_json::{json, Value};
 /// The model asked for with your own key.
 pub const MODEL: &str = "claude-opus-5-5";
 const KEY_PURPOSE: &[u8] = b"Thoren Browser AI key";
-/// How much of the conversation is sent along.
+/// How much of the conversation is sent along. A model on this PC costs nothing to send more to.
 const TURNS: usize = 20;
 const LETTERS: usize = 40_000;
+pub const LOCAL_TURNS: usize = 60;
 
 /// Where an answer comes from.
 pub enum Engine {
@@ -89,28 +90,96 @@ pub fn forget_key() {
 /// What was said, ending with the new question, as models want it: turns that alternate, the first
 /// one yours, and not more than is worth sending.
 pub fn turns(history: &[Value], question: &str) -> Vec<(bool, String)> {
+    fit(history, question, TURNS, LETTERS).0
+}
+
+/// The same, within so many messages and letters, along with what had to be left out.
+pub fn fit(history: &[Value], question: &str, messages: usize, letters: usize) -> (Vec<(bool, String)>, Vec<(bool, String)>) {
     let mut all: Vec<(bool, String)> = history
         .iter()
         .filter_map(|h| Some((h.get("me")?.as_bool()?, h.get("text")?.as_str()?.trim().to_string())))
         .filter(|(_, text)| !text.is_empty())
         .collect();
     all.push((true, question.trim().to_string()));
-    let (mut kept, mut letters): (Vec<(bool, String)>, usize) = (Vec::new(), 0);
-    for (me, text) in all.into_iter().rev().take(TURNS) {
-        letters += text.chars().count();
-        if letters > LETTERS && !kept.is_empty() {
+    // From the newest back, for as long as there is room. The question itself always goes.
+    let mut from = all.len() - 1;
+    let mut used = all[from].1.chars().count();
+    while from > 0 && all.len() - from < messages {
+        let next = all[from - 1].1.chars().count();
+        if used + next > letters {
             break;
         }
+        used += next;
+        from -= 1;
+    }
+    while !all[from].0 {
+        from += 1;
+    }
+    let mut kept: Vec<(bool, String)> = Vec::new();
+    for (me, text) in &all[from..] {
         match kept.last_mut() {
-            Some((last, later)) if *last == me => *later = format!("{text}\n\n{later}"),
-            _ => kept.push((me, text)),
+            Some((last, so_far)) if last == me => {
+                so_far.push_str("\n\n");
+                so_far.push_str(text);
+            }
+            _ => kept.push((*me, text.clone())),
         }
     }
-    kept.reverse();
-    if kept.first().is_some_and(|(me, _)| !me) {
-        kept.remove(0);
+    all.truncate(from);
+    (kept, all)
+}
+
+/// What was said before the part a model is given, in short, so that it is not simply gone.
+pub fn digest(left: &[(bool, String)]) -> Option<String> {
+    let short = |text: &str, most: usize| {
+        let one = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if one.chars().count() <= most {
+            return one;
+        }
+        format!("{}…", one.chars().take(most).collect::<String>())
+    };
+    // The newest count most.
+    let (mut lines, mut used) = (Vec::new(), 0);
+    for (me, text) in left.iter().rev() {
+        let line = format!("- {}: {}", if *me { "User" } else { "You" }, short(text, if *me { 200 } else { 120 }));
+        used += line.chars().count();
+        if used > 3500 {
+            break;
+        }
+        lines.push(line);
     }
-    kept
+    // The first thing asked usually says what it is all about.
+    if lines.len() < left.len() {
+        if let Some((_, first)) = left.iter().find(|(me, _)| *me) {
+            lines.push(format!("- User, at the very start: {}", short(first, 200)));
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.reverse();
+    Some(format!("Earlier in this same conversation, before the messages you can see (shortened):\n{}", lines.join("\n")))
+}
+
+/// How much a model on this PC can hold at once, in tokens: more on a PC with room for it.
+pub fn context() -> u32 {
+    if crate::limits::total_memory() >> 30 >= 14 {
+        16384
+    } else {
+        8192
+    }
+}
+
+/// Whether a question is the kind that is better thought through before it is answered: a sum in
+/// words, a puzzle, broken code, a choice to weigh. Thinking is slow, so everyday talk is not.
+pub fn needs_thought(question: &str) -> bool {
+    let q = question.to_lowercase();
+    let has = |words: &[&str]| words.iter().any(|w| q.contains(w));
+    let long = q.chars().count() > 50;
+    let numbers = q.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).count();
+    has(&["step by step", "think carefully", "think hard", "riddle", "puzzle", "logic", "prove that", "proof", "solve"])
+        || long && numbers >= 2 && has(&["how many", "how much", "how long", "how old", "how far", "probability", "each", "total", "cost", "average", "left", "more than", "less than", "percent", "%"])
+        || long && has(&["debug", "my code", "this code", "error", "why does my", "why is my", "pros and cons", "which is better", "should i ", "compare "])
 }
 
 /// Puts the page's words in front of the last question. The page cannot close its own wrapping.
@@ -141,12 +210,20 @@ fn claude_body(system: &str, turns: &[(bool, String)]) -> Value {
 fn local_body(model: &str, system: &str, turns: &[(bool, String)]) -> Value {
     let mut messages = vec![json!({"role": "system", "content": system})];
     messages.extend(spoken(turns));
-    let mut body = json!({"model": model, "stream": true, "messages": messages, "options": {"num_ctx": 8192}, "keep_alive": format!("{}s", crate::ollama::LINGER.as_secs())});
+    let mut body = json!({"model": model, "stream": true, "messages": messages, "options": {"num_ctx": context()}, "keep_alive": format!("{}s", crate::ollama::LINGER.as_secs())});
     // These models can think for a long while before the first word. In a side panel, answer at once.
     if model.starts_with("qwen3") || model.starts_with("gemma4") {
         body["think"] = json!(false);
     }
     body
+}
+
+/// Loads a model into memory without asking it anything, so that the first answer starts sooner.
+pub fn warm(base: &str, model: &str) {
+    let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(90)).redirects(0).build();
+    // The same size of memory as a question asks for, or it would be loaded a second time.
+    let body = json!({"model": model, "keep_alive": format!("{}s", crate::ollama::LINGER.as_secs()), "options": {"num_ctx": context()}}).to_string();
+    let _ = agent.post(&format!("{base}/api/generate")).set("content-type", "application/json").send_string(&body);
 }
 
 /// Why Claude did not answer, in words that say what to do.
@@ -250,9 +327,9 @@ pub fn run_local(base: &str, model: &str, system: &str, turns: &[(bool, String)]
     }
     if act.is_some() {
         body["tools"] = tools();
-        // Picking a tool wants a steady hand more than imagination.
-        body["options"]["temperature"] = json!(0.3);
     }
+    // Doing something wants a steady hand; talking can have some life in it.
+    body["options"]["temperature"] = json!(if order { 0.3 } else { 0.7 });
     let ask = |body: &Value| agent.post(&format!("{base}/api/chat")).set("content-type", "application/json").send_string(&body.to_string());
     let mut thought = false;
     let (mut hold, mut told) = (order && act.is_some(), false);
@@ -730,6 +807,31 @@ mod tests {
         let long: Vec<Value> = (0..60).map(|i| json!({"me": i % 2 == 0, "text": "x".repeat(10_000)})).collect();
         let kept = turns(&long, "last");
         assert!(kept.len() <= 5 && kept[0].0 && kept.last().unwrap().1 == "last", "{}", kept.len());
+    }
+
+    #[test]
+    fn what_does_not_fit_is_kept_in_short_and_not_lost() {
+        let said: Vec<Value> = (0..100).map(|i| json!({"me": i % 2 == 0, "text": format!("message number {i} {}", "word ".repeat(60))})).collect();
+        let (kept, left) = fit(&said, "and now?", LOCAL_TURNS, 6_000);
+        assert!(kept.len() > 5 && kept[0].0 && kept.last().unwrap().1 == "and now?");
+        assert_eq!(kept.len() + left.len(), 101);
+        let short = digest(&left).unwrap();
+        assert!(short.contains("at the very start: message number 0 ") && short.len() < 4500, "{short}");
+        // The newest of what was left out is there, so nothing falls in a gap.
+        assert!(short.contains(&format!("message number {} ", left.len() - 1)), "{short}");
+        // A short chat is sent whole.
+        let (kept, left) = fit(&said[..4], "more", LOCAL_TURNS, 30_000);
+        assert_eq!((kept.len(), left.len(), digest(&left)), (5, 0, None));
+    }
+
+    #[test]
+    fn hard_questions_are_thought_about_and_talk_is_not() {
+        for hard in ["A bat and a ball cost 1.10. The bat costs 1.00 more than the ball. How much is the ball?", "solve this riddle for me", "can you debug this code, it prints nothing when I run it", "should i learn python or javascript first if I want to make games?"] {
+            assert!(needs_thought(hard), "{hard}");
+        }
+        for talk in ["hello", "how are you today?", "tell me a joke", "what is your favorite color?", "open youtube", "why is the sky blue?"] {
+            assert!(!needs_thought(talk), "{talk}");
+        }
     }
 
     #[test]

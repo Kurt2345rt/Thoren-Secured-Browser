@@ -2,7 +2,8 @@
 //! copy, paste, spelling, inspect), and the features behind those rows: translating, QR codes,
 //! casting, blocking an element and pasting where a site forbids it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::time::Duration;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -10,9 +11,9 @@ use serde_json::{json, Value};
 use tao::event_loop::EventLoopProxy;
 use webview2_com::Microsoft::Web::WebView2::Win32::*;
 use webview2_com::{take_pwstr, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler};
-use windows::core::{Interface, BOOL, HSTRING, PWSTR};
+use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::Foundation::{HANDLE, HGLOBAL};
-use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, OpenClipboard, SetClipboardData};
+use windows::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, GetClipboardData, GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData};
 use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
 
 use crate::{pages, shields, store, tabtools, App, Ev, Mode};
@@ -392,20 +393,70 @@ pub fn clipboard_text() -> Option<String> {
 }
 
 pub fn set_clipboard(text: &str) {
+    put_clipboard(text, false);
+}
+
+/// The clipboard's counter when a password was last put there; 0 when none is waiting to be cleared.
+static SECRET_COPY: AtomicU32 = AtomicU32::new(0);
+
+/// Copies a password: Windows is told to keep it out of clipboard history and cloud sync, and it is
+/// cleared after a minute unless something else was copied in the meantime.
+pub fn set_secret_clipboard(text: &str) {
+    if !put_clipboard(text, true) {
+        return;
+    }
+    let seen = unsafe { GetClipboardSequenceNumber() };
+    SECRET_COPY.store(seen, Ordering::Relaxed);
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(60));
+        clear_secret(seen);
+    });
+}
+
+/// Also when Thoren closes: a copied password does not outlive it.
+pub fn forget_secret_clipboard() {
+    clear_secret(SECRET_COPY.load(Ordering::Relaxed));
+}
+
+fn clear_secret(seen: u32) {
+    unsafe {
+        if seen != 0 && GetClipboardSequenceNumber() == seen && OpenClipboard(None).is_ok() {
+            let _ = EmptyClipboard();
+            let _ = CloseClipboard();
+            SECRET_COPY.store(0, Ordering::Relaxed);
+        }
+    }
+}
+
+fn put_clipboard(text: &str, secret: bool) -> bool {
     let units: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
     unsafe {
-        let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2) else { return };
+        let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, units.len() * 2) else { return false };
         let to = GlobalLock(memory) as *mut u16;
         if to.is_null() {
-            return;
+            return false;
         }
         std::ptr::copy_nonoverlapping(units.as_ptr(), to, units.len());
         let _ = GlobalUnlock(memory);
-        if OpenClipboard(None).is_ok() {
-            let _ = EmptyClipboard();
-            let _ = SetClipboardData(UNICODE_TEXT, Some(HANDLE(memory.0)));
-            let _ = CloseClipboard();
+        if OpenClipboard(None).is_err() {
+            return false;
         }
+        let _ = EmptyClipboard();
+        let done = SetClipboardData(UNICODE_TEXT, Some(HANDLE(memory.0))).is_ok();
+        if secret {
+            for name in [w!("ExcludeClipboardContentFromMonitorProcessing"), w!("CanIncludeInClipboardHistory"), w!("CanUploadToCloudClipboard")] {
+                let format = RegisterClipboardFormatW(name);
+                let Ok(no) = GlobalAlloc(GMEM_MOVEABLE, 4) else { continue };
+                let at = GlobalLock(no) as *mut u32;
+                if format != 0 && !at.is_null() {
+                    *at = 0;
+                    let _ = GlobalUnlock(no);
+                    let _ = SetClipboardData(format, Some(HANDLE(no.0)));
+                }
+            }
+        }
+        let _ = CloseClipboard();
+        done
     }
 }
 
@@ -670,7 +721,7 @@ impl App {
 
     pub(crate) fn show_qr(&mut self, page: &str) {
         let Some(picture) = crate::qr::svg(page) else {
-            crate::message_box("This address is too long for a QR code.");
+            self.notice("warn", "No QR code", "This address is too long for a QR code.");
             return;
         };
         let (w, _) = self.size();

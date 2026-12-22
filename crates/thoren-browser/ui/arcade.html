@@ -1,40 +1,43 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Thoren Arcade</title>
+<html class="thorenpage"><head><meta charset="utf-8"><title>Thoren Arcade</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: auto; user-select: none; }
-body { display: flex; flex-direction: column; align-items: center; color: #eaf0ff; font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
-  background: radial-gradient(70% 55% at 50% 0%, #3a1470, transparent 70%), radial-gradient(60% 50% at 50% 110%, #0d3f6b, transparent 70%), #07040f; background-attachment: fixed; }
-button { font: inherit; color: inherit; background: #17102e; border: 1px solid #3a2c66; border-radius: 10px; cursor: pointer; }
-button:hover { border-color: #22e5ff; }
-button:focus-visible { outline: 2px solid #22e5ff; outline-offset: 2px; }
-h1 { margin: 34px 0 4px; font: 800 38px/1.1 Consolas, monospace; letter-spacing: 6px; text-align: center; text-shadow: 3px 3px 0 #ff3d9a, -3px -3px 0 #22e5ff44; }
-.sub { margin: 0 0 26px; color: #a9b4d8; text-align: center; }
+/* The page wears your theme; the games keep their own colours. */
+body { display: flex; flex-direction: column; align-items: center; color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif;
+  background: radial-gradient(70% 55% at 50% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 70%), var(--bg); background-attachment: fixed; }
+button { font: inherit; color: inherit; background: var(--raised); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent); border-radius: 12px; cursor: pointer; }
+button:hover { border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1 { margin: 34px 0 4px; font: 800 38px/1.1 Consolas, monospace; letter-spacing: 6px; text-align: center; text-shadow: 3px 3px 0 color-mix(in srgb, var(--accent) 80%, transparent), -3px -3px 0 color-mix(in srgb, var(--accent-2) 30%, transparent); }
+.sub { margin: 0 0 26px; color: var(--sub); text-align: center; }
 #games { width: min(960px, 94vw); display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 14px; padding-bottom: 30px; }
-.card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border-radius: 16px; text-align: center; transition: transform .15s, border-color .15s; }
-.card:hover { transform: translateY(-3px); }
+.card { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border-radius: 16px; text-align: center; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 6%, transparent); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), border-color .2s, box-shadow .2s; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 12px 26px #0005; }
+.card:active { transform: scale(.98); }
 .card canvas { width: 96px; height: 96px; image-rendering: pixelated; }
 .card b { font: 700 18px Consolas, monospace; letter-spacing: 1px; }
-.card span { color: #a9b4d8; font-size: 12.5px; }
-.card em { color: #ffd45c; font-style: normal; font-size: 12px; }
+.card span { color: var(--sub); font-size: 12.5px; }
+.card em { color: var(--accent-2); font-style: normal; font-size: 12px; }
 #play { display: none; flex-direction: column; align-items: center; gap: 10px; padding: 14px 0; }
 #bar { display: flex; align-items: center; gap: 12px; width: var(--size); font: 700 15px Consolas, monospace; white-space: nowrap; }
 #bar button { padding: 5px 12px; font: 600 13px "Segoe UI", system-ui, sans-serif; }
-#score { color: #ffd45c; }
-#info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #8fe8ff; }
+#score { color: var(--accent-2); }
+#info { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--sub); }
 #stage { position: relative; width: var(--size); height: var(--size); }
-#screen { width: 100%; height: 100%; display: block; border-radius: 12px; border: 2px solid #4a37a0; background: #05030c; box-shadow: 0 0 40px #6b3dff55; cursor: pointer; }
-#note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: #05030cb8; text-align: center; pointer-events: none; }
-#note b { font: 800 30px Consolas, monospace; letter-spacing: 3px; text-shadow: 2px 2px 0 #ff3d9a; }
-#howto { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 10px; padding: 26px 34px; border-radius: 12px; background: #07040ff0; overflow: auto; }
+#screen { width: 100%; height: 100%; display: block; border-radius: 12px; border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); background: #05030c; box-shadow: 0 0 40px color-mix(in srgb, var(--accent) 22%, transparent); cursor: pointer; }
+#note { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; background: #05030cb8; color: #eef2ff; text-align: center; pointer-events: none; }
+#note b { font: 800 30px Consolas, monospace; letter-spacing: 3px; text-shadow: 2px 2px 0 var(--accent); }
+#howto { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; gap: 10px; padding: 26px 34px; border-radius: 12px; background: var(--raised); overflow: auto; }
 #howto.on { display: flex; }
-#howto h2 { margin: 0; font: 800 24px Consolas, monospace; letter-spacing: 2px; color: #22e5ff; }
+#howto h2 { margin: 0; font: 800 24px Consolas, monospace; letter-spacing: 2px; color: var(--accent-2); }
 #howto ol { margin: 0; padding-left: 22px; display: grid; gap: 7px; font-size: 14.5px; }
-#howto .tip { color: #ffd45c; font-size: 13px; }
-#howto .rule { color: #a9b4d8; font-size: 12.5px; border-top: 1px solid #3a2c66; padding-top: 9px; }
-#howto button { align-self: flex-start; padding: 9px 20px; background: #22e5ff; color: #07040f; font-weight: 700; border-color: #22e5ff; }
-.card .mk { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: #07040f; background: #22e5ff; border-radius: 6px; padding: 1px 7px; }
-#keys { color: #a9b4d8; font-size: 12.5px; text-align: center; }
+#howto .tip { color: var(--accent-2); font-size: 13px; }
+#howto .rule { color: var(--sub); font-size: 12.5px; border-top: 1px solid var(--line); padding-top: 9px; }
+#howto button { align-self: flex-start; padding: 9px 20px; background: var(--accent); color: var(--on-accent); font-weight: 700; border-color: var(--accent); }
+.card .mk { font-style: normal; font-size: 11px; font-weight: 700; letter-spacing: .5px; color: var(--on-accent); background: var(--accent); border-radius: 6px; padding: 1px 7px; }
+#keys { color: var(--sub); font-size: 12.5px; text-align: center; }
 body.playing { --size: max(300px, min(600px, 94vw, calc(100vh - 110px))); }
 body.playing h1, body.playing .sub, body.playing #games { display: none; }
 body.playing #play { display: flex; }

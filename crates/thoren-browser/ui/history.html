@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>History</title>
+<html class="thorenpage"><head><meta charset="utf-8"><title>History</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 html, body { overflow: auto; }
@@ -60,9 +60,10 @@ body.kid #clear, body.kid [data-rm] { display: none; }
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
+// In see-through mode the list fades away where it slides under the search bar (--cut says where).
+addEventListener('scroll', () => { const cut = document.querySelector('.search').getBoundingClientRect().bottom - $('list').getBoundingClientRect().top; $('list').style.setProperty('--cut', cut + 'px'); $('list').classList.toggle('under', cut > -6); }, { capture: true, passive: true });
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 let all = [], shown = 200, saving = true, stamp = '', days = 0;
 const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };

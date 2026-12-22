@@ -10,6 +10,8 @@ html, body { overflow: auto; }
 .opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; color: var(--sub); font-size: 13.5px; cursor: pointer; }
 .opt input { margin-top: 3px; accent-color: var(--accent); }
 .opt small { display: block; color: var(--muted); font-size: 12px; }
+.sure .swc { margin-top: 1px; }
+.sure .swc input { margin: 0; }
 .sure { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text); font-weight: 600; }
 #tun h3 { margin: 22px 0 8px; font-size: 14px; }
 body.t #normal { display: none; }
@@ -32,7 +34,7 @@ body.t #tun { display: block; }
     <label class="opt"><input type="radio" name="how" value="-1" checked><span>Just this time<small>Asks again next time</small></span></label>
     <label class="opt"><input type="radio" name="how" value="7"><span>Allow for 7 days<small>Only this exact address</small></span></label>
     <label class="opt"><input type="radio" name="how" value="0"><span>Always allow<small>Only this exact address, until you clear it</small></span></label>
-    <label class="opt sure"><input type="checkbox" id="sure"><span>I know what I am doing and I trust this address</span></label>
+    <label class="opt sure"><span class="swc"><input type="checkbox" id="sure"><i></i></span><span>I know what I am doing and I trust this address</span></label>
     <div class="actions"><button class="btn primary" id="back2">Go back</button><button class="btn" id="tunbtn" disabled>Open the site</button></div>
   </div>
   <div id="more"><p>If you are sure this site is safe, you can open it for this browsing session. Never enter a password or payment details on a site you were warned about.</p>
@@ -41,7 +43,6 @@ body.t #tun { display: block; }
   <p class="by">Thoren Site Watch</p>
 </main>
 <script>
-window.__theme=()=>{document.getElementById('themecss').href='/theme.css?'+Date.now()};
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const q = new URLSearchParams(location.search);
 const u = q.get('u') || '', level = q.get('l') || '2';
@@ -65,4 +66,6 @@ post({ cmd: 'report-ask' });
 document.getElementById('adv').onclick = () => document.getElementById('more').classList.toggle('show');
 document.getElementById('go').onclick = () => post({ cmd: 'proceed', url: u });
 </script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.swc');</script>
 </body></html>

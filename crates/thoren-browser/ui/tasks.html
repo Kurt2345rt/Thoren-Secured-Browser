@@ -1,5 +1,5 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Task manager</title>
+<html class="thorenpage"><head><meta charset="utf-8"><title>Task manager</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
 html, body { overflow: auto; }
@@ -66,7 +66,6 @@ h1 { margin: 0; font-size: 22px; letter-spacing: -.3px; }
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
 const mem = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : b > 0 ? Math.max(1, Math.round(b / 1024)) + ' KB' : '-';
 let data = null, sort = 'memory';

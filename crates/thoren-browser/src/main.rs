@@ -18,8 +18,10 @@
 mod appmenu;
 mod extensions;
 mod family;
+mod frame;
 mod extras;
 mod linkcheck;
+mod pane;
 mod memory;
 mod security;
 mod ai;
@@ -63,6 +65,8 @@ mod pages;
 mod pagesize;
 mod unreachable;
 mod popout;
+mod popups;
+mod navlist;
 mod shields;
 mod store;
 mod suggest;
@@ -84,6 +88,7 @@ mod sites;
 mod pal;
 mod pagetools;
 mod smart;
+mod teach;
 mod chat;
 mod chats;
 mod glance;
@@ -125,7 +130,6 @@ pub const PROFILES: &str = "https://thoren.profiles/";
 pub const ARCADE: &str = "https://thoren.arcade/";
 pub const TASKS: &str = "https://thoren.tasks/";
 const NEWTAB_PRIVATE: &str = "https://thoren.newtab/?private=1";
-const BOOKMARKS_H: f64 = 32.0;
 /// Space left around the window so Windows can show its resize cursor on the edges.
 const EDGE: f64 = 4.0;
 
@@ -143,6 +147,8 @@ pub enum Ev {
     Home(u32, String),
     /// A new tab goes somewhere: it gets a page of its own for that.
     LeaveHome(u32, String),
+    /// The certificate of a site could not be had.
+    NoCertificate,
     /// Ideas from the search engine for the new tab page's search box: tab, request, ideas.
     SearchIdeas(u32, u64, Vec<String>),
     /// Windows Hello answered.
@@ -184,6 +190,8 @@ pub enum Ev {
     PageOpened(u32, String, bool),
     /// tab id, zoom factor (Ctrl+scroll and pinch change it inside the page)
     Zoomed(u32, f64),
+    /// A tab's page changed its address.
+    Shown(u32),
     /// tab id, whether something on the page wants the whole screen
     PageFullscreen(u32, bool),
     /// tab id, the address a page tried to send the browser to
@@ -242,6 +250,13 @@ pub enum Ev {
     OcrShot(u32, Vec<u8>),
     OcrDone(u32, Result<ocr::Seen, String>),
     OcrTranslated(u32, Result<Vec<String>, String>),
+    /// The picked box is on the clipboard as a picture (width, height), for Thoren Lens (ocr.rs).
+    OcrLens(u32, Result<(u32, u32), String>),
+    /// A search page opened by Thoren Lens had time to load: paste the picture into it.
+    OcrPaste(u32),
+    /// A tab's own history, asked for by holding Back or Forward: the tab, which way, where the
+    /// button is and the engine's answer.
+    NavList(u32, bool, f64, String),
     /// Where the picture that was right-clicked is on the page (ocr.rs).
     OcrRect(u32, String),
     /// What video the tab shows, asked before casting it (cast.rs).
@@ -257,6 +272,8 @@ pub enum Ev {
     SiteIcon(String, Vec<u8>),
     /// tab id moved to a new window, and whether that window got it
     Torn(u32, Option<usize>),
+    /// In a window started during a drag: the tab it is to show.
+    Spare(String),
     /// A tab answered the request to pop its video out.
     PopOut(u32, String),
     /// What Windows Hello said to the profiles page in that tab.
@@ -427,6 +444,31 @@ enum Mode {
     Ocr,
 }
 
+/// Room around a pop-up's card for its shadow, by kind of pop-up. The view is see-through there.
+fn overlay_pad(mode: Mode) -> f64 {
+    match mode {
+        Mode::Splash | Mode::Ocr => 0.0,
+        Mode::Tip | Mode::LinkTip | Mode::Suggest => 8.0,
+        Mode::Find => 10.0,
+        _ => 16.0,
+    }
+}
+
+/// How long see-through takes to come and to go.
+const FADE_IN: Duration = Duration::from_millis(320);
+const FADE_OUT: Duration = Duration::from_millis(240);
+
+/// The window's pane moving from one colour to another, as see-through comes or goes.
+struct Fade {
+    from: (u8, u8, u8, u8),
+    to: (u8, u8, u8, u8),
+    since: Instant,
+    /// The see-through look being faded.
+    look: pane::Look,
+    /// Going: see-through is switched off for real once the colour is solid.
+    off: bool,
+}
+
 struct App {
     window: Window,
     ctx: WebContext,
@@ -452,6 +494,14 @@ struct App {
     assets: Arc<Assets>,
     args: String,
     restart_needed: bool,
+    /// What the window was last set up to show behind the pages.
+    look: pane::Look,
+    /// See-through coming or going.
+    fade: Option<Fade>,
+    /// The tabs whose page is see-through right now.
+    clear_tabs: std::collections::HashSet<u32>,
+    /// A file that was warned about, waiting for "Open anyway".
+    open_anyway: Option<PathBuf>,
     drawer_open: Option<String>,
     /// A download that was stopped and waits for your answer.
     dl_held: Option<dlguard::Held>,
@@ -472,6 +522,8 @@ struct App {
     /// The lines read off the picture, and what the last QR code said (ocr.rs).
     ocr_lines: Vec<String>,
     qr_text: String,
+    /// What the buttons of the card for a QR code copy (ocr.rs).
+    qr_copies: Vec<String>,
     /// What this use of the OCR tool does, and what a right-click asked for.
     ocr_now: String,
     ocr_as: Option<&'static str>,
@@ -483,6 +535,19 @@ struct App {
     ocr_version: u32,
     tasks_times: std::collections::HashMap<u32, u64>,
     drawer_frac: f64,
+    /// The popup being shown hangs upward, as its button is in a row at the bottom.
+    hang_up: bool,
+    /// Set for a popup that hangs from the toolbar: how tall it may be.
+    hung: Option<f64>,
+    /// How far the menu button's right edge is from the window's.
+    menu_from_right: f64,
+    /// The bottom edge of an open menu that hangs upward.
+    menu_bottom: Option<f64>,
+    /// What the toolbar page is cut to while rows sit at the bottom: width, height, top, bottom.
+    clipped: std::cell::Cell<Option<[i32; 4]>>,
+    /// The Settings tab with layout changes not yet applied, and one waiting to close after them.
+    layout_dirty: Option<u32>,
+    layout_closing: Option<u32>,
     drawer_anim: Option<(Instant, f64, f64)>,
     downloads: Vec<Download>,
     /// Closed pages kept alive until their download is over.
@@ -526,6 +591,8 @@ struct App {
     /// The link report is open until you close it, whatever else is clicked.
     safety_pinned: bool,
     safety_height: f64,
+    /// Where the lock is, for the card it opens.
+    safety_lock: f64,
     /// The toolbar button whose menu or panel is open ("" for none).
     popup: &'static str,
     cast: cast::Cast,
@@ -543,6 +610,8 @@ struct App {
     ai_left: Option<Instant>,
     /// Tabs on their way to a new window.
     tearing: HashSet<u32>,
+    /// A window started while a tab is being dragged out, waiting to show it.
+    spare: Option<tearoff::Spare>,
     /// A link waiting for "you already have this site, save it too?".
     site_offer: Option<(String, String)>,
     /// The settings tab that Windows Hello let see the passwords, and since when.
@@ -604,7 +673,7 @@ struct App {
     ext_cache: Vec<Value>,
     /// The list was asked for to open the panel; and where the panel goes.
     ext_want: bool,
-    ext_panel_at: (f64, f64),
+    ext_panel_right: f64,
     ext_asked: bool,
     /// An extension's small window, while it is open.
     ext_pop: Option<extensions::ExtPop>,
@@ -636,22 +705,16 @@ fn message_box(text: &str) {
     }
 }
 
-/// A yes/no question; true for Yes.
-fn ask(text: &str) -> bool {
-    // A test copy (built with debug assertions) can be told to say yes, so a script can run to the end.
-    if cfg!(debug_assertions) && std::env::var_os("THOREN_ASSUME_YES").is_some() {
-        return true;
-    }
-    use windows::core::HSTRING;
-    use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, IDYES, MB_DEFBUTTON2, MB_ICONWARNING, MB_SETFOREGROUND, MB_TOPMOST, MB_YESNO};
-    unsafe { MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Thoren Browser"), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND) == IDYES }
-}
-
 /// `ThorenBrowser.exe --uninstall`: opens the uninstall wizard that setup put next to the browser.
 /// Whether the browser was started with this switch. What follows "--" is a link Windows passed
 /// on from another program, and is never read as a switch.
 fn switch(name: &str) -> bool {
     std::env::args().skip(1).take_while(|a| a != "--").any(|a| a == name)
+}
+
+/// A page served by this PC itself (localhost), which has nothing to encrypt on the way.
+fn on_this_pc(url: &str) -> bool {
+    url.starts_with("http://") && shields::is_this_pc(&shields::host_of(url))
 }
 
 fn uninstall_self() {
@@ -667,22 +730,35 @@ fn hwnd_of(window: &Window) -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(window.hwnd() as _)
 }
 
-/// Dark window frame colours (Windows 11) that match the theme.
-fn style_window(window: &Window, theme: &str) {
-    use windows::Win32::Foundation::COLORREF;
-    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_BORDER_COLOR, DWMWA_USE_IMMERSIVE_DARK_MODE};
-    use windows::Win32::Graphics::Gdi::CreateSolidBrush;
-    use windows::Win32::UI::WindowsAndMessaging::{SetClassLongPtrW, GCLP_HBRBACKGROUND};
-    let (r, g, b) = pages::theme_bg(theme);
-    let color = r as u32 | (g as u32) << 8 | (b as u32) << 16;
-    let hwnd = hwnd_of(window);
-    let dark: i32 = if theme == "light" { 0 } else { 1 };
+/// Puts a style sheet into a page at once, where its theme.css is, with nothing loaded again.
+fn theme_script(css: &str) -> String {
+    format!(
+        "(()=>{{const css={};let s=document.getElementById('thoren-theme');if(!s){{s=document.createElement('style');s.id='thoren-theme';const l=document.getElementById('themecss');if(l)l.after(s);else (document.head||document.documentElement).appendChild(s);}}s.textContent=css;for(const l of document.querySelectorAll('link[href^=\"/theme.css\"]'))l.disabled=true;}})()",
+        json!(css)
+    )
+}
+
+/// What the window shows behind the pages, for the settings' theme.
+fn window_look(s: &store::Settings) -> pane::Look {
+    let theme = s.s("theme");
+    pane::Look {
+        solid: pages::theme_bg(theme),
+        light: pages::is_light(theme),
+        pane: pages::glass_pane(s.b("glass"), theme, s.s("accent"), s.n("glass_level"), s.n("glass_tint")),
+        shimmer: theme == "pearl" && s.b("glass"),
+        keep: !s.b("glass_solid_away"),
+        blur: s.b("glass_blur"),
+    }
+}
+
+/// Under every other view of the window.
+fn send_to_back(view: &WebView) {
+    use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, HWND_BOTTOM, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE};
     unsafe {
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as _, 4);
-        let _ = DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, &color as *const _ as _, 4);
-        // The thin margin around the pages is painted with the window background.
-        let brush = CreateSolidBrush(COLORREF(color));
-        SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
+        let mut h = windows::Win32::Foundation::HWND::default();
+        if view.controller().ParentWindow(&mut h).is_ok() && !h.is_invalid() {
+            let _ = SetWindowPos(h, Some(HWND_BOTTOM), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
     }
 }
 
@@ -839,6 +915,24 @@ fn watch_failures(core: &ICoreWebView2, id: u32, nav: Arc<NavShared>, proxy: Eve
         let _ = core.add_NavigationCompleted(&handler, &mut token);
     }
 }
+/// The address of one of Thoren's own pages, as people see it: "thoren://settings/privacy".
+pub(crate) fn own_link(url: &str) -> Option<String> {
+    if url.starts_with(SETTINGS) {
+        let part = url.split_once('#').map_or("", |(_, p)| p);
+        let named = !part.is_empty() && part != "start" && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/');
+        return Some(if named { format!("thoren://settings/{part}") } else { "thoren://settings".into() });
+    }
+    if url.starts_with(HISTORY) {
+        return Some("thoren://history".into());
+    }
+    url.starts_with(ARCADE).then(|| "thoren://arcade".into())
+}
+
+/// The link a tab's card shows: the whole address of a web page, or the address of Thoren's page.
+pub(crate) fn link_of(url: &str) -> String {
+    own_link(url).unwrap_or_else(|| if pages::is_internal(url) { String::new() } else { url.to_string() })
+}
+
 fn warning_target(page: &str) -> String {
     url::Url::parse(page).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "u").map(|(_, v)| v.to_string())).unwrap_or_default()
 }
@@ -867,7 +961,28 @@ impl App {
         if self.modes.focus && !self.modes.peek {
             return self.page_top();
         }
-        if self.fullscreen { 0.0 } else { self.bar_h() }
+        if self.fullscreen { 0.0 } else { self.rows().top_h() }
+    }
+
+    fn drawer_left(&self) -> bool {
+        self.settings.b("drawer_left")
+    }
+
+    /// Where the side panel's left edge is: on the right it slides in from the window's edge; on
+    /// the left it waits where the pages start, and they move off it.
+    fn drawer_x(&self) -> f64 {
+        let (w, _) = self.size();
+        if self.drawer_left() {
+            self.edge() + self.left_w() + if self.column_right() { 0.0 } else { self.column_w() }
+        } else {
+            w - self.edge() - self.right_w() - self.drawer_w() * self.drawer_frac
+        }
+    }
+
+    /// The right edge of the pages, where notices and cards line up.
+    pub(crate) fn page_right(&self) -> f64 {
+        let (x, _, w, _) = self.content_area();
+        x + w
     }
 
     fn size(&self) -> (f64, f64) {
@@ -887,13 +1002,17 @@ impl App {
     /// Where pages go: x, y, width and height.
     fn content_area(&self) -> (f64, f64, f64, f64) {
         let (w, h) = self.size();
-        let (e, top) = (self.edge(), self.page_top());
+        let (e, top, bottom) = (self.edge(), self.page_top(), self.page_bottom());
         // The page narrows in step with the panel, so its content glides instead of jumping.
         let dw = if self.drawer_shown() { self.drawer_w() * self.drawer_frac } else { 0.0 };
-        // The tab column takes room on its own side: left of the page, or right of it.
+        // The tab column and the side panel take room on their own side of the page.
         let (column_left, column_right) = if self.column_right() { (0.0, self.column_w()) } else { (self.column_w(), 0.0) };
-        let left = self.left_w() + column_left;
-        (e + left, e + top, (w - 2.0 * e - dw - left - column_right).max(1.0), (h - 2.0 * e - top).max(1.0))
+        let (panel_left, panel_right) = if self.drawer_left() { (dw, 0.0) } else { (0.0, dw) };
+        let left = self.left_w() + column_left + panel_left;
+        let right = self.right_w() + column_right + panel_right;
+        // A margin around the page, so it sits on the window like a card; none when full screen.
+        let g = if self.fullscreen || self.page_full.is_some() { 0.0 } else { self.settings.n("page_gap") as f64 };
+        (e + left + g, e + top + g, (w - 2.0 * e - left - right - 2.0 * g).max(1.0), (h - 2.0 * e - top - bottom - 2.0 * g).max(1.0))
     }
 
     fn content_rect(&self) -> Rect {
@@ -906,11 +1025,26 @@ impl App {
         if w < 2.0 || h < 2.0 {
             return; // minimised
         }
-        // Tabs from other windows can be dropped this far down.
-        tearoff::set_top(((self.edge() + self.top_h()) * self.window.scale_factor()) as i32);
-        let (e, top) = (self.edge(), self.top_h());
-        let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
-        let _ = self.chrome.set_bounds(rect(e, e + y, w - 2.0 * e, tall));
+        let rows = self.rows();
+        let (e, top, scale) = (self.edge(), self.top_h(), self.window.scale_factor());
+        // Tabs from other windows can be dropped on the rows the tabs are in.
+        let (from, to) = if !self.fullscreen && rows.at_bottom(frame::Row::Tabs) { (h - e - rows.bottom_h(), h - e) } else { (0.0, e + top) };
+        tearoff::set_band((from * scale) as i32, (to * scale) as i32);
+        // With rows at the bottom too, the toolbar page covers the window and is cut to its rows,
+        // so the pages between them show and take the mouse.
+        let framed = !self.fullscreen && !self.modes.focus && !rows.classic();
+        if framed {
+            let _ = self.chrome.set_bounds(rect(e, e, w - 2.0 * e, h - 2.0 * e));
+        } else {
+            let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
+            let _ = self.chrome.set_bounds(rect(e, e + y, w - 2.0 * e, tall));
+        }
+        let px = |v: f64| (v * scale).round() as i32;
+        let cut = framed.then(|| [px(w - 2.0 * e), px(h - 2.0 * e), px(rows.top_h()), px(rows.bottom_h())]);
+        if self.clipped.get() != cut {
+            self.clipped.set(cut);
+            frame::clip(&self.chrome, cut);
+        }
         // Soft page corners, when asked for: the page in front is cut to a rounded shape.
         let radius = if self.settings.b("rounded_content") { self.settings.n("corner_radius") as f64 } else { 0.0 };
         let scale = self.window.scale_factor();
@@ -923,14 +1057,32 @@ impl App {
                 let size = r.size.to_logical::<f64>(scale);
                 t.view.round(size.width, size.height, radius, scale);
             }
-        }        if let Some((g, _)) = self.glance_shown() {
+        }
+        // The shared new tab page shows only while the tab that has it is on screen. Closing or
+        // moving that tab would otherwise leave it lying over whatever came next.
+        if let Some(home) = &self.home {
+            let owner = home.owner();
+            if !self.tabs.iter().any(|t| t.id == owner && t.view.is_home() && self.page_visible(t.id)) {
+                let _ = home.view().set_visible(false);
+            }
+        }
+        if let Some((g, _)) = self.glance_shown() {
             if let Some(i) = self.tab_index(g) {
                 self.tabs[i].view.on_top();
             }
         }
+        pane::repaint(hwnd_of(&self.window));
         self.layout_column();
+        let _ = self.chrome.evaluate_script(&format!("window.sideRoom && sideRoom({})", self.side_room()));
         self.layout_drawer();
         self.layout_side();
+        self.raise_column();
+        // An open menu stays above what was just raised.
+        if self.full_side() && self.mode != Mode::None {
+            if let Some(o) = &self.overlay {
+                bring_to_front(o);
+            }
+        }
         self.raise_peek();
         self.layout_cast();
         self.layout_ext_pop();
@@ -938,7 +1090,17 @@ impl App {
         self.layout_pal();
         if self.drawer_shown() {
             if let Some(d) = &self.drawer {
-                bring_to_front(d);
+                // On the left it lies under the pages, which move off it.
+                if self.drawer_left() {
+                    send_to_back(d);
+                } else {
+                    bring_to_front(d);
+                    if self.settings.b("side_right") {
+                        if let Some(side) = self.side_view() {
+                            bring_to_front(side);
+                        }
+                    }
+                }
             }
         }
         if self.mode != Mode::None {
@@ -950,11 +1112,11 @@ impl App {
 
     fn layout_drawer(&self) {
         let Some(d) = &self.drawer else { return };
-        let (w, h) = self.size();
-        let (e, top, dw) = (self.edge(), self.page_top(), self.drawer_w());
+        let (_, h) = self.size();
+        let (e, top, bottom, dw) = (self.edge(), self.page_top(), self.page_bottom(), self.drawer_w());
         let shown = self.drawer_shown();
         if shown {
-            let _ = d.set_bounds(rect(w - e - dw * self.drawer_frac, e + top, dw, h - 2.0 * e - top));
+            let _ = d.set_bounds(rect(self.drawer_x(), e + top, dw, h - 2.0 * e - top - bottom));
         }
         let _ = d.set_visible(shown);
     }
@@ -1021,12 +1183,18 @@ impl App {
         (r, g, b, 255)
     }
 
+    /// The background of a view that is part of the window itself: clear on a glass theme.
+    fn frame_bg(&self) -> (u8, u8, u8, u8) {
+        let (r, g, b, a) = self.bg();
+        (r, g, b, if self.settings.b("glass") { 0 } else { a })
+    }
+
     fn ensure_drawer(&mut self) {
         if self.drawer.is_some() {
             return;
         }
         let (w, h) = self.size();
-        let bg = self.bg();
+        let bg = self.frame_bg();
         if let Ok(v) = self.ui_view("https://thoren.drawer/", rect(w, h, 10.0, 10.0), Ev::Drawer, bg) {
             let _ = v.set_visible(false);
             windows_host::watch_focus(&v.controller(), self.proxy.clone());
@@ -1038,8 +1206,9 @@ impl App {
         if self.overlay.is_some() {
             return;
         }
-        let bg = self.bg();
-        if let Ok(v) = self.ui_view("https://thoren.overlay/", rect(0.0, 0.0, 10.0, 10.0), Ev::Overlay, bg) {
+        // See-through: each pop-up draws its own card, so its corners and shadow are smooth.
+        let (r, g, b, _) = self.bg();
+        if let Ok(v) = self.ui_view("https://thoren.overlay/", rect(0.0, 0.0, 10.0, 10.0), Ev::Overlay, (r, g, b, 0)) {
             let _ = v.set_visible(false);
             self.overlay = Some(v);
         }
@@ -1086,6 +1255,7 @@ impl App {
 
     /// A web page with every protection attached: used for tabs and for the sidebar's apps.
     fn build_page(&mut self, id: u32, url: &str, private: bool, bounds: Rect, zoom: f64, opener: Option<u32>) -> Option<Tab> {
+        self.clear_tabs.remove(&id);
         let stats = Arc::new(TabStats::default());
         let (p1, p3, p4, p5, p6) = (self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone(), self.proxy.clone());
         let (nav_d, nav_p, nav_w) = (self.nav.clone(), self.nav.clone(), self.nav.clone());
@@ -1093,7 +1263,7 @@ impl App {
         let shared_w = self.shared.clone();
         let assets = self.assets.clone();
         let script = // A private tab always gets fingerprint noise and Global Privacy Control, whatever the settings say.
-        shields::content_script(self.settings.b("fingerprint") || private, self.settings.b("block_ads"), self.settings.b("send_gpc") || private, self.settings.b("preload_links") && !private);
+        shields::content_script(self.settings.b("fingerprint") || private, self.settings.b("block_ads"), self.settings.b("send_gpc") || private, self.settings.b("preload_links") && !private, private);
         let amp = if self.settings.b("amp_redirect") { privacy::AMP_SCRIPT } else { "" };
         let language = if self.settings.b("language_privacy") { privacy::LANGUAGE_SCRIPT } else { "" };
         let copy_guard = if self.settings.b("copy_guard") { COPY_GUARD } else { "" };
@@ -1236,7 +1406,7 @@ impl App {
         let view = match builder.build_as_child(&self.window) {
             Ok(v) => v,
             Err(e) => {
-                message_box(&format!("The page could not be opened: {e}"));
+                self.notice("warn", "Page not opened", &format!("The page could not be opened: {e}"));
                 return None;
             }
         };
@@ -1340,6 +1510,10 @@ impl App {
             }
         }
         self.push_state();
+        // Leaving Settings with layout changes not applied: ask what to do with them.
+        if before != id && self.unapplied_layout(before) && self.layout_closing != Some(before) {
+            self.ask_layout(false);
+        }
     }
 
     /// Tabs behind, and sleeping ones, get a low memory target: the engine trims what they hold on
@@ -1535,8 +1709,44 @@ impl App {
         self.push_state();
     }
 
+    /// What to do with layout changes not yet applied, asked when you leave them behind.
+    fn ask_layout(&mut self, closing: bool) {
+        let buttons: &[(&str, &str)] = if closing {
+            &[("layout-apply-close", "Apply and close"), ("layout-drop-close", "Discard and close")]
+        } else {
+            &[("layout-keep", "Apply"), ("layout-drop", "Discard")]
+        };
+        self.ask_box("Apply your layout changes?", "You changed the layout in Settings but have not applied it yet.", buttons, None);
+    }
+
+    fn layout_answer(&mut self, cmd: &str) {
+        self.hide_overlay(true);
+        let Some(tab) = self.layout_dirty.take() else { return };
+        match cmd {
+            "layout-keep" => self.tab_script(tab, "window.ThorenLayoutEditor && ThorenLayoutEditor.answer('apply')"),
+            "layout-drop" => self.tab_script(tab, "window.ThorenLayoutEditor && ThorenLayoutEditor.answer('discard')"),
+            // The page applies, then says "layout-closed", and only then does the tab close.
+            "layout-apply-close" => self.tab_script(tab, "window.ThorenLayoutEditor && ThorenLayoutEditor.answer('apply-close')"),
+            _ => {
+                self.layout_closing = None;
+                self.close_tab(tab);
+            }
+        }
+    }
+
+    /// The Settings tab with changes not applied, if it is still on the Settings page.
+    fn unapplied_layout(&self, id: u32) -> bool {
+        self.layout_dirty == Some(id) && self.tabs.iter().any(|t| t.id == id && t.url.starts_with(SETTINGS))
+    }
+
     fn close_tab(&mut self, id: u32) {
         let Some(i) = self.tab_index(id) else { return };
+        // Closing Settings with changes not applied asks first; closing it again just closes it.
+        if self.unapplied_layout(id) && self.layout_closing != Some(id) && !self.handing_off {
+            self.layout_closing = Some(id);
+            self.select(id);
+            return self.ask_layout(true);
+        }
         // The last tab closing the browser is asked about first, like pressing X. A tab handed to
         // another window leaves without asking.
         if self.tabs.len() == 1 && !self.handing_off {
@@ -1579,6 +1789,10 @@ impl App {
     }
 
     fn quit(&mut self) {
+        pagemenu::forget_secret_clipboard();
+        if let Some(spare) = self.spare.take() {
+            spare.stop();
+        }
         // Gives the speakers back, and leaves a moment to tell the TV to stop.
         if self.casting() {
             self.stop_cast();
@@ -2038,30 +2252,129 @@ impl App {
     }
 
     fn update_theme(&mut self) {
+        // A change in the middle of a fade: the fade is over, and the change is made from there.
+        if self.fade.take().is_some() {
+            pane::recolour(hwnd_of(&self.window), &self.look);
+        }
         let s = &self.settings;
-        let css = pages::theme_css(s.s("theme"), s.s("accent"), s.b("animations"), s.n("tab_width")) + &looks::css(s);
-        // Telling every page to load it again when nothing changed only makes them flicker.
-        if *self.assets.theme.read().unwrap() == css {
+        let css = pages::theme_css(s.s("theme"), s.s("accent"), s.b("animations"), s.n("tab_width")) + &looks::css(s) + &pages::glass_css(s.b("glass"), s.s("theme"), s.n("glass_level"));
+        let look = window_look(s);
+        // Telling every page again when nothing changed only makes them flicker.
+        let same = *self.assets.theme.read().unwrap() == css;
+        if same && look == self.look {
             return;
         }
+        let animate = s.b("animations");
+        // Going: the glass fades into the theme's own colour first, then is switched off unseen.
+        if let (Some(from), None) = (self.look.pane, look.pane) {
+            if animate && from.3 < 250 {
+                let (r, g, b) = look.solid;
+                self.fade = Some(Fade { from, to: (r, g, b, 255), since: Instant::now(), look: self.look, off: true });
+                return;
+            }
+        }
+        // While a slider moves only the pane's colour changes: the window is just painted again.
+        let was = std::mem::replace(&mut self.look, look);
+        if look == was {
+        } else if look.same_but_colour(&was) {
+            pane::recolour(hwnd_of(&self.window), &look);
+        } else {
+            // Coming: the glass starts as solid as the window was, then clears.
+            let mut first = look;
+            if let (None, Some(to)) = (was.pane, look.pane) {
+                if animate && to.3 < 250 {
+                    let (r, g, b) = look.solid;
+                    first.pane = Some((r, g, b, 255));
+                    self.fade = Some(Fade { from: (r, g, b, 255), to, since: Instant::now(), look, off: false });
+                }
+            }
+            pane::style(hwnd_of(&self.window), &first);
+            // The window's own parts are clear when see-through is on. Web pages never are.
+            let bg = self.frame_bg();
+            let _ = self.chrome.set_background_color(bg);
+            for v in [self.home.as_ref().map(|h| h.view()), self.column_view(), self.drawer.as_ref()].into_iter().flatten() {
+                let _ = v.set_background_color(bg);
+            }
+            // The sidebar's view stays clear behind: its page paints itself (see the sidebar's slide).
+            if let Some(v) = self.side_view() {
+                let _ = v.set_background_color((bg.0, bg.1, bg.2, 0));
+            }
+            let ids: Vec<u32> = self.tabs.iter().map(|t| t.id).collect();
+            self.clear_tabs.clear();
+            for id in ids {
+                self.see_through_tab(id);
+            }
+        }
+        if same {
+            return;
+        }
+        // The new style sheet is put into each page where it stands. Loading it again would show the
+        // page without one for a moment, which flashes.
+        let js = theme_script(&css);
         *self.assets.theme.write().unwrap() = css;
-        style_window(&self.window, s.s("theme"));
-        let js = "window.__theme && __theme()";
-        self.strip_script(js);
-        self.side_theme(js);
+        self.strip_script(&js);
+        self.side_theme(&js);
         if let Some(d) = &self.drawer {
-            let _ = d.evaluate_script(js);
+            let _ = d.evaluate_script(&js);
         }
         if let Some(o) = &self.overlay {
-            let _ = o.evaluate_script(js);
+            let _ = o.evaluate_script(&js);
         }
         if let Some(h) = &self.home {
-            let _ = h.view().evaluate_script(js);
+            let _ = h.view().evaluate_script(&js);
         }
         for t in &self.tabs {
             if pages::is_internal(&t.url) {
-                let _ = t.view.evaluate_script(js);
+                let _ = t.view.evaluate_script(&js);
             }
+        }
+    }
+
+    /// One frame of see-through coming or going.
+    fn step_fade(&mut self) {
+        let Some(f) = &self.fade else { return };
+        let length = if f.off { FADE_OUT } else { FADE_IN };
+        let t = (f.since.elapsed().as_secs_f32() / length.as_secs_f32()).min(1.0);
+        let eased = 1.0 - (1.0 - t).powi(3);
+        let mix = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * eased).round() as u8;
+        let (from, to, off) = (f.from, f.to, f.off);
+        let now = (mix(from.0, to.0), mix(from.1, to.1), mix(from.2, to.2), mix(from.3, to.3));
+        pane::recolour(hwnd_of(&self.window), &pane::Look { pane: Some(now), ..f.look });
+        if t >= 1.0 {
+            self.fade = None;
+            if off {
+                self.look.pane = Some(to);
+                self.update_theme();
+                self.layout();
+                self.push_state();
+            }
+        }
+    }
+
+    /// Thoren's own pages let the glass show behind them; websites are always painted white behind.
+    fn see_through_tab(&mut self, id: u32) {
+        let Some(i) = self.tab_index(id) else { return };
+        let t = &self.tabs[i];
+        let own = [SETTINGS, HISTORY, TASKS, NEWTAB, ARCADE].iter().any(|page| t.url.starts_with(page));
+        // While see-through fades away, the pages stay clear until the window is solid.
+        let clear = own && (self.settings.b("glass") || self.fade.as_ref().is_some_and(|f| f.off));
+        if clear == self.clear_tabs.contains(&id) {
+            return;
+        }
+        let Some(v) = t.view.get() else { return };
+        let (r, g, b) = pages::theme_bg(self.settings.s("theme"));
+        let _ = v.set_background_color(if clear { (r, g, b, 0) } else { (255, 255, 255, 255) });
+        if clear {
+            self.clear_tabs.insert(id);
+        } else {
+            self.clear_tabs.remove(&id);
+        }
+    }
+
+    /// A slider being dragged: only the look changes, at once. Nothing else is redone or saved.
+    fn glass_live(&mut self, key: &str, value: &Value) {
+        if matches!(key, "glass_level" | "glass_tint") && self.settings.set_any(key, value) {
+            self.update_theme();
         }
     }
 
@@ -2073,6 +2386,7 @@ impl App {
             }
             return;
         }
+        let rail_before = (key == "side_style").then(|| self.rail_w());
         if key == "drawer_width" {
             if self.settings.set_any(key, value) {
                 self.layout(); // live while dragging; saved when the drag ends
@@ -2080,6 +2394,33 @@ impl App {
             return;
         }
         if self.settings.set_any(key, value) {
+            // A density picked is the whole sizing: heights set by hand give way to it.
+            if key == "density" {
+                self.settings.set_any("tabs_height", &json!(0));
+                self.settings.set_any("bar_height", &json!(0));
+            }
+            // See-through is kept for each theme on its own.
+            if key == "theme" {
+                self.settings.glass_follows_theme();
+            }
+            if key == "glass" {
+                self.settings.remember_glass();
+            }
+            // A background picked while see-through is on is meant to be seen.
+            if matches!(key, "newtab_background" | "gx_background") && self.settings.b("glass") && value.as_str() != Some("plain") {
+                self.settings.set_any("glass_scene", &json!(true));
+            }
+            // Picked by hand: it is no longer the theme's own.
+            if key == "newtab_background" {
+                self.settings.set_any("theme_scene", &json!(false));
+            }
+            if matches!(key, "glass" | "theme") {
+                self.settings.refill_empty_scene();
+            }
+            // A gaming background was picked: it is what shows in gaming mode from now on.
+            if key == "gx_background" {
+                self.settings.set_any("theme_scene", &json!(false));
+            }
             self.settings.hold_for_kid();
             if matches!(key, "ai_block" | "ai_off" | "ai_allowed") {
                 self.ai_apply_block();
@@ -2094,13 +2435,81 @@ impl App {
             if key == "density" {
                 self.layout();
             }
-            if matches!(key, "gx_apps" | "gx_mode" | "gx_apps_place" | "gx_icon_size" | "gx_tab_cap" | "gx_background" | "gx_auto_tune") {
-                self.refresh_pages(); // an open Gaming settings page shows the same choice
+            if let Some(from) = rail_before {
+                self.slide_rail(from);
+            }
+            if matches!(key, "side_style" | "gx_autohide") {
+                self.layout();
+                self.push_side();
+            }
+            if matches!(key, "gx_apps" | "gx_mode" | "gx_apps_place" | "gx_icon_size" | "gx_tab_cap" | "gx_background" | "gx_auto_tune" | "glass" | "glass_scene") {
+                self.refresh_pages(); // open Gaming settings and new tab pages show the same choice
             }
             if key == "gx_background" {
                 self.push_side(); // so does the sidebar's Themes panel
             }
         }
+    }
+
+    /// A ready-made arrangement of the browser: all at once, then applied once.
+    fn apply_layout(&mut self, name: &str) {
+        let values = looks::layout(name);
+        if values.is_empty() {
+            return;
+        }
+        for key in looks::OWN_SIZES {
+            self.settings.set_any(key, &json!(0));
+        }
+        for (key, value) in looks::places() {
+            self.settings.set_any(key, &value);
+        }
+        for (key, value) in values {
+            self.settings.set_any(key, &value);
+        }
+        self.settings.hold_for_kid();
+        self.apply_settings();
+        self.layout();
+        self.settings.save();
+        self.push_state();
+    }
+
+    /// The layout editor's Apply: everything it changed, at once, then applied once.
+    fn set_layout(&mut self, values: &Value) {
+        let Some(values) = values.as_object() else { return };
+        let rail = self.rail_w();
+        for (key, value) in values.iter().filter(|(k, _)| looks::LAYOUT_KEYS.contains(&k.as_str())) {
+            self.settings.set_any(key, value);
+        }
+        self.settings.hold_for_kid();
+        self.apply_settings();
+        if values.contains_key("side_style") {
+            self.slide_rail(rail);
+        }
+        self.push_side();
+        self.refresh_pages();
+        self.settings.save();
+    }
+
+    /// A theme, with the colour and the moving scene that were made for it, all at once.
+    fn use_theme(&mut self, id: &str) {
+        if !store::THEMES.contains(&id) {
+            return;
+        }
+        self.settings.set_any("theme", &json!(id));
+        if let Some(&(_, _, accent, scene, _)) = pages::EXTRA_THEMES.iter().find(|t| t.0 == id) {
+            self.settings.set_any("accent", &json!(accent));
+            if !scene.is_empty() {
+                self.settings.set_any("newtab_background", &json!(scene));
+                self.settings.set_any("theme_scene", &json!(true));
+            }
+        }
+        self.settings.glass_follows_theme();
+        self.settings.refill_empty_scene();
+        self.settings.hold_for_kid();
+        self.apply_settings();
+        self.settings.save();
+        self.push_state();
+        self.refresh_pages();
     }
 
     /// Picks a picture for the new tab page and switches the background to it. In gaming mode that
@@ -2114,7 +2523,7 @@ impl App {
             }
             Ok(false) => {}
             Err(e) => {
-                rfd::MessageDialog::new().set_title("Thoren Browser").set_description(e).show();
+                self.notice("warn", "Picture not used", &e);
             }
         }
     }
@@ -2206,6 +2615,23 @@ impl App {
             "allow-clear" => self.allow_remove("", ""),
             "cert-manager" => protect::open_certificate_manager(),
             "default-open" => mainbrowser::open_windows_choice(),
+            "theme-use" => self.use_theme(v["name"].as_str().unwrap_or("")),
+            "glass-live" => self.glass_live(&s("key"), &v["value"]),
+            "layout-apply" => self.apply_layout(v["name"].as_str().unwrap_or("")),
+            "layout-set" => self.set_layout(&v["values"]),
+            "layout-dirty" => self.layout_dirty = v["on"].as_bool().unwrap_or(false).then_some(tab),
+            "layout-closed" => {
+                if self.layout_closing.take() == Some(tab) {
+                    self.close_tab(tab);
+                }
+            }
+            // Ctrl+click on a section: it opens in a tab of its own, behind this one.
+            "open-section" => {
+                let part = s("part");
+                if !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '/') {
+                    self.open_tab_ex(&format!("{SETTINGS}#{part}"), false, false, false);
+                }
+            }
             "level-set" => {
                 // All the switches first, then applied once: one at a time, the pages were drawn
                 // again for each and flickered.
@@ -2283,6 +2709,12 @@ impl App {
     fn show_overlay(&mut self, mode: Mode, x: f64, y: f64, w: f64, h: f64, js: String) {
         self.ensure_overlay();
         let (ww, wh) = self.size();
+        // From a row at the bottom of the window the popup opens upward.
+        let up = std::mem::take(&mut self.hang_up);
+        if mode == Mode::Menu {
+            self.menu_bottom = up.then_some(y);
+        }
+        let y = if up { y - h } else { y };
         let x = x.min(ww - w - 4.0).max(0.0);
         let y = y.min(wh - h - 4.0).max(0.0);
         self.forget_suggestions();
@@ -2294,9 +2726,8 @@ impl App {
         self.popup = "";
         self.overlay_at = [x, y, w, h, ww, wh];
         self.layout_pal();
+        self.place_overlay(x, y, w, h);
         let Some(o) = &self.overlay else { return };
-        let _ = o.set_bounds(rect(x, y, w, h));
-        round_corners(o, w, h, if mode == Mode::Splash { 0.0 } else { CORNER }, self.window.scale_factor());
         let _ = o.set_visible(true);
         bring_to_front(o);
         if self.overlay_ready {
@@ -2354,10 +2785,15 @@ impl App {
         let (x, w) = refit(x, w, was_w, ww);
         let (y, h) = refit(y, h, was_h, wh);
         self.overlay_at = [x, y, w, h, ww, wh];
-        if let Some(o) = &self.overlay {
-            let _ = o.set_bounds(rect(x, y, w, h));
-            round_corners(o, w, h, CORNER, self.window.scale_factor());
-        }
+        self.place_overlay(x, y, w, h);
+    }
+
+    /// Puts the pop-up view where its card goes, with room around it for the card's shadow.
+    pub(crate) fn place_overlay(&self, x: f64, y: f64, w: f64, h: f64) {
+        let Some(o) = &self.overlay else { return };
+        let pad = overlay_pad(self.mode);
+        let _ = o.set_bounds(rect(x - pad, y - pad, w + 2.0 * pad, h + 2.0 * pad));
+        let _ = o.evaluate_script(&format!("window.pad && pad({pad})"));
     }
 
     fn show_menu(&mut self, items: Vec<Value>, x: f64, y: f64) {
@@ -2376,11 +2812,14 @@ impl App {
         }).sum();
         // The Extensions panel is wider than a menu.
         let wide = items.iter().any(|i| i.get("exthead").is_some());
+        let history = items.iter().any(|i| i.get("hist").is_some());
         let js = format!("showMenu({})", Value::Array(items));
         self.app_menu_open = false;
         // A menu taller than the window scrolls instead of being cut off.
         let (ww, wh) = self.size();
-        let (w, h) = (if wide { extensions::PANEL_W } else { 244.0 }, (rows + 14.0).min(wh - 8.0));
+        let (w, h) = (if wide { extensions::PANEL_W } else if history { navlist::WIDTH } else { popups::MENU_WIDTH }, (rows + 14.0).min(wh - 8.0));
+        // One hanging from the toolbar never grows back over it: a long one scrolls.
+        let h = self.hung.take().map_or(h, |room| h.min(room));
         self.menu_at = (x.min(ww - w - 4.0).max(0.0), y.min(wh - h - 4.0).max(0.0), w);
         self.show_overlay(mode, x, y, w, h, js);
     }
@@ -2422,18 +2861,16 @@ impl App {
     }
 
     fn open_find(&mut self) {
-        let (w, _) = self.size();
         let (e, top) = (self.edge(), self.top_h());
-        let dw = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
-        self.show_overlay(Mode::Find, w - e - dw - 410.0, e + top + 8.0, 392.0, 52.0, "showFind()".into());
+        let right = self.page_right();
+        self.show_overlay(Mode::Find, right - 410.0, e + top + 8.0, 392.0, 52.0, "showFind()".into());
     }
 
     /// Opens the find bar on these words, which marks them on the page.
     pub(crate) fn find_words(&mut self, words: &str) {
-        let (w, _) = self.size();
         let (e, top) = (self.edge(), self.top_h());
-        let dw = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
-        self.show_overlay(Mode::Find, w - e - dw - 410.0, e + top + 8.0, 392.0, 52.0, format!("showFind({})", json!(words)));
+        let right = self.page_right();
+        self.show_overlay(Mode::Find, right - 410.0, e + top + 8.0, 392.0, 52.0, format!("showFind({})", json!(words)));
     }
 
     fn run_find(&mut self, text: &str, back: bool, fresh: bool, case: bool) {
@@ -2717,6 +3154,17 @@ impl App {
         if act == "who-manage" {
             return self.manage_profiles();
         }
+        match act {
+            "nav-go" => return self.nav_go(arg),
+            "nav-home" => {
+                if let Ok(id) = arg.parse() {
+                    self.back_to_new_tab(id);
+                }
+                return;
+            }
+            "nav-all" => return self.open_history(),
+            _ => {}
+        }
         if act == "who" {
             if arg != profiles::current() && profiles::People::load(&store::root_dir()).get(arg).is_some() {
                 let _ = self.chrome.evaluate_script("{ const w = document.getElementById('who'); w.classList.add('going'); setTimeout(() => w.classList.remove('going'), 8000); }");
@@ -2873,6 +3321,13 @@ impl App {
     // ------------------------------------------------------------------ messages from the pages
 
     fn on_chrome(&mut self, msg: &str, from_drawer: bool) {
+        // A menu asked for from a row at the bottom of the window says so.
+        self.hang_up = serde_json::from_str::<Value>(msg).ok().and_then(|v| v.get("up").and_then(Value::as_bool)).unwrap_or(false);
+        self.chrome_command(msg, from_drawer);
+        (self.hang_up, self.hung) = (false, None);
+    }
+
+    fn chrome_command(&mut self, msg: &str, from_drawer: bool) {
         let Ok(v) = serde_json::from_str::<Value>(msg) else { return };
         let s = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let f = |k: &str| v.get(k).and_then(Value::as_f64).unwrap_or(0.0);
@@ -2930,13 +3385,13 @@ impl App {
                 if let Some(t) = self.active_tab() {
                     if !t.view.can_go_back().unwrap_or(false) && self.from_home.contains(&t.id) {
                         let id = t.id;
-                        self.from_home.remove(&id);
-                        self.load_in(id, if self.tabs.iter().any(|t| t.id == id && t.private) { NEWTAB_PRIVATE } else { NEWTAB });
+                        self.back_to_new_tab(id);
                     } else {
                         let _ = t.view.go_back();
                     }
                 }
             }
+            "nav-list" if !from_drawer => self.nav_list(s("dir") == "back", f("left")),
             "forward" => {
                 if let Some(t) = self.active_tab() {
                     let _ = t.view.go_forward();
@@ -2971,17 +3426,16 @@ impl App {
             "key" => self.handle_key(&s("key")),
             "gaming" => self.toggle_gaming(),
             "gaming-side" => self.toggle_side_panel(),
-            "cast" if !from_drawer => self.toggle_cast(),
-            "ext-btn" if !from_drawer => {
-                let e = self.edge();
-                self.ext_button(e + f("x"), e + f("y"));
-            }
+            "cast" if !from_drawer => self.cast_button(f("right")),
+            "ext-btn" if !from_drawer => self.ext_button(self.button_right(f("right"))),
             "ext-pin-open" if !from_drawer => {
-                let e = self.edge();
                 self.dismiss_menu();
-                self.show_ext_pop(&s("id"), e + f("right"), e + f("y"));
+                self.show_ext_pop(&s("id"), self.button_right(f("right")));
             }
-            "site-info" if !from_drawer => self.site_info(),
+            "site-info" if !from_drawer => {
+                self.safety_lock = self.edge() + f("left");
+                self.site_info();
+            }
             "voice" if !from_drawer => self.voice_typing(None),
             // window controls (the browser has no system title bar)
             "drag" => {
@@ -3024,10 +3478,9 @@ impl App {
             }
             "ctx" => {
                 let (x, y) = (f("x"), f("y"));
-                let (w, _) = self.size();
                 let e = self.edge();
-                // The drawer sits on the right; its coordinates are relative to its own corner.
-                let (ox, oy) = if from_drawer { (w - e - self.drawer_w() * self.drawer_frac + x, e + self.top_h() + y) } else { (e + x, e + y) };
+                // The side panel's coordinates are relative to its own corner.
+                let (ox, oy) = if from_drawer { (self.drawer_x() + x, e + self.page_top() + y) } else { (e + x, e + y) };
                 match s("kind").as_str() {
                     "tab" if !from_drawer => self.tab_menu(id, x, y),
                     "group" if !from_drawer => self.group_menu(id, x, y),
@@ -3036,25 +3489,32 @@ impl App {
                     "bookmarkbar" => self.bar_menu(ox, oy),
                     "star" if !from_drawer => {
                         if self.button_opens("star") {
-                            self.star_menu(ox, oy);
+                            let x = self.hang_x(self.button_right(f("right")), popups::MENU_WIDTH);
+                            let y = self.hang();
+                            self.star_menu(x, y);
                             self.opened("star");
                         }
                     }
                     "redirect" if !from_drawer => {
                         if self.button_opens("redirect") {
-                            self.redirect_menu(ox, oy);
+                            let y = self.hang();
+                            self.redirect_menu(ox, y);
                             self.opened("redirect");
                         }
                     }
                     "profiles" if !from_drawer => {
                         if self.button_opens("who") {
-                            self.who_menu(ox, oy);
+                            let x = self.hang_x(self.button_right(f("right")), popups::MENU_WIDTH);
+                            let y = self.hang();
+                            self.who_menu(x, y);
                             self.opened("who");
                         }
                     }
                     "tor" if !from_drawer && tor::is_window() => {
                         if self.button_opens("tor") {
-                            self.tor_menu(ox, oy);
+                            let x = self.hang_x(self.button_right(f("right")), popups::MENU_WIDTH);
+                            let y = self.hang();
+                            self.tor_menu(x, y);
                             self.opened("tor");
                         }
                     }
@@ -3063,6 +3523,7 @@ impl App {
                         if self.app_menu_open {
                             self.hide_overlay(true);
                         } else if self.button_opens("appmenu") {
+                            self.menu_from_right = self.size().0 - self.button_right(f("right"));
                             self.app_menu("");
                         }
                     }
@@ -3110,8 +3571,13 @@ impl App {
                 let Some(d) = self.downloads.iter().find(|d| d.path == p) else { return };
                 if s("cmd") == "show-file" && matches!(d.state, "done" | "warning" | "blocked") {
                     limits::spawn_outside(std::process::Command::new("explorer.exe").arg(format!("/select,{}", p.display())));
-                } else if s("cmd") == "open-file" && (d.state == "done" || (d.state == "warning" && ask(&format!("Thoren thinks this file may be harmful:\n\n{}\n\nOpen it anyway?", d.note)))) {
+                } else if s("cmd") == "open-file" && d.state == "done" {
                     limits::spawn_outside(std::process::Command::new("explorer.exe").arg(&p));
+                } else if s("cmd") == "open-file" && d.state == "warning" {
+                    // The safe answer is the one that stands out.
+                    let text = format!("Thoren thinks this file may be harmful.\n{}", d.note);
+                    self.open_anyway = Some(p);
+                    self.ask_bar("Open this file?", &text, &[("close", "Keep it closed"), ("dl-open-anyway", "Open anyway")]);
                 }
             }
             "delete-file" if from_drawer => {
@@ -3158,10 +3624,16 @@ impl App {
             "peek" if !from_drawer => self.pointer_over(false, v.get("on").and_then(Value::as_bool).unwrap_or(false)),
             "focus-leave" if !from_drawer => self.set_focus_mode(false),
             "win-name" if !from_drawer => self.ask_window_name(),
-            "power" => self.power_menu(self.edge() + f("x"), self.edge() + f("y")),
+            "power" => {
+                let x = self.hang_x(self.button_right(f("right")), popups::MENU_WIDTH);
+                let y = self.hang();
+                self.power_menu(x, y);
+            }
             "passwords" => {
                 if self.button_opens("passwords") {
-                    self.password_menu(self.edge() + f("x"), self.edge() + f("y"));
+                    let x = self.hang_x(self.button_right(f("right")), popups::MENU_WIDTH);
+                    let y = self.hang();
+                    self.password_menu(x, y);
                     self.opened("passwords");
                 }
             }
@@ -3226,6 +3698,7 @@ impl App {
             "ext-store-add" | "ext-store-settings" if self.mode == Mode::Notice => self.store_answer(&s("cmd")),
             "ext-add-yes" | "ext-add-no" | "ext-rm-yes" | "ext-rm-no" if self.mode == Mode::Notice => self.ext_answer(&s("cmd")),
             "cap-raise" | "cap-keep" if self.mode == Mode::Notice => self.cap_answer(&s("cmd"), b("check")),
+            "layout-keep" | "layout-drop" | "layout-apply-close" | "layout-drop-close" if self.mode == Mode::Notice => self.layout_answer(&s("cmd")),
             "ocr-again" if self.mode == Mode::Notice => self.start_ocr(),
             "ocr-pick" if self.mode == Mode::Ocr => self.ocr_pick(&v),
             "ocr-mode" if self.mode == Mode::Ocr => {
@@ -3233,9 +3706,13 @@ impl App {
                 self.change_setting("ocr_mode", &json!(s("mode")));
                 self.settings.save();
             }
-            "ocr-copy" | "ocr-search" | "ocr-link" | "ocr-translate" | "ocr-again" if self.mode == Mode::Ocr => self.ocr_command(&s("cmd"), &v),
-            "qr-copy" if self.mode == Mode::Notice => {
-                pagemenu::set_clipboard(&self.qr_text);
+            "ocr-copy" | "ocr-search" | "ocr-link" | "ocr-translate" | "ocr-again" | "ocr-qr" | "ocr-lang" | "ocr-lens" if self.mode == Mode::Ocr => self.ocr_command(&s("cmd"), &v),
+            // "qr-copy" is the first button of a QR code's card, "qr-copy-1" the second.
+            c if c.starts_with("qr-copy") && self.mode == Mode::Notice => {
+                let which = c["qr-copy".len()..].trim_start_matches('-').parse::<usize>().unwrap_or(0);
+                if let Some(text) = self.qr_copies.get(which) {
+                    pagemenu::set_clipboard(text);
+                }
                 self.hide_overlay(true);
             }
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
@@ -3261,6 +3738,13 @@ impl App {
                 self.restore_after_crash();
             }
             "media-allow" | "media-block" if self.mode == Mode::Notice && self.media_ask.is_some() => self.media_answer(s("cmd") == "media-allow", &v),
+            "notice-done" if self.mode == Mode::Notice => self.hide_overlay(false),
+            "dl-open-anyway" if self.mode == Mode::Notice => {
+                self.hide_overlay(true);
+                if let Some(p) = self.open_anyway.take() {
+                    limits::spawn_outside(std::process::Command::new("explorer.exe").arg(&p));
+                }
+            }
             "ask-height" => self.fit_notice(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
             "update-now" | "update-notes" | "update-auto" if self.mode == Mode::Notice => self.update_command(&s("cmd"), b("value")),
             "safety-height" => self.fit_safety(v.get("h").and_then(Value::as_f64).unwrap_or(0.0)),
@@ -3450,11 +3934,19 @@ impl App {
             // The "Customize" panel on the new tab page may only change how that page looks.
             "tor-install" if internal("newtab") && tor::is_window() => tor::install(self.tor_notify()),
             "tor-retry" if internal("newtab") && tor::is_window() => tor::retry(self.tor_notify()),
+            // Customize on the new tab page picks layouts and themes the way Settings does.
+            "layout-apply" if internal("newtab") && self.kid_shown().is_null() => self.apply_layout(v["name"].as_str().unwrap_or("")),
+            "theme-use" if internal("newtab") && self.kid_shown().is_null() => self.use_theme(v["name"].as_str().unwrap_or("")),
+            "glass-live" if internal("newtab") && self.kid_shown().is_null() => self.glass_live(&s("key"), &v["value"]),
+            "glass-done" if internal("newtab") => {
+                self.settings.save();
+                self.push_state();
+            }
             "nt-set" if internal("newtab") => {
                 let key = s("key");
                 let gaming = key == "gx_background" && self.gaming_on();
                 let widget = matches!(key.as_str(), "newtab_widgets" | "widgets" | "weather_place" | "weather_unit" | "news_sources" | "weather_country" | "holiday_country" | "weather_region" | "my_days");
-                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_companion" | "companion_overlay" | "newtab_background" | "newtab_dim" | "wallpaper_fps") {
+                if gaming || widget || matches!(key.as_str(), "newtab_sites" | "newtab_clock" | "newtab_stats" | "newtab_companion" | "companion_overlay" | "newtab_background" | "newtab_dim" | "wallpaper_fps" | "home_layout" | "glass" | "glass_level" | "glass_tint" | "glass_blur" | "glass_scene" | "glass_solid_away" | "side_style" | "side_on" | "gx_autohide") {
                     if let Some(val) = v.get("value") {
                         self.change_setting(&key, val);
                         self.lists_changed();
@@ -3571,6 +4063,7 @@ impl App {
             Ev::Idle(id, typed) => self.tab_idle(id, typed),
             Ev::Home(id, m) => self.on_content(id, NEWTAB, &m),
             Ev::LeaveHome(id, url) => self.leave_home(id, &url),
+            Ev::NoCertificate => self.no_certificate(),
             Ev::SearchIdeas(id, seq, items) => self.search_ideas(id, seq, items),
             Ev::Warn(id, url, reason, level) => {
                 thoren_core::log::write(format!("Thoren Browser: warned before opening {}", shields::host_of(&url)));
@@ -3584,6 +4077,12 @@ impl App {
                 // As private as the tab that asked for it, which is not always the one in front.
                 let private = self.tab_index(from).map(|i| self.tabs[i].private).unwrap_or_else(|| self.side_app(from).is_none());
                 self.open_tab_from(&u, private, false, !background, Some(from));
+            }
+            Ev::Shown(id) => {
+                if let Some(i) = self.tab_index(id) {
+                    self.refresh_tab(i);
+                    self.push_state();
+                }
             }
             Ev::Zoomed(id, factor) => {
                 if let Some(i) = self.tab_index(id) {
@@ -3608,7 +4107,10 @@ impl App {
             Ev::OcrShot(tab, png) => self.ocr_shot(tab, png),
             Ev::OcrDone(version, result) => self.ocr_done(version, result),
             Ev::OcrTranslated(version, result) => self.ocr_translated(version, result),
-            Ev::OcrRect(tab, answer) => self.ocr_rect(tab, &answer),
+            Ev::OcrLens(version, result) => self.ocr_lens_ready(version, result),
+            Ev::OcrPaste(tab) => self.ocr_paste(tab),
+            Ev::NavList(tab, back, left, history) => self.show_nav_list(tab, back, left, &history),
+            Ev::OcrRect(_, answer) => self.ocr_rect(&answer),
             Ev::CastVideo(device, answer) => self.cast_video(&device, &answer),
             Ev::TabIcon(site, bytes) => {
                 self.keep_tile_icon(&site, &bytes);
@@ -3678,6 +4180,7 @@ impl App {
             Ev::AiPull(model, step) => self.ai_pulled(&model, step),
             Ev::PageSize(tab, size) => self.page_size_read(tab, &size),
             Ev::Torn(id, to) => self.torn_off(id, to),
+            Ev::Spare(line) => self.show_spare(&line),
             Ev::PopOut(id, what) => self.popped_out(id, &what),
             Ev::LobbyHello(tab, yes) => {
                 self.lobby_session.hello_ok = yes && family::Family::load(&store::root_dir()).hello;
@@ -3758,6 +4261,9 @@ impl App {
         let t = &mut self.tabs[i];
         t.can_back = t.view.can_go_back().unwrap_or(false) || from_home;
         t.can_fwd = t.view.can_go_forward().unwrap_or(false);
+        let id = self.tabs[i].id;
+        self.see_through_tab(id);
+        let t = &mut self.tabs[i];
         // The tab went from Settings or History to a website, or back: the zoom follows.
         if own_page(&t.url) != was_own {
             let zoom = self.page_zoom(&self.tabs[i].url);
@@ -3823,7 +4329,7 @@ impl App {
         // The toolbar too: a strip that has lost its width cannot be clicked.
         let chrome_off = self.chrome.bounds().ok().map(|now| {
             let (e, top) = (self.edge(), self.top_h());
-            let (y, tall) = self.focus_bar().unwrap_or((0.0, top));
+            let (y, tall) = if self.clipped.get().is_some() { (0.0, h - 2.0 * e) } else { self.focus_bar().unwrap_or((0.0, top)) };
             let want = rect(e, e + y, w - 2.0 * e, tall);
             let (a, b) = (now.size.to_physical::<f64>(scale), want.size.to_physical::<f64>(scale));
             let (p, q) = (now.position.to_physical::<f64>(scale), want.position.to_physical::<f64>(scale));
@@ -3857,13 +4363,23 @@ impl App {
         thoren_core::log::write("Thoren Browser: the page engine stopped; starting again with the tabs back");
         self.save_session(true);
         if let Ok(exe) = std::env::current_exe() {
-            if std::process::Command::new(exe).arg("--restore").arg(format!("--after={}", std::process::id())).spawn().is_ok() {
+            let mut again = std::process::Command::new(exe);
+            again.arg("--restore").arg(format!("--after={}", std::process::id()));
+            // A Tor window comes back as a Tor window, never as a plain one.
+            if tor::is_window() {
+                again.arg("--tor-window");
+            }
+            if again.spawn().is_ok() {
                 std::process::exit(0);
             }
         }
     }
 
     fn tick(&mut self) {
+        // The early window goes if the drag ended some other way.
+        if self.spare.is_some() && self.ghost.is_none() {
+            self.spare = None;
+        }
         self.heal_layout();
         self.release_side();
         self.ai_auto_off();
@@ -3871,7 +4387,12 @@ impl App {
         self.ai_reminders();
         self.kid_tick();
         self.watch_foreground();
+        // A model takes memory and the graphics card: it is not kept while nobody is chatting.
+        if !self.awake || self.window.is_minimized() || self.gx.game.is_some() {
+            ollama::hurry(Duration::from_secs(20));
+        }
         self.watch_power(false);
+        self.pal_idle();
         self.check_stalled_downloads();
         if let Some(i) = self.tab_index(self.active) {
             self.refresh_tab(i);
@@ -3914,7 +4435,7 @@ impl App {
         if last.0 != url {
             *last = (url.to_string(), linkcheck::judge(url, "", &self.nav.blocked).level);
         }
-        Some(security::score(last.1, url.starts_with("https://"), self.age_of(url)))
+        Some(security::score(last.1, url.starts_with("https://") || on_this_pc(url), self.age_of(url)))
     }
 
     fn state_json(&self) -> Value {
@@ -3923,24 +4444,20 @@ impl App {
             .iter()
             .map(|t| {
                 let internal = pages::is_internal(&t.url);
-                let secure = if internal { "thoren" } else if t.url.starts_with("https://") { "https" } else { "http" };
+                let secure = if internal { "thoren" } else if t.url.starts_with("https://") { "https" } else if on_this_pc(&t.url) { "local" } else { "http" };
                 let fallback = if t.url.starts_with(SETTINGS) { "Settings" } else if t.url.starts_with(HISTORY) { "History" } else if t.url.starts_with(ARCADE) { "Arcade" } else if t.url.starts_with(TASKS) { "Task manager" } else if internal { "New tab" } else { "" };
                 let title = if t.title.is_empty() || t.title.starts_with("https://thoren.") { if internal { fallback.to_string() } else { shields::host_of(&t.url) } } else { t.title.clone() };
                 let display = if t.url.starts_with("https://thoren.warning/") {
                     warning_target(&t.url)
-                } else if t.url.starts_with(SETTINGS) {
-                    "thoren://settings".to_string()
-                } else if t.url.starts_with(HISTORY) {
-                    "thoren://history".to_string()
-                } else if t.url.starts_with(ARCADE) {
-                    "thoren://arcade".to_string()
+                } else if let Some(link) = own_link(&t.url) {
+                    link
                 } else if internal {
                     String::new()
                 } else {
                     t.url.clone()
                 };
                 json!({
-                    "id": t.id, "title": title, "url": t.url, "host": shields::host_of(&t.url), "display": display,
+                    "id": t.id, "title": title, "url": t.url, "host": shields::host_of(&t.url), "display": display, "link": link_of(&t.url),
                     "private": t.private, "loading": t.loading, "secure": secure, "pinned": t.pinned, "group": t.group, "muted": t.muted, "audio": self.audio_ids.contains(&t.id), "internal": internal, "asleep": t.asleep, "split": self.partner_of(t.id).is_some(),
                     "warning": t.url.starts_with("https://thoren.warning/"), "icon": self.tab_icon(&t.url, t.private),
                     "score": (t.id == self.active).then(|| self.safety_score(&t.url)).flatten(),
@@ -3962,11 +4479,16 @@ impl App {
             "screenHz": screen_hz(&self.window),
             "discordPreview": self.discord_preview(),
             "drawer": self.drawer_open,
+            "fullSide": self.full_side(),
+            "frame": self.frame_json(),
+            "sideRoom": self.side_room(),
             "maximized": self.window.is_maximized(),
             "settings": self.settings.shown_json(),
             "recent": store::list_json(&self.recent),
             "siteIcons": self.newtab_icons(),
             "engineName": self.settings.engine_name(),
+            "themeShop": pages::themes_json(),
+            "layouts": looks::layouts_json(),
             "wallpaper": wallpaper::version(),
             "awake": self.awake,
             "restartNeeded": self.restart_needed,
@@ -4087,8 +4609,10 @@ fn main() {
     }
     tor::sweep_old();
     let mark = windows_host::WindowMark::new(profiles::current());
-    // Started for a tab dragged out of another window.
-    let torn = tearoff::receive();
+    // Started for a tab dragged out of another window. One started during the drag waits, hidden, to
+    // be told which tab and where.
+    let spare = switch("--spare");
+    let torn = if spare { None } else { tearoff::receive() };
     let private_window = !family::window_is_kid() && (switch("--private-window") || tor::is_window() || torn.as_ref().is_some_and(|t| t.private));
     let settings = Settings::load();
     let profile = if tor::is_window() { tor::session_dir().join("Profile") } else { store::browser_dir().join("Profile") };
@@ -4117,7 +4641,7 @@ fn main() {
     BLOCK_POPUPS.store(settings.b("block_popups"), Ordering::Relaxed);
     let event_loop = EventLoopBuilder::<Ev>::with_user_event().build();
     let proxy = event_loop.create_proxy();
-    if settings.b("check_updates") || settings.b("auto_update") {
+    if !spare && (settings.b("check_updates") || settings.b("auto_update")) {
         updates::check(proxy.clone());
     }
     let window = WindowBuilder::new()
@@ -4125,26 +4649,30 @@ fn main() {
         .with_decorations(false)
         .with_inner_size(tao::dpi::LogicalSize::new(1320.0, 860.0))
         // Fills the screen from the start; a tab torn off keeps a window of its own size.
-        .with_maximized(torn.is_none())
+        .with_maximized(torn.is_none() && !spare)
+        .with_visible(!spare)
         .with_min_inner_size(tao::dpi::LogicalSize::new(560.0, 420.0))
         .with_window_icon(Icon::from_resource(1, None).ok())
         .build(&event_loop)
         .expect("window");
-    style_window(&window, settings.s("theme"));
+    pane::style(hwnd_of(&window), &window_look(&settings));
     if let Some(t) = &torn {
         tearoff::move_to(&window, t.at, Some(t.size));
     }
-    tearoff::listen(hwnd_of(&window), private_window, proxy.clone());
+    // A hidden spare is not yet a window of its own for others to find.
+    if !spare {
+        tearoff::listen(hwnd_of(&window), private_window, proxy.clone());
+    }
 
     let assets = Arc::new(Assets::new());
-    *assets.theme.write().unwrap() = pages::theme_css(settings.s("theme"), settings.s("accent"), settings.b("animations"), settings.n("tab_width")) + &looks::css(&settings);
+    *assets.theme.write().unwrap() = pages::theme_css(settings.s("theme"), settings.s("accent"), settings.b("animations"), settings.n("tab_width")) + &looks::css(&settings) + &pages::glass_css(settings.b("glass"), settings.s("theme"), settings.n("glass_level"));
     security::set_secure_dns(&profile, settings.s("secure_dns"));
     pagemenu::ai_rows(&settings);
     let args = shields::browser_args(&settings);
     let mut ctx = WebContext::new(Some(profile));
     let (br, bg, bb) = pages::theme_bg(settings.s("theme"));
-    let (strip, bar) = looks::heights(settings.s("density"));
-    let top = strip + bar + BOOKMARKS_H;
+    let (strip, bar) = looks::heights_of(&settings);
+    let top = strip + bar + looks::marks_of(&settings);
     let chrome = {
         let (a1, a2) = (assets.clone(), proxy.clone());
         let built = WebViewBuilder::new_with_web_context(&mut ctx)
@@ -4157,7 +4685,7 @@ fn main() {
             .with_initialization_script(gaming::keys::SCRIPT)
             .with_navigation_handler(|u| pages::is_internal(&u))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
-            .with_background_color((br, bg, bb, 255))
+            .with_background_color((br, bg, bb, if settings.b("glass") { 0 } else { 255 }))
             .with_https_scheme(true)
             .with_additional_browser_args(args.clone())
             .with_browser_extensions_enabled(settings.b("extensions_on"))
@@ -4220,6 +4748,7 @@ fn main() {
     let extensions_on = settings.b("extensions_on");
     history::forget_older(settings.s("history_keep"));
     let snap = snap::Snap::new(hwnd_of(&window), proxy.clone());
+    let look = window_look(&settings);
     let mut app = App {
         window,
         ctx,
@@ -4242,6 +4771,10 @@ fn main() {
         assets,
         args,
         restart_needed: false,
+        open_anyway: None,
+        look,
+        fade: None,
+        clear_tabs: Default::default(),
         drawer_open: None,
         dl_held: None,
         power: power::read(),
@@ -4254,6 +4787,7 @@ fn main() {
         ocr_direct: None,
         ocr_lines: Vec::new(),
         qr_text: String::new(),
+        qr_copies: Vec::new(),
         ocr_now: String::new(),
         ocr_as: None,
         volumes: Default::default(),
@@ -4263,6 +4797,13 @@ fn main() {
         ocr_version: 0,
         tasks_times: Default::default(),
         drawer_frac: 0.0,
+        hang_up: false,
+        hung: None,
+        menu_from_right: popups::GAP,
+        menu_bottom: None,
+        clipped: Default::default(),
+        layout_dirty: None,
+        layout_closing: None,
         drawer_anim: None,
         downloads: Vec::new(),
         parting: Vec::new(),
@@ -4293,6 +4834,7 @@ fn main() {
         safety_card: Value::Null,
         safety_pinned: false,
         safety_height: 0.0,
+        safety_lock: 0.0,
         cast: Default::default(),
         gx: Default::default(),
         sugg: Default::default(),
@@ -4302,6 +4844,7 @@ fn main() {
         ai: Default::default(),
         ai_left: None,
         tearing: HashSet::new(),
+        spare: None,
         site_offer: None,
         kid_watch: Default::default(),
         lobby_session: Default::default(),
@@ -4338,7 +4881,7 @@ fn main() {
         ext_seen: String::new(),
         ext_cache: Vec::new(),
         ext_want: false,
-        ext_panel_at: (0.0, 0.0),
+        ext_panel_right: 0.0,
         ext_asked: false,
         ext_pop: None,
         ext_ask: None,
@@ -4387,6 +4930,8 @@ fn main() {
             tearoff::raise(hwnd_of(&app.window)); // in front of the window it came from
             tearoff::confirm(hwnd_of(&app.window));
         }
+    } else if spare {
+        // Its tab arrives as Ev::Spare.
     } else if !start.is_empty() {
         for u in start {
             app.open_tab(&u, false);
@@ -4436,10 +4981,31 @@ fn main() {
     // Development only: open a side panel at start, for screenshots.
     let mut debug_drawer = if cfg!(debug_assertions) { std::env::var("THOREN_DRAWER").ok() } else { None };
 
+    if spare {
+        let proxy = app.proxy.clone();
+        let told = Arc::new(AtomicBool::new(false));
+        let heard = told.clone();
+        std::thread::spawn(move || match tearoff::wait_for_tab() {
+            Some(line) => {
+                heard.store(true, Ordering::Relaxed);
+                let _ = proxy.send_event(Ev::Spare(line));
+            }
+            None => std::process::exit(0), // the drag ended another way
+        });
+        // Never left behind: one that hears nothing for a few minutes goes by itself.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(180));
+            if !told.load(Ordering::Relaxed) {
+                std::process::exit(0);
+            }
+        });
+    }
+
     let started = Instant::now();
     let mut last_frame = Instant::now();
     let mut last_pace = Instant::now();
     let mut next_tick = Instant::now() + Duration::from_millis(250);
+    let mut fine_timer = false;
     event_loop.run(move |event, _, control_flow| {
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
@@ -4478,6 +5044,7 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.ask_close(),
             Event::WindowEvent { event: WindowEvent::CursorMoved { position, .. }, .. } => app.pointer_moved(position),
             Event::WindowEvent { event: WindowEvent::MouseInput { state, button, .. }, .. } => app.pointer_button(state, button),
+            Event::WindowEvent { event: WindowEvent::Moved(_), .. } => app.window_moved(),
             Event::WindowEvent { event: WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 app.hide_suggestions();
                 app.layout();
@@ -4496,7 +5063,20 @@ fn main() {
         // and a timer that restarts on each of them would stall the animation.
         let mut wake = next_tick;
         let tucking = app.tuck();
-        if app.drawer_anim.is_some() || app.modes.slide.is_some() || app.modes.col_slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || tucking || app.pal_flying() {
+        let moving = app.drawer_anim.is_some() || app.modes.slide.is_some() || app.modes.col_slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || app.fade.is_some() || app.gx.rail_anim.is_some() || tucking || app.pal_flying();
+        // Windows wakes a program only every 16 ms or so unless asked for finer, which makes a slide
+        // judder. Finer only while something is moving, as it costs a little power.
+        if moving != fine_timer {
+            fine_timer = moving;
+            unsafe {
+                if moving {
+                    windows::Win32::Media::timeBeginPeriod(1);
+                } else {
+                    windows::Win32::Media::timeEndPeriod(1);
+                }
+            }
+        }
+        if moving {
             if last_frame.elapsed() >= Duration::from_millis(7) {
                 app.step_anim();
                 app.step_focus();
@@ -4504,6 +5084,8 @@ fn main() {
                 app.step_splash();
                 app.step_tuck();
                 app.step_pal();
+                app.step_fade();
+                app.step_rail();
                 last_frame = Instant::now();
             }
             wake = wake.min(last_frame + Duration::from_millis(8));

@@ -43,8 +43,12 @@ pub struct Gaming {
     /// Open only while typing sounds are in use.
     keys: Option<keys::Player>,
     pub side_anim: Option<(Instant, f64, f64)>,
+    /// The sidebar sliding from one width to another: when it began, and from how wide.
+    pub rail_anim: Option<(Instant, f64)>,
+    /// How many slides there have been, so the sidebar's page runs each one once.
+    pub rail_slides: u32,
     /// The full-screen program that switched gaming mode on by itself.
-    game: Option<u32>,
+    pub(crate) game: Option<u32>,
     /// Gaming mode was switched off by hand while this program ran: leave it off until it closes.
     held_off: Option<u32>,
     away: bool,

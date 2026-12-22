@@ -54,7 +54,7 @@ pub enum Kind {
 }
 
 /// New tab backgrounds. The "live-" ones move.
-pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain", "live-night", "live-sky", "live-sunset", "live-clouds", "live-balloons"];
+pub const BACKGROUNDS: &[&str] = &["aurora", "mountains", "space", "sunset", "image", "grid", "plain", "live-lights", "live-stars", "live-waves", "live-snow", "live-flies", "live-petals", "live-bubbles", "live-rain", "live-night", "live-sky", "live-sunset", "live-clouds", "live-balloons", "live-embers", "fx-forest", "fx-ocean", "fx-aurora", "fx-space", "fx-embers", "fx-sky", "fx-mint", "fx-synthwave", "fx-rain", "fx-sakura", "fx-snow", "fx-glass", "fx-frost", "fx-aqua", "fx-rose", "fx-pearl", "fx-tint"];
 /// Apps the gaming sidebar can show, in the order they appear.
 pub const GAMING_APPS: &[&str] = &["messenger", "whatsapp", "discord", "telegram", "facebook", "instagram", "x", "twitch", "youtube", "spotify", "tiktok", "reddit", "steam"];
 /// New tab backgrounds for gaming mode; "image" is your own picture.
@@ -62,7 +62,7 @@ pub const GAMING_BACKGROUNDS: &[&str] = &["gx-grid", "gx-city", "gx-rain", "gx-w
 /// News sites the new tab page can show (their feeds are in widgets.rs), and its widgets.
 pub const NEWS: &[&str] = &["bbc", "aljazeera", "npr", "guardian", "verge", "ars", "bleeping", "ign", "pcgamer", "gamespot", "bbcsport", "espn"];
 pub const WIDGETS: &[&str] = &["weather", "calendar", "news"];
-pub const THEMES: &[&str] = &["thoren", "midnight", "graphite", "light"];
+pub const THEMES: &[&str] = &["thoren", "midnight", "graphite", "light", "nord", "forest", "rosewood", "ocean", "ember", "aurora", "violet", "mono", "paper", "sky", "mint", "glass", "smoke", "frost", "synthwave", "rain", "sakura", "snow", "aqua", "rose", "pearl", "tint"];
 pub const STARTUP: &[&str] = &["newtab", "continue", "page"];
 
 
@@ -73,6 +73,8 @@ pub const AI_FEATURES: &[&str] = &["assistant", "models", "web_answers", "transl
 pub const SCHEMA: &[(&str, Kind, &str)] = &[
     // appearance
     ("theme", Kind::Choice(THEMES), "graphite"),
+    // The themes added in Settings, as ids with commas between (pages::EXTRA_THEMES).
+    ("themes_added", Kind::Text(200), ""),
     ("accent", Kind::Color, "#f5a524"),
     ("animations", Kind::Bool, "true"),
     ("tab_width", Kind::Num(120, 320), "232"),
@@ -80,12 +82,53 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("show_home", Kind::Bool, "true"),
     // tabs in a column on the left, and that column narrowed to icons
     ("vertical_tabs", Kind::Bool, "false"),
+    // With the tabs down the side: a full-height sidebar with its own tools.
+    ("vertical_full", Kind::Bool, "false"),
     ("vertical_small", Kind::Bool, "false"),
     ("vertical_right", Kind::Bool, "false"),
     ("vertical_width", Kind::Num(160, 320), "220"),
+    // Heights of the browser's own rows in pixels, set in the layout editor; 0 takes the density's.
+    ("tabs_height", Kind::Num(0, 56), "0"),
+    ("bar_height", Kind::Num(0, 60), "0"),
+    ("marks_height", Kind::Num(0, 44), "0"),
+    // A margin around the page, so it sits on the window like a card.
+    ("page_gap", Kind::Num(0, 16), "0"),
+    // Where the rows and panels sit (frame.rs); the usual places are all false or "with".
+    ("tabs_bottom", Kind::Bool, "false"),
+    ("bar_bottom", Kind::Bool, "false"),
+    ("bar_edge", Kind::Bool, "false"),
+    ("marks_place", Kind::Choice(&["with", "top", "bottom"]), "with"),
+    ("wc_left", Kind::Bool, "false"),
+    ("url_center", Kind::Bool, "false"),
+    ("side_right", Kind::Bool, "false"),
+    ("drawer_left", Kind::Bool, "false"),
+    // The toolbar buttons before the address bar; the others follow it in "toolbar_order".
+    ("toolbar_left", Kind::Text(80), "back,fwd,reload,home"),
+    ("show_back_btn", Kind::Bool, "true"),
+    ("show_fwd_btn", Kind::Bool, "true"),
+    ("show_reload_btn", Kind::Bool, "true"),
+    // Layouts you saved in the editor, as [{"name": .., "values": {..}}].
+    ("my_layouts", Kind::Text(8000), ""),
     ("rounded_content", Kind::Bool, "false"),
     ("corner_radius", Kind::Num(4, 18), "10"),
     ("newtab_sites", Kind::Choice(&["shortcuts", "bookmarks", "recent", "off"]), "shortcuts"),
+    ("home_layout", Kind::Choice(&["center", "minimal", "left", "right", "top", "split", "corner", "tiles", "dock", "dashboard"]), "center"),
+    // How see-through the glass themes are.
+    // See-through window: any theme. The Glass themes switch it on.
+    ("glass", Kind::Bool, "false"),
+    ("glass_level", Kind::Num(0, 100), "55"),
+    // Whether Windows blurs what shows through, or it shows sharp.
+    ("glass_blur", Kind::Bool, "true"),
+    // How much of the theme's colour is in the glass.
+    ("glass_tint", Kind::Num(0, 100), "20"),
+    // The see-through choice made for each theme, as "theme:1" or "theme:0" with commas between.
+    ("glass_by_theme", Kind::Text(600), ""),
+    // Whether see-through goes solid while another window is in front, as Windows does by itself.
+    ("glass_solid_away", Kind::Bool, "false"),
+    // Whether the new tab page keeps its background picture while the window is see-through.
+    ("glass_scene", Kind::Bool, "false"),
+    // Whether an added theme's own scene is shown in gaming mode too: until a gaming background is picked.
+    ("theme_scene", Kind::Bool, "true"),
     ("newtab_stats", Kind::Bool, "true"),
     ("newtab_companion", Kind::Bool, "true"),
     // The companion on websites: on or off, hidden on full-screen videos, on the left, and sites it stays off.
@@ -97,7 +140,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("ai_memory", Kind::Bool, "false"),
     ("companion_overlay_hidden", Kind::Text(2000), ""),
     ("drawer_width", Kind::Num(300, 640), "372"),
-    ("tab_style", Kind::Choice(&["rounded", "square"]), "rounded"),
+    ("tab_style", Kind::Choice(&["rounded", "square", "floating"]), "rounded"),
     ("close_button", Kind::Choice(&["hover", "always"]), "hover"),
     ("show_shields_btn", Kind::Bool, "true"),
     ("show_bookmarks_btn", Kind::Bool, "true"),
@@ -222,6 +265,10 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("gaming_mode", Kind::Bool, "false"),
     // The sidebar of gaming mode, without the games: chat and social sites, tabs, notes, the cleaner.
     ("side_on", Kind::Bool, "false"),
+    // How the sidebar looks: icons, icons with labels, a list with names, app tiles, or floating.
+    ("side_style", Kind::Choice(&["icons", "labels", "names", "grid", "float"]), "icons"),
+    // The style the sidebar's arrow goes back to.
+    ("side_swap", Kind::Choice(&["icons", "labels", "names", "grid", "float"]), "names"),
     // Extra protections (security.rs, vault.rs). The ones that go online are off until asked for.
     ("password_health", Kind::Bool, "true"),
     ("wrong_site_stop", Kind::Bool, "true"),
@@ -246,7 +293,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("high_contrast", Kind::Bool, "false"),
     ("toolbar_order", Kind::Text(60), ""),
     ("show_gaming_btn", Kind::Bool, "true"),
-    ("rgb_lights", Kind::Bool, "true"),
+    ("rgb_lights", Kind::Bool, "false"),
     ("default_ask", Kind::Bool, "true"),
     ("default_later", Kind::Text(8), ""),
     ("show_profile_btn", Kind::Bool, "true"),
@@ -271,7 +318,7 @@ pub const SCHEMA: &[(&str, Kind, &str)] = &[
     ("show_cast_btn", Kind::Bool, "true"),
     ("show_extensions_btn", Kind::Bool, "true"),
     // What a box drawn with the OCR tool does.
-    ("ocr_mode", Kind::Choice(&["select", "copy", "qr"]), "select"),
+    ("ocr_mode", Kind::Choice(&["select", "copy", "qr", "translate", "lens"]), "select"),
     ("ocr_key", Kind::Choice(&["X", "E", "S", "Y", "Z", "K", "U", "M"]), "X"),
     // volume booster for every tab, in percent (volume.rs)
     ("gx_boost", Kind::Num(100, 300), "100"),
@@ -470,6 +517,14 @@ impl Settings {
     /// An earlier version saved its own defaults along with your choices. Move those on once; a
     /// choice made after that is kept.
     fn upgrade(&mut self, saved: &Value) {
+        // See-through used to come only with a Glass theme.
+        if saved.get("glass").is_none() && crate::pages::is_glass(self.s("theme")) {
+            self.map.insert("glass".into(), json!(true));
+        }
+        // The see-through themes have no scene of their own any more: the glass is the picture.
+        if ["fx-glass", "fx-frost", "fx-aqua", "fx-rose", "fx-pearl", "fx-tint"].contains(&self.s("newtab_background")) {
+            self.map.insert("newtab_background".into(), json!("plain"));
+        }
         let version = saved.get("settings_version").and_then(Value::as_u64).unwrap_or(1);
         // Memory Saver used to be on by default.
         if version < 2 {
@@ -494,6 +549,14 @@ impl Settings {
         // The home page starts clean: the widgets are one button away.
         if version < 9 {
             self.map.insert("newtab_widgets".into(), json!(false));
+        }
+        // See-through is kept per theme now; it used to stay on for whatever theme came next.
+        if version < 11 && !crate::pages::is_glass(self.s("theme")) {
+            self.map.insert("glass".into(), json!(false));
+        }
+        // Gaming mode keeps to the theme's colour now; the rainbow is a choice under RGB lights.
+        if version < 10 {
+            self.map.insert("rgb_lights".into(), json!(false));
         }
         // The night sky is the background now. Whoever still has the old one gets it once.
         if version < 8 {
@@ -589,7 +652,7 @@ impl Settings {
 
     pub fn to_json(&self) -> Value {
         let mut m = self.map.clone();
-        m.insert("settings_version".into(), json!(9));
+        m.insert("settings_version".into(), json!(11));
         m.insert("shields_off".into(), json!(self.shields_off));
         m.insert("ads_ok".into(), json!(self.ads_ok));
         m.insert("scripts_off".into(), json!(self.scripts_off));
@@ -658,6 +721,30 @@ impl Settings {
         all["ai_engine"] = json!(self.s("ai_engine"));
         all
     }
+    /// The theme changed: see-through is what you last chose for this theme, else on for a Glass
+    /// theme and off for the others.
+    pub fn glass_follows_theme(&mut self) {
+        let theme = self.s("theme").to_string();
+        let chosen = self.s("glass_by_theme").split(',').find_map(|part| part.split_once(':').filter(|(t, _)| *t == theme).map(|(_, on)| on == "1"));
+        self.map.insert("glass".into(), json!(chosen.unwrap_or_else(|| crate::pages::is_glass(&theme))));
+    }
+
+    /// You switched see-through on or off: this theme keeps that.
+    pub fn remember_glass(&mut self) {
+        let theme = self.s("theme").to_string();
+        let now = format!("{theme}:{}", u8::from(self.b("glass")));
+        let mut kept: Vec<String> = self.s("glass_by_theme").split(',').filter(|part| part.split_once(':').is_some_and(|(t, _)| t != theme)).map(str::to_string).collect();
+        kept.push(now);
+        self.set_any("glass_by_theme", &json!(kept.join(",")));
+    }
+
+    /// Without see-through, a new tab left empty by a Glass theme gets the night sky back.
+    pub fn refill_empty_scene(&mut self) {
+        if !self.b("glass") && self.s("newtab_background") == "plain" && self.b("theme_scene") {
+            self.set_any("newtab_background", &json!("live-night"));
+        }
+    }
+
     pub fn n(&self, key: &str) -> i64 {
         self.map.get(key).and_then(Value::as_i64).unwrap_or(0)
     }
@@ -782,9 +869,14 @@ pub fn resolve_input(text: &str, settings: &Settings) -> String {
             Some((n, f)) => (n, Some(f)),
             None => (page, None),
         };
-        return match name.trim_end_matches('/') {
-            "settings" => match frag {
-                Some(f) if f.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') => format!("{}#{f}", crate::SETTINGS),
+        // "settings/privacy/shields": the page, then the part of it.
+        let (name, part) = match name.trim_end_matches('/').split_once('/') {
+            Some((n, p)) => (n, Some(p)),
+            None => (name.trim_end_matches('/'), frag),
+        };
+        return match name {
+            "settings" => match part {
+                Some(f) if !f.is_empty() && f.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '/') => format!("{}#{f}", crate::SETTINGS),
                 _ => crate::SETTINGS.to_string(),
             },
             "history" => crate::HISTORY.to_string(),
@@ -1128,6 +1220,9 @@ mod tests {
         assert_eq!(resolve_input("thoren://history", &s), crate::HISTORY);
         assert_eq!(resolve_input("thoren://arcade", &s), crate::ARCADE);
         assert_eq!(resolve_input("thoren://settings#shields", &s), format!("{}#shields", crate::SETTINGS));
+        assert_eq!(resolve_input("thoren://settings/privacy/shields", &s), format!("{}#privacy/shields", crate::SETTINGS));
+        assert_eq!(resolve_input("Thoren://Settings/appearance/", &s), format!("{}#appearance", crate::SETTINGS));
+        assert_eq!(resolve_input("thoren://settings/<script>", &s), crate::SETTINGS);
     }
     #[test]
     fn quick_access_and_recent() {

@@ -10,7 +10,7 @@ use std::sync::atomic::Ordering;
 use thoren_core::web;
 use serde_json::{json, Value};
 
-use crate::{pages, App, Mode};
+use crate::{pages, popups::GAP, App, Mode};
 
 /// Added to the top frame of every page: which link is under the pointer, and a web address you
 /// highlighted. Only real mouse and keyboard use counts.
@@ -290,14 +290,14 @@ impl App {
             }
             self.safety_url = address;
             self.search_at = std::time::Instant::now();
-            let (x, y) = self.safety_corner();
-            self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, (h - y - 12.0).min(480.0), format!("showSafety({o})"));
+            let (x, y, tall) = self.safety_place(480.0, false);
+            self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, tall, format!("showSafety({o})"));
             self.safety_card = o;
             self.safety_pinned = true;
             return;
         }
         let o = json!({"level": verdict.level, "host": verdict.host, "reasons": verdict.reasons});
-        let x = self.edge() + self.left_w() + 8.0;
+        let x = self.edge() + self.side_room() + self.left_w() + 8.0;
         self.show_overlay(Mode::LinkTip, x, h - self.edge() - 108.0, 380.0, 100.0, format!("showLink({o})"));
         // The page had the keyboard, so it keeps it: a highlight stays blue and Ctrl+C still copies it.
         if v.get("focused").and_then(Value::as_bool).unwrap_or(false) {
@@ -381,8 +381,7 @@ impl App {
         }
         self.safety_url = address;
         self.search_at = std::time::Instant::now();
-        let (x, y) = self.safety_corner();
-        let tall = (self.size().1 - y - 12.0).min(480.0);
+        let (x, y, tall) = self.safety_place(480.0, true);
         self.show_overlay(Mode::Safety, x, y, SAFETY_WIDTH, tall, format!("showSafety({o})"));
         self.safety_card = o;
         self.safety_pinned = true;
@@ -414,10 +413,17 @@ impl App {
         }
     }
 
-    fn safety_corner(&self) -> (f64, f64) {
-        let (w, _) = self.size();
-        let drawer = if self.drawer_shown() { self.drawer_w() } else { 0.0 };
-        (w - self.edge() - drawer - SAFETY_WIDTH - 12.0, self.edge() + self.page_top() + 8.0)
+    /// Where the safety card goes, and how tall it may be: hanging from the lock when the lock was
+    /// pressed, otherwise in the top right corner of the page.
+    fn safety_place(&self, wanted: f64, from_lock: bool) -> (f64, f64, f64) {
+        if from_lock {
+            let (line, up) = self.hang_line();
+            let tall = wanted.min(self.hang_room()).max(160.0);
+            let x = (self.safety_lock - GAP).min(self.size().0 - SAFETY_WIDTH - GAP).max(GAP);
+            return (x, if up { line - tall } else { line }, tall);
+        }
+        let y = self.edge() + self.page_top() + GAP;
+        (self.page_right() - SAFETY_WIDTH - 12.0, y, wanted.min(self.size().1 - y - 12.0).max(160.0))
     }
 
     /// The safety card says how tall its words made it.
@@ -425,12 +431,10 @@ impl App {
         if self.mode != Mode::Safety {
             return;
         }
-        let (x, y) = self.safety_corner();
-        let tall = wanted.clamp(160.0, (self.size().1 - y - 12.0).max(160.0));
+        let (x, y, tall) = self.safety_place(wanted.max(160.0), self.safety_card["site"] == true);
         self.safety_height = wanted;
-        if let Some(o) = &self.overlay {
-            let _ = o.set_bounds(crate::rect(x.max(0.0), y, SAFETY_WIDTH, tall));
-            crate::round_corners(o, SAFETY_WIDTH, tall, crate::CORNER, self.window.scale_factor());
+        if self.overlay.is_some() {
+            self.place_overlay(x.max(0.0), y, SAFETY_WIDTH, tall);
         }
     }
 

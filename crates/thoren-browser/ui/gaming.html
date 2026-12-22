@@ -2,7 +2,7 @@
 <html><head><meta charset="utf-8"><title>Thoren gaming mode</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
-:root { --gx: #ff2d6f; --gx2: #8b5cff; --rail: 48px; --pw: 292px; }
+:root { --gx: var(--accent); --gx2: var(--accent); --rail: 48px; --pw: 292px; }
 /* The sidebar without gaming mode: the browser's own accent, and nothing about games. */
 body.plain { --gx: var(--accent); --gx2: var(--accent); }
 body.plain #rail [data-panel="control"], body.plain #rail [data-panel="themes"], body.plain #rail [data-panel="keys"], body.plain #rail [data-panel="ambient"], body.plain #rail [data-cmd="arcade"], body.plain #rail [data-cmd="quit"] { display: none; }
@@ -22,6 +22,23 @@ body.tucked #rail::after { content: ''; position: absolute; top: 0; bottom: 0; r
    icons between them stay together as one block, which sits at the top, middle or bottom of the room
    there is. Only that part scrolls when the window is too short for it ("safe" keeps the first icon
    reachable). */
+/* On the right edge of the window: the strip at the right, the panel opening to its left. */
+body.right::after { right: auto; left: 0; }
+body.right #rail { left: auto; right: 0; border-right: 0; border-left: 1px solid var(--line-soft); }
+body.right #panel { left: auto; right: var(--rail); }
+body.right #grip { left: 0; right: auto; }
+body.right.tucked #rail::after { left: 0; right: auto; }
+body.right.float #rail { left: auto; right: 8px; border: 1px solid var(--line); }
+body.right.float.tucked::before { left: 0; right: auto; }
+body.right #toggle svg { transform: scaleX(-1); }
+html.sliding body.right #rail { border-right: 0; border-left: 1px solid var(--line); }
+/* While the strip changes width it slides inside a view wide enough for both; the rest of that view
+   is clear, so the window, or the page that moved, shows there. */
+html.sliding, html.sliding body { background: transparent !important; }
+html.sliding body::after { display: none; }
+html.sliding #rail { overflow: hidden; background: var(--side); border-right: 1px solid var(--line); transition: width var(--slide-ms) cubic-bezier(.22, .8, .24, 1); will-change: width; }
+/* The list keeps its full width and is uncovered or covered by the edge, like a drawer. */
+html.sliding body.wide #rail > *:not(#toggle) { flex-shrink: 0; width: calc(var(--slide-w) - 17px); }
 #items { flex: 1 1 0; min-height: 0; width: 100%; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; }
 #rail[data-place=middle] #items { justify-content: safe center; }
 #rail[data-place=bottom] #items { justify-content: safe flex-end; }
@@ -55,6 +72,77 @@ body.tucked #rail::after { content: ''; position: absolute; top: 0; bottom: 0; r
 .rb .count { position: absolute; top: 0; right: 1px; min-width: 14px; height: 13px; padding: 0 3px; border-radius: 7px; background: #f0323c; color: #fff; font-size: 9px; font-weight: 700; line-height: 13px; text-align: center; box-shadow: 0 0 0 2px var(--side); animation: pop var(--dur) var(--ease); }
 .rb .hush { position: absolute; left: 2px; bottom: 1px; display: flex; border-radius: 50%; background: var(--side); color: var(--amber); }
 .rb .hush svg { width: 10px; height: 10px; stroke-width: 2.4; }
+
+/* The wide sidebar: the same strip with names beside the icons, in named groups. */
+.lb, #railhead { display: none; }
+body.wide { --rail: 212px; }
+body.wide #rail { align-items: stretch; gap: 1px; padding: 8px 8px 9px; }
+body.wide #railhead { display: flex; flex: none; align-items: center; gap: 9px; height: 34px; margin-bottom: 4px; padding: 0 8px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+body.wide #railhead img { width: 19px; height: 19px; pointer-events: none; }
+body.wide #toggle { position: absolute; top: 11px; right: 10px; width: 28px; height: 28px; margin: 0; }
+body.wide .rb:not(#toggle) { width: 100%; height: 32px; margin: 0; padding: 0 10px; gap: 11px; justify-content: flex-start; border-radius: 8px; color: var(--sub); font-size: 12.5px; text-align: left; }
+body.wide .rb:not(#toggle):hover { color: var(--text); }
+body.wide .rb:not(#toggle) svg.ico { flex: none; width: 17px; height: 17px; }
+body.wide .rb:not(#toggle):hover svg.ico { color: var(--c, currentColor); }
+body.wide .rb:not(#toggle) .fav, body.wide .rb:not(#toggle) .tile { width: 17px; height: 17px; }
+body.wide .rb .lb { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.wide .rb.on { color: var(--text); font-weight: 600; }
+body.wide .rb.on svg.ico { color: var(--gx); }
+body.wide .rb.on::before { left: -8px; }
+body.wide .rb .count { position: static; margin-left: auto; box-shadow: none; }
+body.wide .rb.live::after { position: static; flex: none; margin-left: auto; box-shadow: none; }
+body.wide .rb .hush { left: 21px; bottom: 4px; }
+body.wide .group { align-items: stretch; gap: 1px; }
+body.wide #items { justify-content: flex-start !important; }
+body.wide #items > .sep { display: none; }
+body.wide #g-apps > .sep { display: none; }
+body.wide .sep { width: auto; margin: 6px 6px; }
+body.wide #g-chat:not(:empty)::before, body.wide #g-social:not(:empty)::before, body.wide #g-sites:not(:empty)::before, body.wide #g-gx::before, body.wide #g-tools::before { display: block; padding: 10px 10px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--muted); }
+body.wide #g-chat:not(:empty)::before { content: 'Chats'; }
+body.wide #g-social:not(:empty)::before { content: 'Social'; }
+body.wide #g-sites:not(:empty)::before { content: 'Your sites'; }
+body.wide #g-gx::before { content: 'Gaming'; }
+body.wide.plain #g-gx::before { content: 'Browser'; }
+body.wide #g-tools::before { content: 'Tools'; }
+body.wide #g-end { gap: 1px; }
+/* Opening to the wide list: it eases in as the strip slides open. */
+body.wide #items, body.wide #railhead { animation: widen .26s cubic-bezier(.2, .8, .2, 1); }
+@keyframes widen { from { opacity: 0; transform: translateX(-12px); } }
+
+/* App tiles: the wide sidebar with the apps as a grid of big icons. */
+body.grid #g-chat:not([hidden]), body.grid #g-social:not([hidden]), body.grid #g-sites:not([hidden]) { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
+body.grid #g-chat::before, body.grid #g-social::before, body.grid #g-sites::before { grid-column: 1 / -1; }
+body.grid #g-apps .rb:not(#toggle) { flex-direction: column; justify-content: center; gap: 7px; height: 72px; padding: 0 3px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--text) 8%, transparent); background: color-mix(in srgb, var(--text) 4%, transparent); font-size: 10.5px; color: var(--sub); transition: transform .2s cubic-bezier(.3, 1.4, .5, 1), background .2s, border-color .2s, box-shadow .2s; }
+body.grid #g-apps .rb:not(#toggle):hover { transform: translateY(-2px); color: var(--text); background: color-mix(in srgb, var(--c, var(--text)) 9%, transparent); border-color: color-mix(in srgb, var(--c, var(--text)) 40%, transparent); box-shadow: 0 8px 18px #0004; }
+body.grid #g-apps .rb:not(#toggle):active { transform: scale(.96); }
+/* Each app's mark sits on a soft badge of its own colour. */
+body.grid #g-apps .rb:not(#toggle) svg.ico { box-sizing: border-box; width: 34px; height: 34px; padding: 7px; border-radius: 11px; color: var(--c, currentColor); background: color-mix(in srgb, var(--c, var(--text)) 16%, transparent); }
+body.grid #g-apps .rb:not(#toggle) .fav, body.grid #g-apps .rb:not(#toggle) .tile { width: 34px; height: 34px; padding: 6px; box-sizing: border-box; border-radius: 11px; }
+body.grid #g-apps .rb .lb { max-width: 100%; }
+body.grid #g-apps .rb.on { color: var(--text); background: color-mix(in srgb, var(--accent) 15%, transparent); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+body.grid #g-apps .rb.on::before { display: none; }
+body.grid #g-apps .rb .count { position: absolute; top: 4px; right: 5px; margin: 0; }
+body.grid #g-apps .rb.live::after { position: absolute; right: 8px; bottom: 7px; margin: 0; }
+
+/* Icons with their names under them. */
+body.labels { --rail: 76px; }
+body.labels .rb:not(#toggle) { flex-direction: column; justify-content: center; gap: 3px; width: 68px; height: 50px; font-size: 10px; line-height: 1.15; color: var(--sub); }
+body.labels .rb:not(#toggle):hover { color: var(--text); }
+body.labels .rb:not(#toggle) svg.ico { width: 19px; height: 19px; }
+body.labels .rb:not(#toggle):hover svg.ico { color: var(--c, currentColor); }
+body.labels .rb:not(#toggle) .fav, body.labels .rb:not(#toggle) .tile { width: 19px; height: 19px; }
+body.labels .rb .lb { display: block; max-width: 64px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body.labels .rb.on { color: var(--text); }
+body.labels .rb.on svg.ico { color: var(--gx); }
+body.labels .rb.on::before { left: -4px; }
+body.labels .rb .count { top: 4px; right: 14px; }
+
+/* A floating dock: a rounded card with room around it. */
+body.float { --rail: 62px; }
+body.float::after { display: none; }
+body.float #rail { left: 8px; top: 8px; bottom: 8px; width: 46px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); box-shadow: 0 10px 28px #0006; }
+body.float .rb.on::before { display: none; }
+body.float.tucked::before { content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 6px; background: linear-gradient(var(--accent), var(--accent-2)); opacity: .75; }
 
 /* ---------------------------------------------------------------- the panel */
 #panel { position: absolute; left: var(--rail); top: 0; bottom: 0; width: var(--pw); display: flex; flex-direction: column; visibility: hidden; transition: visibility 0s linear .35s; }
@@ -155,14 +243,14 @@ input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.25); }
 .btn:active { transform: scale(.98); }
 .btn svg { width: 15px; height: 15px; color: #b69bff; }
 .btn + .btn { margin-top: 6px; }
-.btn.main { background: var(--gx2); border-color: var(--gx2); color: #fff; }
-.btn.main svg { color: #fff; }
+.btn.main { background: var(--gx2); border-color: var(--gx2); color: var(--on-accent); }
+.btn.main svg { color: var(--on-accent); }
 .btn.main:hover { filter: brightness(1.12); }
-.btn.warn { background: var(--gx); border-color: var(--gx); }
+.btn.warn { background: #e5484d; border-color: #e5484d; color: #fff; }
 .btn:disabled { opacity: .45; pointer-events: none; }
 .seg3 { display: flex; gap: 6px; }
 .seg3 .btn { margin: 0; }
-.seg3 .btn.on { background: var(--gx2); border-color: var(--gx2); color: #fff; }
+.seg3 .btn.on { background: var(--gx2); border-color: var(--gx2); color: var(--on-accent); }
 #keysounds { margin: 8px 0; }
 #keysounds.many { display: grid; grid-template-columns: 1fr 1fr; }
 #trysound { width: 100%; height: 32px; flex: none; margin: 8px 0 14px; padding: 0 10px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); color: var(--text); outline: 0; user-select: text; }
@@ -185,7 +273,7 @@ h3:first-child { margin-top: 2px; }
 .row .go span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
 .row .go small { display: block; color: var(--muted); font-size: 10.5px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; }
 .row.asleep .av, .row.asleep .go span { opacity: .55; }
-.row.hot .go small { color: var(--gx); }
+.row.hot .go small { color: #ff6b6f; }
 .row .act { flex: none; width: 24px; height: 24px; border-radius: 7px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .row .act:hover { background: var(--panel); color: var(--text); }
 .row .act svg { width: 13px; height: 13px; }
@@ -220,11 +308,9 @@ h3:first-child { margin-top: 2px; }
 #note { flex: 1; width: 100%; resize: none; border: 0; outline: 0; padding: 12px 14px; background: transparent; color: var(--text); font: 13px/1.6 "Segoe UI", system-ui, sans-serif; user-select: text; }
 #saved { flex: none; padding: 6px 14px 8px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 11px; }
 
-#themes .bggrid { grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 10px; }
-#themes .bgc { position: relative; padding: 3px 3px 4px; border-radius: 12px; font-size: 11px; font-weight: 500; }
-#themes .bgc i { height: 58px; border-radius: 8px; }
-#themes .bgc.on { border-color: var(--gx2); font-weight: 600; }
-#themes .bgc.on::after { content: ""; position: absolute; top: 7px; right: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--gx2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 13l4 4L19 7'/%3E%3C/svg%3E") center / 11px no-repeat; box-shadow: 0 1px 5px #000a; }
+#themes .bggrid { grid-template-columns: 1fr 1fr; gap: 12px 10px; margin-bottom: 12px; padding: 2px; }
+#themes .bgc { font-size: 11px; font-weight: 500; }
+#themes .bgc.on { font-weight: 600; }
 #amgrid, #mugrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 10px 0 14px; }
 #ambient h4 { margin: 16px 0 0; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 #ambient .set { margin-bottom: 8px; }
@@ -263,7 +349,8 @@ document.addEventListener('load', (e) => {
 }, true);</script></head>
 <body>
 <nav id="rail">
-  <button class="rb" id="toggle" data-cmd="toggle-panel"></button>
+  <div id="railhead"><img src="/logo.png" alt="" draggable="false"><span id="railname">Gaming</span></div>
+  <button class="rb" id="toggle" data-cmd="wide"></button>
   <div class="sep"></div>
   <div id="items">
     <div class="group" id="g-gx"></div>
@@ -430,7 +517,6 @@ document.addEventListener('load', (e) => {
 <script>
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (body) => '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">' + body + '</svg>';
 
@@ -482,7 +568,12 @@ const APPS = [
 ];
 const APP = Object.fromEntries(APPS.map((a) => [a[0], a]));
 const TITLES = { home: 'Home', control: 'Limiters', tabs: 'Tabs', cleaner: 'Cleaner', themes: 'Themes', notes: 'Notes', ambient: 'Sound', keys: 'Keyboard and mouse', setup: 'Sidebar apps' };
-const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + '</button>';
+/* The name shown beside the icon in the wide sidebar, when the title says more than that. */
+const SHORT = { 'Performance: limiters, tabs, cleaner': 'Performance', 'Sound: mute everything, volume boost, calm sounds': 'Sound', 'Keyboard and mouse sounds': 'Key sounds', 'Add or remove apps (or right-click the sidebar)': 'Add apps', 'Screenshot of the page': 'Screenshot' };
+const named = (name) => '<span class="lb">' + esc(SHORT[name] || name) + '</span>';
+const button = (attrs, name, art) => '<button class="rb" ' + attrs + ' title="' + name + '" aria-label="' + name + '">' + icon(art) + named(name) + '</button>';
+/* A new picture for a button, keeping its name and any marks on it. */
+const setIcon = (b, art) => { const old = b.querySelector('svg.ico'); const t = document.createElement('template'); t.innerHTML = icon(art); if (old) old.replaceWith(t.content.firstChild); else b.prepend(t.content.firstChild); };
 /* Panels that belong together share one icon and a small bar of tabs at the top, so the strip stays short. */
 const GROUPS = { perf: ['control', 'tabs', 'cleaner'] };
 const PLAIN_GROUPS = { perf: ['tabs', 'cleaner'] };
@@ -583,7 +674,7 @@ function buildApps(list, place, sites) {
   if (key === shownApps) return;
   shownApps = key; curApps = list;
   const chosen = list.split(',');
-  $('g-sites').innerHTML = sites.map((s) => '<button class="rb" data-panel="' + esc(s.id) + '" title="' + esc(s.title) + '" aria-label="' + esc(s.title) + '">' + tile(s) + '</button>').join('');
+  $('g-sites').innerHTML = sites.map((s) => '<button class="rb" data-panel="' + esc(s.id) + '" title="' + esc(s.title) + '" aria-label="' + esc(s.title) + '">' + tile(s) + '<span class="lb">' + esc(s.title) + '</span></button>').join('');
   $('set-sites').hidden = !sites.length;
   $('set-sites').innerHTML = sites.map((s) => '<div class="opt">' + tile(s) + '<div class="name">' + esc(s.title) + '<small>' + esc(s.url.replace(/^https?:\/\/(www\.)?/, '')) + '</small></div><span class="mv"><button data-smove="' + esc(s.url) + '" data-dir="-1" title="Move up" aria-label="Move up">&#9650;</button><button data-smove="' + esc(s.url) + '" data-dir="1" title="Move down" aria-label="Move down">&#9660;</button></span><button class="hb" data-remove="' + esc(s.url) + '" title="Remove from sidebar" aria-label="Remove ' + esc(s.title) + '">' + icon(I.close) + '</button></div>').join('');
   const count = {};
@@ -656,9 +747,9 @@ $('setup').addEventListener('change', (e) => {
   post({ cmd: 'set', key: 'gx_apps', value });
 });
 
-/* ---- backgrounds. The pictures in the list are small versions drawn by common.css. */
+/* ---- backgrounds. Each card shows a real picture of its scene (common.css). */
 const THEMES = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
-let picked = [], hasPicture = false;
+let picked = [], hasPicture = false, pictureVersion = 0, restyle = 0;
 $('bgs').innerHTML = THEMES.map(([v, name]) => '<button class="bgc" data-v="' + v + '" aria-pressed="false"><i></i>' + name + '</button>').join('');
 function showPicked() {
   for (const b of $('bgs').children) {
@@ -666,6 +757,7 @@ function showPicked() {
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
     b.hidden = b.dataset.v === 'image' && !hasPicture;
+    if (b.dataset.v === 'image' && hasPicture) Object.assign(b.firstElementChild, { className: 'mine' }).style.backgroundImage = 'url(/wallpaper?v=' + pictureVersion + ')';
   }
   $('picturet').textContent = hasPicture ? 'Change my picture' : 'Add my own picture';
 }
@@ -1039,7 +1131,7 @@ $('grip').addEventListener('pointerdown', (e) => {
   const grip = $('grip');
   grip.setPointerCapture(e.pointerId);
   grip.classList.add('drag');
-  const move = (ev) => post({ cmd: 'width', w: Math.round(ev.clientX - 48 + 2) });
+  const move = (ev) => post({ cmd: 'width', w: Math.round((document.body.classList.contains('right') ? innerWidth - ev.clientX : ev.clientX) - $('rail').offsetWidth + 2) });
   const up = () => {
     grip.classList.remove('drag');
     grip.removeEventListener('pointermove', move);
@@ -1051,6 +1143,34 @@ $('grip').addEventListener('pointerdown', (e) => {
 });
 
 let tabsKey = '', last = '';
+// The strip changes width: the app has made the view wide enough for both, and this slides it.
+let slid = 0, slideEnd = null;
+function railSlide({ from, to, ms }) {
+  const root = document.documentElement, rail = $('rail');
+  if (document.body.classList.contains('float')) return;
+  if (slideEnd) slideEnd();
+  root.style.setProperty('--slide-ms', ms + 'ms');
+  root.style.setProperty('--slide-w', Math.max(from, to) + 'px');
+  root.classList.add('sliding');
+  root.classList.toggle('closing', to < from);
+  rail.style.transition = 'none';
+  rail.style.width = from + 'px';
+  void rail.offsetWidth;
+  rail.style.transition = '';
+  rail.style.width = to + 'px';
+  const done = () => {
+    clearTimeout(timer);
+    removeEventListener('resize', shrunk);
+    slideEnd = null;
+    root.classList.remove('sliding', 'closing');
+    rail.style.width = '';
+  };
+  // Narrowing: the view shrinks once the slide is over, and only then is the page solid again.
+  const shrunk = () => { if (to < from && innerWidth <= to + 1) done(); };
+  addEventListener('resize', shrunk);
+  const timer = setTimeout(done, to < from ? ms + 700 : ms + 30);
+  slideEnd = done;
+}
 window.__gx = (d) => {
   document.body.classList.toggle('plain', !d.gaming);
   // Without gaming mode the strip has no limiters, and Tabs and Cleaner share one button.
@@ -1061,12 +1181,26 @@ window.__gx = (d) => {
   const s = d.settings;
   const app = d.app ? d.panel : '';
   const page = app ? 'app' : d.panel || (d.gaming ? 'control' : 'home');
+  // On the right edge of the window everything is the mirror image.
+  document.body.classList.toggle('right', !!d.right);
   document.body.classList.toggle('open', d.open);
   document.body.classList.toggle('tucked', !!d.tucked);
   document.body.classList.toggle('app', !!app);
   document.documentElement.style.setProperty('--pw', d.width + 'px');
-  $('toggle').innerHTML = icon(d.open ? I.collapse : I.expand);
-  $('toggle').title = d.open ? 'Hide panel' : 'Expand sidebar';
+  const style = d.style || 'icons', wide = style === 'names' || style === 'grid';
+  const wear = () => {
+    document.body.classList.toggle('wide', wide);
+    for (const s of ['grid', 'labels', 'float']) document.body.classList.toggle(s, style === s);
+  };
+  // Narrowing: the wide list stays while the strip slides shut over it, then the icons take over.
+  if (!(document.body.classList.contains('wide') && !wide && d.motion)) { clearTimeout(restyle); restyle = 0; wear(); }
+  else if (!restyle) restyle = setTimeout(() => { restyle = 0; wear(); }, d.slide ? d.slide.ms : 220);
+  if (d.slide && d.slide.id !== slid) { slid = d.slide.id; railSlide(d.slide); }
+  $('railname').textContent = d.gaming ? 'Gaming' : 'Sidebar';
+  // With a panel open the arrow closes it; otherwise it widens the sidebar or narrows it again.
+  $('toggle').dataset.cmd = d.open ? 'close-panel' : 'wide';
+  $('toggle').innerHTML = icon(d.open || wide ? I.collapse : I.expand);
+  $('toggle').title = d.open ? 'Hide panel' : wide ? 'Icons only' : 'Show names';
   buildApps(s.gx_apps, s.gx_apps_place, d.sites);
   renderHome(d, s);
   iconSize(s.gx_icon_size);
@@ -1078,7 +1212,7 @@ window.__gx = (d) => {
     mark(b, 'hush', d.muted.includes(id) ? icon(I.muted) : '');
   }
   $('sitepage').disabled = !d.canAddPage;
-  $('keys').innerHTML = icon(s.gx_keys || s.gx_clicks ? I.keys : I.keysoff);
+  setIcon($('keys'), s.gx_keys || s.gx_clicks ? I.keys : I.keysoff);
   $('keys').title = 'Keyboard and mouse sounds: ' + (s.gx_keys || s.gx_clicks ? 'on' : 'off');
   $('keys').setAttribute('aria-label', $('keys').title);
   if (d.sounds && !$('keysounds').classList.contains('many')) {
@@ -1089,7 +1223,7 @@ window.__gx = (d) => {
   $('shot').hidden = !d.canShot;
   $('mutebtn').textContent = d.muteAll ? 'Sound is off: turn it back on' : 'Mute everything';
   $('mutebtn').classList.toggle('warn', !!d.muteAll);
-  $('muteall').innerHTML = icon(d.muteAll ? I.muted : I.sound);
+  setIcon($('muteall'), d.muteAll ? I.muted : I.sound);
   $('muteall').title = d.muteAll ? 'Sound: everything is muted' : 'Sound: mute everything, volume boost, calm sounds';
   const floating = s.gx_mode === 'overlay';
   $('mode').innerHTML = icon(floating ? I.overlay : I.multitask);
@@ -1105,6 +1239,7 @@ window.__gx = (d) => {
   }
 
   hasPicture = !!d.wallpaper;
+  pictureVersion = d.wallpaper;
   picked = s.gx_background.split(',').filter(Boolean);
   showPicked();
   for (const el of document.querySelectorAll('input[data-k]')) {
@@ -1189,4 +1324,5 @@ document.documentElement.addEventListener('mouseenter', () => { clearTimeout(tuc
 document.documentElement.addEventListener('mouseleave', () => { clearTimeout(tuckTimer); tuckTimer = setTimeout(() => post({ cmd: 'peek', on: false }), 450); });
 post({ cmd: 'ready' });
 </script>
+<script src="/switches.js"></script>
 </body></html>

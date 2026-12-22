@@ -6,10 +6,11 @@
 <style>
 html, body { overflow: auto; user-select: none; }
 html { background: var(--bg); }
-body { min-height: 100%; display: flex; flex-direction: column; align-items: center; background: transparent; }
+body { min-height: 100%; display: flex; flex-direction: column; align-items: center; background: transparent; transition: background-color .3s ease; }
 /* The background sits behind everything and stays put while the page scrolls. */
-#scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+#scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; transition: opacity .35s ease; }
 #scene svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; stroke: none; }
+#scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #scene img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 #dim { position: absolute; inset: 0; background: #000; opacity: 0; }
 body.bg-aurora #scene { background:
@@ -87,7 +88,7 @@ body.bg-gx-hex #scene { background: radial-gradient(60% 60% at 50% 42%, #10305e,
 /* Keeps the middle, where the clock and search box are, calm. */
 .clear { -webkit-mask: radial-gradient(48% 60% at 50% 36%, #0000 45%, #000 100%); }
 @keyframes pulse { from { opacity: .08; } to { opacity: .9; } }
-body.bg-gx-embers #scene { background: radial-gradient(80% 55% at 50% 108%, #ff5a1f77, transparent 70%), linear-gradient(#0c0405, #1c0708 65%, #3a0f0a); }
+body.bg-gx-embers #scene, body.bg-live-embers #scene { background: radial-gradient(80% 55% at 50% 108%, #ff5a1f77, transparent 70%), linear-gradient(#0c0405, #1c0708 65%, #3a0f0a); }
 .rise { position: absolute; left: 0; top: 0; width: 100%; height: 200%; will-change: transform; animation: rise 14s linear infinite; }
 .rise b { position: absolute; border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px 2px #ff5a1fcc; }
 @keyframes rise { to { transform: translateY(-50%); } }
@@ -216,7 +217,6 @@ body.tor #torBottom { display: block; }
 .brand h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* A text shadow would show through the see-through letters and muddy them. */
 body.scenic .brand h1 span { text-shadow: none; filter: drop-shadow(0 1px 6px #000a); }
-body.gaming .brand h1 span { background: linear-gradient(90deg, #5aa2ff, #22e5ff); -webkit-background-clip: text; background-clip: text; }
 /* Gaming mode: the name gains "Gaming" and a line under it. */
 .tagline, .brand h1 .gx { display: none; }
 .gaming .brand { margin-bottom: 8px; }
@@ -224,9 +224,11 @@ body.gaming .brand h1 span { background: linear-gradient(90deg, #5aa2ff, #22e5ff
 .gaming .motto, .gaming .brand .sec { display: none; }
 body.scenic .motto { color: #fff; text-shadow: 0 1px 8px #000c; }
 .gaming .tagline { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 12px; font-weight: 800; letter-spacing: 4px; white-space: nowrap; animation: tagline .5s var(--ease) both; }
-.tagline i { width: 46px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #ff3d9a); box-shadow: 0 0 10px #ff3d9a; }
+.tagline i { width: 46px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent)); }
 .tagline i:last-child { transform: scaleX(-1); }
-.tagline b, .gaming .brand h1 .gx { background: linear-gradient(90deg, #ff3d9a, #b45cff, #22e5ff, #ff3d9a) 0 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; animation: neon 5s linear infinite; }
+.tagline b { color: var(--muted); }
+body.scenic .tagline b { color: #e6e9f2; text-shadow: 0 1px 8px #000c; }
+.gaming .brand h1 .gx { color: var(--accent); -webkit-text-fill-color: currentColor; background: none; }
 .gaming .brand h1 .gx { display: inline; font-weight: 800; }
 @keyframes neon { to { background-position: -200% 0; } }
 @keyframes tagline { from { opacity: 0; transform: translateY(8px); } }
@@ -238,7 +240,7 @@ form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--acc
 form svg { color: var(--muted); }
 #q { flex: 1; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; user-select: text; }
 #q::placeholder { color: var(--muted); }
-form button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--grad); color: #fff; font-weight: 600; }
+form button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--grad); color: var(--on-accent); font-weight: 600; }
 form #voice { width: 40px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; background: transparent; }
 form #voice:hover { background: var(--hover); }
 form #voice:hover svg { color: var(--text); }
@@ -294,43 +296,17 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 @media (max-width: 560px) { #topbar .status { display: none; } #topbar a span { display: none; } }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; box-shadow: 0 0 10px var(--green); }
 
-.pop { position: fixed; z-index: 20; display: none; background: var(--raised); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 18px 50px #000a; animation: pop .14s var(--ease); }
+.pop { position: fixed; z-index: 20; display: none; background: var(--raised); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent); border-radius: 14px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 18px 50px #0009; animation: pop .2s cubic-bezier(.2, .9, .25, 1); }
 .pop.on { display: block; }
 #ctx { width: 208px; padding: 6px; }
 #ctx button { width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; }
 #ctx button:hover { background: var(--hover); }
 #ctx button.danger { color: #ff7d8c; }
-#custom .bggrid { grid-template-columns: repeat(4, 1fr); gap: 3px; }
-#custom .bgc { font-size: 10.5px; line-height: 1.25; }
-#custom .bgc i { height: 34px; }
-#custom h3, #edit h3, #same h3 { margin: 0 0 10px; font-size: 14px; }
+#edit h3, #same h3 { margin: 0 0 10px; font-size: 14px; }
 #same { left: 50%; top: 30%; width: min(400px, 92vw); margin-left: calc(min(400px, 92vw) / -2); padding: 20px; }
-#same p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }#custom { right: 16px; top: 58px; width: 372px; padding: 0; max-height: calc(100% - 74px); overflow: hidden; flex-direction: column; }
-#custom.on { display: flex; }
-.chead { display: flex; align-items: center; justify-content: space-between; padding: 14px 12px 4px 18px; }
-.chead h3 { margin: 0; font-size: 14.5px; font-weight: 650; }
-.cx { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
+#same p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }.cx { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
 .cx:hover { background: var(--hover); color: var(--text); }
 .cx svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
-.ctabs { display: flex; gap: 2px; padding: 0 14px; border-bottom: 1px solid var(--line); }
-.ctabs button { padding: 9px 12px; margin-bottom: -1px; color: var(--muted); font-size: 12.5px; font-weight: 600; border-bottom: 2px solid transparent; }
-.ctabs button:hover { color: var(--text); }
-.ctabs button.on { color: var(--text); border-bottom-color: var(--accent); }
-.cbody { overflow: auto; padding: 2px 18px 18px; scrollbar-width: thin; }
-.cs { margin-top: 18px; }
-.cs > h5 { margin: 0 0 8px; font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-.cs .note { margin: 8px 2px 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
-.clist { border: 1px solid var(--line); border-radius: 10px; background: var(--field); overflow: hidden; }
-.clist .tg { min-height: 42px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 13px; }
-.clist .tg:first-child { border-top: 0; }
-.clist .tg.sub { padding-left: 28px; color: var(--sub); font-size: 12.5px; }
-.choices { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); }
-.choices button { flex: 1 0 auto; height: 30px; padding: 0 10px; border-radius: 7px; background: transparent; border: 0; color: var(--sub); font-size: 12.5px; transition: background .15s, color .15s; }
-.choices button:hover { background: var(--hover); color: var(--text); }
-.choices button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
-.choices.rates button { flex: 1 0 calc(25% - 2px); padding: 0; }
-.dimrow { display: flex; align-items: center; gap: 12px; }
-.dimrow input[type=range] { flex: 1; width: auto; accent-color: var(--accent); }
 .snap { position: relative; padding: 6px 16px 32px 9px; }
 .snap input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 0; border-radius: 3px; outline: 0; cursor: pointer; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%)); }
 .snap input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel, #1c1d22); box-shadow: 0 0 0 1px var(--accent); transition: transform .12s; }
@@ -340,10 +316,72 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 .snap .ticks span::before { content: ''; position: absolute; left: 50%; top: -11px; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--line); }
 .snap .ticks span:hover { color: var(--text); }
 .snap .ticks span.on { color: var(--text); font-weight: 650; }
-.dimrow output { width: 40px; text-align: right; font-size: 12px; color: var(--sub); font-variant-numeric: tabular-nums; }
-.wide { width: 100%; height: 36px; margin-top: 10px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); color: var(--sub); font-size: 12.5px; }
-.wide:hover { color: var(--text); border-color: var(--accent); }
-.tg { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; }
+.tg { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+/* The Customize sheet: full height on the right. */
+#custom { position: fixed; z-index: 30; top: 10px; right: 10px; bottom: 10px; width: 408px; max-width: calc(100vw - 20px); max-height: none; padding: 0; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--line-soft); background: var(--panel); box-shadow: 0 24px 64px #0007, 0 2px 10px #0004; color: var(--text); text-align: left; }
+#custom.on { display: flex; animation: sheetIn .28s cubic-bezier(.2, .9, .25, 1); }
+@keyframes sheetIn { from { opacity: 0; transform: translateX(36px); } }
+.sh-head { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 14px 14px 20px; }
+.sh-head h3 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.1px; }
+.sh-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.seg { display: flex; flex: none; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.seg button { flex: 1 1 0; height: 30px; padding: 0 6px; border-radius: 8px; color: var(--sub); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: color .2s; }
+.seg button:hover { color: var(--text); }
+.seg button.on { color: var(--text); font-weight: 600; }
+.seg.tabs { margin: 0 16px; }
+.cbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 22px; scrollbar-width: thin; }
+.cbody.fresh { animation: bodyIn .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes bodyIn { from { opacity: 0; transform: translateY(8px); } }
+.sec { margin-top: 18px; }
+.sec h4 { margin: 0 4px; font-size: 13px; font-weight: 600; }
+.sec > p { margin: 2px 4px 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.sec > h4 ~ div, .sec > .wide { margin-top: 10px; }
+.group { overflow: hidden; border-radius: 12px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--raised) 72%, transparent); }
+.group > * + * { border-top: 1px solid var(--line-soft); }
+.srow { gap: 12px; min-height: 54px; padding: 8px 14px; transition: background .2s; }
+.srow:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lcard.lit { --lit-in: -1px; }
+.srow .ri { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--sub); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.srow .t { flex: 1; min-width: 0; }
+.srow .t b { display: block; font-size: 13px; font-weight: 500; color: var(--text); }
+.srow .t small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--muted); }
+.srow.sub { min-height: 40px; padding-left: 44px; }
+.srow.sub .t b { font-weight: 400; color: var(--sub); }
+.slider { display: block; padding: 12px 14px 15px; }
+.slider .lab { display: flex; justify-content: space-between; margin-bottom: 11px; font-size: 13px; font-weight: 500; }
+.slider output { color: var(--sub); font-variant-numeric: tabular-nums; }
+.group .snap { padding-top: 16px; padding-left: 14px; padding-right: 20px; }
+.cards2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.lcard { display: block; min-width: 0; padding: 6px 6px 9px; border-radius: 13px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--raised) 60%, transparent); text-align: left; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.lcard:hover { transform: translateY(-2px); }
+.lcard .lay { display: block; height: 92px; border-radius: 8px; }
+.lcard b { display: block; margin: 8px 4px 0; font-size: 12.5px; font-weight: 600; }
+.lcard small { display: block; margin: 2px 4px 0; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.lcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.themes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.tc { display: block; min-width: 0; padding: 0; border-radius: 11px; text-align: center; cursor: pointer; }
+.tc .mock { position: relative; display: block; aspect-ratio: 16 / 11; overflow: hidden; border-radius: 11px; border: 1px solid var(--line); background: var(--b); transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
+.tc:hover .mock { transform: translateY(-2px); }
+.tc .mock i { position: absolute; display: block; }
+.mock .m-tab { left: 9%; top: 9%; width: 36%; height: 13%; border-radius: 5px 5px 0 0; background: var(--p); }
+.mock .m-bar { left: 0; right: 0; top: 22%; height: 17%; background: var(--p); }
+.mock .m-dot { right: 8%; top: 27.500%; width: 6px; height: 6px; border-radius: 50%; background: var(--a); }
+.mock .m-pill { left: 20%; right: 20%; top: 55%; height: 12%; border-radius: 99px; background: var(--r); }
+.mock .m-line { left: 38%; right: 38%; top: 76%; height: 4px; border-radius: 4px; background: var(--a); }
+.tc.glass .mock { background: linear-gradient(135deg, color-mix(in srgb, var(--a) 62%, #262c48) 0%, #2b3150 52%, color-mix(in srgb, var(--a) 34%, #123440) 100%); }
+.tc.glass .mock .m-tab, .tc.glass .mock .m-bar, .tc.glass .mock .m-pill { opacity: .58; }
+.tc b { display: block; margin-top: 7px; font-size: 11.5px; font-weight: 500; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc.on .mock { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.tc.on .mock::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.tc.on b { color: var(--text); font-weight: 600; }
+#custom .bggrid { grid-template-columns: repeat(3, 1fr); gap: 14px 11px; padding: 2px; }
+#custom .bgc { font-size: 11.5px; }
+#custom .bgpick h4 { margin: 12px 4px 8px; }
+.wide { width: 100%; height: 38px; margin-top: 12px; border-radius: 10px; background: color-mix(in srgb, var(--raised) 72%, transparent); border: 1px solid var(--line-soft); color: var(--text); font-size: 12.5px; font-weight: 500; }
+.wide:hover { border-color: var(--accent); }
+.sh-foot { display: flex; flex: none; justify-content: flex-end; padding: 10px 16px 12px; border-top: 1px solid var(--line-soft); }
+.sh-foot button { height: 30px; padding: 0 12px; border-radius: 8px; color: var(--accent-2); font-size: 12.5px; font-weight: 600; }
+.sh-foot button:hover { background: var(--hover); }.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; }
 .sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform var(--dur) var(--ease); }
 .sw.on { background: var(--accent); }
 .sw.on::after { transform: translateX(16px); background: #fff; }
@@ -397,10 +435,136 @@ body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
   body[class] .stat b { font-size: 21px; }
   body[class] #widgets { flex: none; margin: 18px 0 24px; }
 }
+/* Home page arrangements, chosen in Settings: the same parts, placed differently. They share one
+   rhythm: what sits side by side lines up on the same edges, the widgets under it keep to the same
+   width, and the gaming slogan shows only where the name it belongs to does. */
+.hintro, .hmain { display: contents; }
+body:is(.home-minimal, .home-top, .home-corner, .home-tiles, .home-dock, .home-dashboard) .tagline { display: none !important; }
+
+body.home-minimal .brand, body.home-minimal .motto, body.home-minimal .stats, body.home-minimal #wtoggle, body.home-minimal #widgets, body.home-minimal #tiles, body.home-minimal #tdots { display: none !important; }
+html body.home-minimal[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(640px, 90vw); margin-top: 0; padding-bottom: 14vh; }
+html body.home-minimal[class] .time { font-size: 76px; line-height: 1; }
+
+/* One column at a side: everything flush with one edge, in the middle of the height there is. */
+html body:is(.home-left, .home-right)[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(540px, 90vw); margin-top: 0; padding: 24px 0; }
+html body:is(.home-left, .home-right)[class] .clock { margin-bottom: 24px; }
+html body:is(.home-left, .home-right)[class] .time { font-size: 76px; line-height: 1; }
+html body:is(.home-left, .home-right)[class] .brand { margin-bottom: 10px; }
+html body:is(.home-left, .home-right)[class] .motto { margin: 0 0 22px; }
+html body:is(.home-left, .home-right)[class] .tagline { margin-bottom: 22px; }
+html body:is(.home-left, .home-right)[class] .stats { width: 100%; margin: 22px 0 0; }
+html body:is(.home-left, .home-right)[class] #widgets { width: min(1060px, calc(100vw - 2 * clamp(32px, 6vw, 120px))); }
+html body.home-left[class] { align-items: flex-start; }
+html body.home-left[class] #topbar { align-self: flex-end; }
+html body.home-left[class] .wrap { margin-left: clamp(32px, 6vw, 120px); align-items: flex-start; }
+html body.home-left[class] .clock { text-align: left; }
+html body.home-left[class] .time { justify-content: flex-start; }
+html body.home-left[class] .tagline i:first-child { display: none; }
+/* A tile is wider than its picture: it reaches past the edge so the picture sits on it. */
+html body.home-left[class] #tiles { width: calc(100% + 18px); margin: 18px 0 0 -18px; }
+html body.home-left[class] #tiles .pg, html body.home-left[class] #tdots { justify-content: flex-start; }
+html body.home-left[class] #widgets { justify-content: flex-start; margin-left: clamp(32px, 6vw, 120px); }
+html body.home-right[class] { align-items: flex-end; }
+html body.home-right[class] .wrap { margin-right: clamp(32px, 6vw, 120px); align-items: flex-end; }
+html body.home-right[class] .clock { text-align: right; }
+html body.home-right[class] .time { justify-content: flex-end; }
+html body.home-right[class] .tagline i:last-child { display: none; }
+html body.home-right[class] #tiles { width: calc(100% + 18px); margin: 18px -18px 0 0; }
+html body.home-right[class] #tiles .pg, html body.home-right[class] #tdots { justify-content: flex-end; }
+html body.home-right[class] #widgets { justify-content: flex-end; margin-right: clamp(32px, 6vw, 120px); }
+/* A short window: the column tightens, so the widgets stay in reach. */
+@media (max-height: 820px) {
+  html body:is(.home-left, .home-right)[class] .wrap { padding: 10px 0; }
+  html body:is(.home-left, .home-right)[class] .clock { margin-bottom: 12px; }
+  html body:is(.home-left, .home-right)[class] .time { font-size: 50px; }
+  html body:is(.home-left, .home-right)[class] .tagline, html body:is(.home-left, .home-right)[class] .motto { margin-bottom: 12px; }
+  html body:is(.home-left, .home-right)[class] #tiles { margin-top: 8px; }
+  html body:is(.home-left, .home-right)[class] .stats { margin-top: 10px; }
+}
+html body:is(.home-left, .home-right, .home-split)[class] .stat { display: block; flex: 1; padding: 4px 10px; text-align: center; text-wrap: balance; }
+html body:is(.home-left, .home-right, .home-split)[class] .stat b { display: block; }
+
+/* Search up high: the name and the time share one row above it. */
+body.home-top .motto, body.home-top .greet, body.home-top .stats { display: none !important; }
+html body.home-top[class] .wrap { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; width: min(640px, 92vw); margin-top: 30px; }
+html body.home-top[class] .clock { grid-column: 2; grid-row: 1; margin: 0; }
+html body.home-top[class] .time { font-size: 30px; }
+html body.home-top[class] .brand { grid-column: 1; grid-row: 1; justify-self: start; margin: 0; }
+html body.home-top[class] :is(#sbox, #tiles, #tdots, #wtoggle) { grid-column: 1 / -1; justify-self: center; }
+html body.home-top[class] #sbox { margin-top: 18px; }
+html body.home-top[class] #tiles { width: 100%; margin-top: 16px; }
+
+/* Two halves that share the widgets' width: the time and name on one side, searching on the other.
+   A window too narrow for two keeps the centred arrangement. */
+@media (min-width: 901px) {
+  html body.home-split[class] .wrap { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: clamp(24px, 3vw, 44px); align-content: center; width: min(1060px, 92vw); margin-top: 0; padding: 24px 0; }
+  body.home-split .hintro { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; padding-right: clamp(20px, 2.4vw, 36px); border-right: 1px solid var(--line-soft); }
+  body.home-split .hmain { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  html body.home-split[class] .clock { margin: 0 0 22px; text-align: left; }
+  html body.home-split[class] .time { justify-content: flex-start; font-size: 76px; line-height: 1; }
+  html body.home-split[class] .brand { margin: 0 0 10px; gap: 12px; }
+  html body.home-split[class] .brand img { width: 46px; height: 46px; }
+  html body.home-split[class] .brand h1 { font-size: 27px; white-space: nowrap; }
+  html body.home-split[class] .motto, html body.home-split[class] .tagline { margin: 0; }
+  html body.home-split[class] .tagline i:first-child { display: none; }
+  html body.home-split[class] #tiles { width: calc(100% + 18px); margin: 14px 0 0 -18px; }
+  html body.home-split[class] #tiles .pg, html body.home-split[class] #tdots { justify-content: flex-start; }
+  html body.home-split[class] .stats { width: 100%; margin: 16px 0 0; }
+  html body.home-split[class] #wtoggle { align-self: flex-start; }
+  html body.home-split[class] #widgets { width: min(1060px, 92vw); }
+}
+
+/* The lock screen: search in the middle, a big clock in the lower corner, the widgets beside it. */
+body.home-corner .brand, body.home-corner .motto, body.home-corner .stats, body.home-corner #tiles, body.home-corner #tdots, body.home-corner #wtoggle { display: none !important; }
+html body.home-corner[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(640px, 90vw); margin-top: 0; padding-bottom: 8vh; }
+/* In from the corner far enough to clear the companion's button. */
+html body.home-corner[class] .clock { position: absolute; left: 88px; bottom: 24px; margin: 0; text-align: left; }
+html body.home-corner[class] .time { justify-content: flex-start; font-size: clamp(64px, 13vh, 120px); line-height: 1; }
+html body.home-corner[class] #widgets { align-self: flex-end; justify-content: flex-end; width: min(1060px, calc(100vw - 500px)); margin: 0 48px 28px 0; }
+/* With no room beside the widgets, the clock sits just above them, on their edge. */
+@media (max-width: 1360px) {
+  html body.home-corner.compact[class] .wrap { width: min(1060px, 94vw); padding: 24px 0 0; }
+  html body.home-corner.compact[class] #sbox { order: 1; max-width: 640px; margin: auto 0; }
+  html body.home-corner.compact[class] .clock { order: 2; position: static; align-self: flex-start; margin: 0; }
+  html body.home-corner[class] #widgets { align-self: center; justify-content: center; width: min(1060px, 94vw); margin-right: 0; }
+}
+@media (max-width: 900px) {
+  html body.home-corner.compact[class] .clock { align-self: center; text-align: center; }
+  html body.home-corner.compact[class] .time { justify-content: center; }
+}
+
+/* A big clock, with search and your sites resting in a dock at the bottom. */
+body.home-dock .brand, body.home-dock .motto, body.home-dock .stats { display: none !important; }
+html body.home-dock[class] .wrap { flex: 1 0 auto; margin-top: clamp(30px, 11vh, 140px); padding-bottom: 30px; }
+html body.home-dock[class] .time { font-size: clamp(56px, 12vh, 108px); }
+html body.home-dock[class] #sbox { margin-top: auto; max-width: 640px; }
+html body.home-dock[class] #tiles { width: min(640px, 92vw); margin-top: 14px; padding: 6px 8px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line-soft); }
+
+/* Big icons. */
+body.home-tiles .brand, body.home-tiles .motto, body.home-tiles .stats { display: none !important; }
+html body.home-tiles[class] .wrap { width: min(980px, 94vw); }
+html body.home-tiles[class] #sbox { max-width: 640px; }
+html body.home-tiles[class] .tile { width: 138px; gap: 12px; }
+html body.home-tiles[class] .tile .ic { width: 96px; height: 96px; border-radius: 24px; }
+html body.home-tiles[class] .tile .ic img { width: 52px; height: 52px; }
+html body.home-tiles[class] .tile .ic svg { width: 36px; height: 36px; }
+
+/* The widgets up front: they take the height that is left. */
+body.home-dashboard .brand, body.home-dashboard .motto, body.home-dashboard .stats { display: none !important; }
+html body.home-dashboard[class] .wrap { flex: 0 0 auto; width: min(640px, 92vw); margin-top: 22px; padding-bottom: 0; }
+html body.home-dashboard[class] .clock { margin-bottom: 14px; }
+html body.home-dashboard[class] .time { font-size: 38px; }
+html body.home-dashboard[class] #tiles { width: 100%; margin-top: 12px; }
+html body.home-dashboard[class] #widgets { flex: 1 1 0; min-height: 270px; max-height: 540px; width: min(1180px, 94vw); margin: 20px 0 28px; }
+html body.home-dashboard[class] .wcard { height: auto; }
+html body.home-dashboard[class] #w-news { max-width: 640px; }
+/* A tall calendar keeps its days round: spread down the card, not stretched. */
+html body.home-dashboard[class] .cal { grid-auto-rows: 34px; align-content: space-evenly; }
+
 .tile .ic img.pale, #kidsites img.pale { background: #2a3554 !important; }
 /* Gaming mode: the logo comes alive, as in the animation on the way in. */
 .mark { position: relative; display: flex; }
-.gxwolf { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; filter: drop-shadow(0 0 7px #ff2d7888) drop-shadow(0 0 16px #8b5cff88); }
+.gxwolf { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; filter: drop-shadow(0 4px 10px #0008); }
 body.gaming .mark img { visibility: hidden; }
 body.gaming .gxwolf { display: block; animation: gxfloat 3.2s ease-in-out .7s infinite; }
 .gxwolf .piece { transform-box: fill-box; transform-origin: center; animation: gxfly .5s cubic-bezier(.2, 1.2, .35, 1) backwards; }
@@ -512,10 +676,12 @@ body:not(.gaming) .gxwolf .eye { opacity: 0; animation: lid 4.4s ease-in-out 1s 
   <a id="st" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10.300 3h3.400l.4 2.5 1.700 1 2.4-.9 1.700 2.900-2 1.600v2l2 1.600-1.700 2.900-2.4-.9-1.700 1-.4 2.500h-3.400l-.4-2.5-1.700-1-2.4.9-1.700-2.900 2-1.600v-2l-2-1.600 1.700-2.9 2.4.9 1.7-1z"/></svg><span>Settings</span></a>
 </nav>
 <div class="wrap">
+  <div class="hintro">
   <div class="clock" id="clock" style="display:none"><div class="time"><span id="time"></span><small id="ampm"></small></div><div class="greet" id="greet"></div></div>
   <div class="brand"><span class="mark"><img src="/logo.png" alt=""></span><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span><i class="sec" style="font-style:normal">Security </i>Browser</span></h1></div>
   <p class="motto">The wolf never sleeps.</p>
   <div class="tagline"><i></i><b>PLAY HARD. BROWSE SAFE.</b><i></i></div>
+  </div>
   <div id="torTop">
     <button type="button" class="tmark" id="tlogo" title="Thoren x Tor" aria-label="Thoren and Tor"><canvas aria-hidden="true"></canvas></button>
     <p class="tname">Thoren &times; Tor</p>
@@ -523,6 +689,7 @@ body:not(.gaming) .gxwolf .eye { opacity: 0; animation: lid 4.4s ease-in-out 1s 
     <p class="tsub">Private browsing that goes through the Tor network. Sites see a Tor relay, not this PC, and nothing from this window is kept.</p>
     <div class="tstatus" id="tstatus"></div>
   </div>
+  <div class="hmain">
   <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="button" id="voice" title="Speak instead of typing" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
   <div id="torBottom">
     <div class="tcards">
@@ -541,6 +708,7 @@ body:not(.gaming) .gxwolf .eye { opacity: 0; animation: lid 4.4s ease-in-out 1s 
     <div class="stat"><b id="threats">0</b><span>dangerous sites known</span></div>
   </div>
   <button type="button" id="wtoggle" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span id="wlabel"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
 </div>
 <div id="widgets" hidden><section class="wcard" id="w-weather"></section><section class="wcard" id="w-cal"></section><section class="wcard" id="w-news"></section></div>
 
@@ -555,8 +723,11 @@ body:not(.gaming) .gxwolf .eye { opacity: 0; animation: lid 4.4s ease-in-out 1s 
   <div id="err"></div>
   <div class="btns"><button id="eCancel">Cancel</button><button class="primary" id="eSave">Save</button></div>
 </div>
+<script>document.documentElement.classList.add('homeview');</script>
+<script src="/scenes.js"></script>
+<script src="/layouts.js"></script>
+<script src="/fluid.js"></script>
 <script>
-window.__theme=()=>{document.getElementById('themecss').href='/theme.css?'+Date.now()};
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -917,7 +1088,11 @@ let awake = true;
   document.querySelector('.mark').insertAdjacentHTML('beforeend', '<svg class="gxwolf" viewBox="12 14 488 488" aria-hidden="true"><g>' + half(['#ffd23f', '#ffbf26', '#ffe681']) + '</g><g transform="' + mirror + '">' + half(['#f0a51a', '#dd8c0b', '#ffc531']) + '</g>' + eye + '<g transform="' + mirror + '">' + eye + '</g></svg>');
   document.querySelector('.gxwolf').addEventListener('animationend', (e) => { if (e.animationName === 'gxfly') e.target.classList.add('landed'); });
 })();
-function setMotion() { document.body.classList.toggle('paused', !awake || document.hidden || !!(S && S.settings.animations === false)); }
+function setMotion() {
+  const still = !awake || document.hidden || !!(S && S.settings.animations === false);
+  document.body.classList.toggle('paused', still);
+  if (window.ThorenScenes) ThorenScenes.hold(still);
+}
 window.__awake = (on) => { awake = on; setMotion(); };
 document.addEventListener('visibilitychange', setMotion);
 /* A lower frame rate makes each animation move in steps. Left alone at "Smoothest", so that
@@ -925,6 +1100,7 @@ document.addEventListener('visibilitychange', setMotion);
 let paced = '', stepped = false;
 function pace(cfg) {
   const fps = +cfg.wallpaper_fps || 0, key = painted + '|' + fps;
+  if (moving) moving.fps = fps || 30;
   if (key === paced || (!fps && !stepped)) return;
   paced = key;
   stepped = !!fps;
@@ -933,23 +1109,38 @@ function pace(cfg) {
     if (typeof duration === 'number' && duration) a.effect.updateTiming({ easing: fps ? 'steps(' + Math.max(1, Math.round(duration * fps / 1000)) + ', end)' : 'linear' });
   }
 }
+// The themes with dark words on pale colours (pages.rs checks this list against its palettes).
+const LIGHT_THEMES = ['light', 'paper', 'sky', 'mint', 'frost', 'pearl'];
+// The scene that is moving on the canvas, if one is.
+let moving = null;
 function paintScene(cfg) {
-  let name = PRIVATE ? 'private' : (S.gaming && gamingScene(cfg)) || cfg.newtab_background;
+  // An added theme brings its own scene, and that is shown in gaming mode too: it is what was picked.
+  const themed = cfg.theme_scene !== false && (S.themeShop || []).some((t) => t.id === cfg.theme && t.scene === cfg.newtab_background);
+  let name = PRIVATE ? 'private' : (S.gaming && !themed && gamingScene(cfg)) || cfg.newtab_background;
+  // See-through with its background switched off: the glass is the picture.
+  if (!PRIVATE && cfg.glass && !cfg.glass_scene) name = 'plain';
   if (name === 'image' && !S.wallpaper) name = 'live-night';
-  const scenic = !!SCENES[name] || name === 'image';
-  const light = !PRIVATE && cfg.theme === 'light';
+  if (name.startsWith('fx-') && window.ThorenScenes && !ThorenScenes.names.includes(name.slice(3))) name = 'plain';
+  const fx = name.startsWith('fx-') && window.ThorenScenes ? name.slice(3) : '';
+  const scenic = !!SCENES[name] || !!fx || name === 'image';
+  SCENES['live-embers'] ||= SCENES['gx-embers'];
+  const light = !PRIVATE && LIGHT_THEMES.includes(cfg.theme);
   // The live sky is drawn again every five minutes, and any scene when the theme turns light or dark.
   const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : name === 'live-sky' ? Math.floor(Date.now() / 300000) : '') + (light ? '|day' : '');
   document.body.classList.toggle('daylight', light);
   document.body.classList.toggle('art', ART.includes(name));
   if (key !== painted) {
+    // A new background eases in; the first one is simply there.
+    if (painted) $('scene').animate([{ opacity: 0 }, {}], { duration: 420, easing: 'ease' });
     painted = key;
     for (const c of [...document.body.classList]) if (c.startsWith('bg-')) document.body.classList.remove(c);
-    document.body.classList.toggle('live', name.startsWith('live-') || name.startsWith('gx-'));
+    document.body.classList.toggle('live', name.startsWith('live-') || name.startsWith('gx-') || !!fx);
     if (!PRIVATE) document.body.classList.add('bg-' + name);
     document.body.classList.toggle('scenic', scenic);
-    const art = name === 'image' ? '<img src="/wallpaper?v=' + S.wallpaper + '" alt="">' : SCENES[name] ? SCENES[name]() : '';
+    const art = name === 'image' ? '<img src="/wallpaper?v=' + S.wallpaper + '" alt="">' : fx ? '<canvas></canvas>' : SCENES[name] ? SCENES[name]() : '';
+    if (moving) { moving.stop(); moving = null; }
     $('scene').innerHTML = art + '<div id="dim"></div>';
+    if (fx) moving = ThorenScenes.mount($('scene').querySelector('canvas'), fx, { full: true, fps: +cfg.wallpaper_fps || 30 });
   }
   $('dim').style.opacity = scenic ? cfg.newtab_dim / 100 : 0;
   pace(cfg);
@@ -969,6 +1160,9 @@ function render() {
   paintScene(cfg);
   if (window.renderWidgets) renderWidgets();
   document.body.classList.toggle('gaming', !!S.gaming);
+  // The arrangement picked in Settings. Private, kid and Tor pages keep their own.
+  const home = PRIVATE || document.body.classList.contains('kid') || (S.tor && S.tor.on) ? 'center' : cfg.home_layout || 'center';
+  for (const [h] of ThorenLayouts.HOMES) document.body.classList.toggle('home-' + h, h !== 'center' && home === h);
   const torOn = !!(S.tor && S.tor.on);
   document.body.classList.toggle('tor', torOn);
   if (torOn) renderTor(S.tor);
@@ -1090,16 +1284,18 @@ window.takeSite = (url, title) => {
 };
 /* The background choices, in two groups. */
 const BACKGROUNDS = [
-  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night']]],
+  ['Theme scenes', [['fx-forest', 'Firefly forest'], ['fx-ocean', 'Moonlit sea'], ['fx-aurora', 'Aurora sky'], ['fx-space', 'Deep space'], ['fx-embers', 'Campfire'], ['fx-sky', 'Clear day'], ['fx-mint', 'Leaves'], ['fx-synthwave', 'Synthwave'], ['fx-rain', 'Neon rain'], ['fx-sakura', 'Sakura night'], ['fx-snow', 'Snow night']]],
+  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night'], ['live-embers', 'Embers']]],
   ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
 ];
+const bgTile = (v) => v === 'image' && S.wallpaper ? '<i class="mine" style="background-image:url(/wallpaper?v=' + S.wallpaper + ')"></i>' : '<i></i>';
 const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
-  list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div>').join('') + '</div>';
+  list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div>').join('') + '</div>';
 /* Gaming mode has its own backgrounds, so while it is on Customize offers those. */
 const GAMING_BACKGROUNDS = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
 const gamingPicker = (attr, chosen) => {
   const on = (chosen || '').split(',');
-  return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '"><i></i>' + l + '</button>').join('') + '</div></div>';
+  return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div></div>';
 };
 /* A kids profile: its games, and the time left today. */
 const KID_GAMES = [
@@ -1155,30 +1351,79 @@ function measureHz() {
   requestAnimationFrame(frame);
 }
 measureHz();
+/* The Customize sheet. Rows, cards and tiles share one look; .lit ones follow the pointer with light. */
+const ROW_ART = {
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.500-3.400 8.300-8 9-4.600-.7-8-4.500-8-9V6z"/>',
+  paw: '<circle cx="7" cy="10" r="1.700"/><circle cx="12" cy="7" r="1.700"/><circle cx="17" cy="10" r="1.700"/><path d="M12 12.500c-2.500 0-4.500 2.200-4.500 4.200 0 2.400 2.600 1.300 4.500 1.300s4.500 1.1 4.500-1.300c0-2-2-4.200-4.500-4.200z"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>',
+  glass: '<rect x="4" y="4" width="12" height="12" rx="3"/><rect x="8" y="8" width="12" height="12" rx="3"/>',
+  picture: '<rect x="3" y="4" width="18" height="16" rx="2.500"/><circle cx="9" cy="10" r="1.800"/><path d="M21 16l-5-5-9 9"/>',
+  blur: '<path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.3 6-10.500 6-10.500z"/>',
+};
+const rowArt = (name) => '<svg class="ri" viewBox="0 0 24 24" aria-hidden="true">' + ROW_ART[name] + '</svg>';
+const BUILT_IN = [['graphite', 'Graphite', '#16171a', '#232529', '#2c2f34', '#f5a524'], ['thoren', 'Blue', '#070a13', '#10162a', '#18213a', '#3d7bff'], ['midnight', 'Midnight', '#000000', '#0d0d10', '#17171c', '#8b6cff'], ['light', 'Light', '#d9dee7', '#f3f4f7', '#e9ecf1', '#3d7bff']];
 function renderCustom() {
   const c = S.settings;
   customShows = backgroundsNow();
-  const pick = (k, opts, cls) => '<div class="choices ' + (cls || '') + '">' + opts.map(([v, l]) => '<button data-k="' + k + '" data-v="' + v + '" class="' + (String(c[k]) === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
-  const tg = (k, l, sub) => '<div class="tg' + (sub ? ' sub' : '') + '" data-tg="' + k + '"><span>' + l + '</span><div class="sw' + (c[k] ? ' on' : '') + '"></div></div>';
-  const wg = (v, l) => '<div class="tg sub" data-widget="' + v + '"><span>' + l + '</span><div class="sw' + (c.widgets.split(',').includes(v) ? ' on' : '') + '"></div></div>';
+  const section = (title, about, body) => '<section class="sec"><h4>' + title + '</h4>' + (about ? '<p>' + about + '</p>' : '') + body + '</section>';
+  const group = (rows) => '<div class="group">' + rows + '</div>';
+  const row = (art, title, about, on, attrs, sub) => '<div class="tg srow' + (sub ? ' sub' : '') + '" ' + attrs + '>' + (art ? rowArt(art) : '') +
+    '<span class="t"><b>' + title + '</b>' + (about ? '<small>' + about + '</small>' : '') + '</span><div class="sw' + (on ? ' on' : '') + '"></div></div>';
+  const toggle = (art, k, title, about) => row(art, title, about, c[k], 'data-tg="' + k + '"');
+  const widget = (v, title) => row('', title, '', c.widgets.split(',').includes(v), 'data-widget="' + v + '"', true);
+
+  // Home: what is on the new tab page.
+  const sites = { shortcuts: 'Your own list. Add, edit, remove and drag to reorder.', bookmarks: 'Your first 24 bookmarks.', recent: 'Thoren keeps a short list of recent sites on this PC. Private tabs are never listed.', off: 'Only the search box.' }[c.newtab_sites];
+  const page = section('Sites under the search box', sites, '<div class="seg" data-glide="sites">' + [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hidden']].map(([v, l]) => '<button type="button" data-k="newtab_sites" data-v="' + v + '" class="' + (c.newtab_sites === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>') +
+    section('On the page', '', group(toggle('clock', 'newtab_clock', 'Clock and greeting', 'The time, big, with the date') + toggle('shield', 'newtab_stats', 'Protection stats', 'What Shields has blocked for you') +
+      toggle('paw', 'newtab_companion', 'Companion', 'Your pet in the corner') + toggle('grid', 'newtab_widgets', 'Widgets', 'Weather, calendar and news') +
+      (c.newtab_widgets ? widget('weather', 'Weather') + widget('calendar', 'Calendar') + widget('news', 'News') : '')));
+
+  // Layout: how the home page, the browser and the sidebar are arranged.
+  const card = (drawing, name, note, on, press) => '<button type="button" class="lcard lit' + (on ? ' on' : '') + '" ' + press + ' aria-pressed="' + on + '"><span class="lay">' + ThorenLayouts.thumb(drawing) + '</span><b>' + name + '</b><small>' + note + '</small></button>';
+  const cards = (list) => '<div class="cards2">' + list.join('') + '</div>';
+  const layout = section('New tab page', 'Where the clock, search and your sites sit', cards(ThorenLayouts.HOMES.map(([id, name, note]) => card('home-' + id, name, note, (c.home_layout || 'center') === id, 'data-home="' + id + '"')))) +
+    section('Browser', 'Tabs and bars', cards((S.layouts || []).map((l) => card(l.id, l.name, l.note, Object.entries(l.values).every(([k, v]) => String(c[k]) === String(v)), 'data-browser="' + l.id + '"')))) +
+    (S.win ? section('Sidebar', c.side_on ? 'Your apps and tools' : 'Picking one turns it on', cards(ThorenLayouts.SIDES.map(([v, name, note, drawing]) => card(drawing, name, note, c.side_on && (c.side_style || 'icons') === v, 'data-side="' + v + '"'))) + group(toggle('blur', 'gx_autohide', 'Hide until needed', 'Slides out at the window\'s edge'))) : '');
+
+  // Theme: see-through for any of them, then the themes themselves.
+  const slide = (id, title, value) => '<label class="slider"><span class="lab">' + title + '<output id="' + id + 'v">' + value + '%</output></span><input type="range" class="fx" id="' + id + '" min="0" max="100" step="1" value="' + value + '"></label>';
+  const see = section('See-through', 'Works with every theme. The Glass themes switch it on.', group(toggle('glass', 'glass', 'See-through window', 'Your desktop shows through Thoren') +
+    (c.glass ? slide('seer', 'How see-through', c.glass_level) + slide('tintr', 'Tint', c.glass_tint) + toggle('blur', 'glass_blur', 'Blur', 'Soften what shows through') + toggle('picture', 'glass_scene', 'Background behind the glass', 'Show the new tab picture through it') + toggle('glass', 'glass_solid_away', 'Solid when I switch away', 'Off keeps it see-through behind other windows') : '')));
+  const shop = S.themeShop || [];
+  const tile = (id, name, bg, panel, raised, accent, glass) => '<button type="button" class="tc' + (c.theme === id ? ' on' : '') + (glass ? ' glass' : '') + '" data-usetheme="' + id + '" aria-pressed="' + (c.theme === id) + '">' +
+    '<span class="mock" style="--b:' + bg + ';--p:' + panel + ';--r:' + raised + ';--a:' + accent + '"><i class="m-tab"></i><i class="m-bar"></i><i class="m-dot"></i><i class="m-pill"></i><i class="m-line"></i></span><b>' + name + '</b></button>';
+  const tiles = (list) => '<div class="themes3">' + list.join('') + '</div>';
+  const extra = (pick) => shop.filter(pick).map((t) => tile(t.id, t.name, t.bg, t.panel, t.raised, t.accent, t.glass));
+  const moving = (t) => (t.scene || '').startsWith('fx-');
+  const theme = see +
+    section('Thoren', '', tiles(BUILT_IN.map(([id, name, bg, panel, raised, accent]) => tile(id, name, bg, panel, raised, accent)))) +
+    section('Glass', 'See-through from the start', tiles(extra((t) => t.glass))) +
+    section('Moving', 'With a living scene on the new tab page', tiles(extra((t) => !t.glass && moving(t)))) +
+    section('Calm', '', tiles(extra((t) => !t.glass && !moving(t))));
+
+  // Background: the scene or picture behind the new tab page.
   const stops = [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < (S.screenHz || screenHz) - 1).map((r) => [String(r), String(r)]).concat([['max', 'Max']]);
-  FPS = stops.map((s) => s[0]);
+  FPS = stops.map((st) => st[0]);
   const at = Math.max(0, FPS.indexOf(String(c.wallpaper_fps)));
   const rates = '<div class="snap"><input type="range" min="0" max="' + (stops.length - 1) + '" step="1" value="' + at + '" data-fps style="--fill:' + (at / (stops.length - 1) * 100) + '%"><div class="ticks">' + stops.map(([v, l], i) => '<span data-fpsgo="' + i + '" class="' + (i === at ? 'on' : '') + '" style="--i:' + i / (stops.length - 1) + '">' + l + '</span>').join('') + '</div></div>';
-  const sites = { shortcuts: 'Your own list. Add, edit, remove and drag to reorder.', bookmarks: 'Your first 24 bookmarks.', recent: 'While this is on, Thoren keeps a short list of recent sites on this PC. Private tabs are never listed. Choosing another option deletes it.', off: 'Only the search box.' }[c.newtab_sites];
-  const page = '<div class="cs"><h5>Sites under the search box</h5>' + pick('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hidden']]) + '<div class="note">' + sites + '</div></div>' +
-    '<div class="cs"><h5>On the page</h5><div class="clist">' + tg('newtab_clock', 'Clock and greeting') + tg('newtab_stats', 'Protection stats') + tg('newtab_companion', 'Companion (Cub)') + tg('newtab_widgets', 'Widgets') +
-    (c.newtab_widgets ? [['weather', 'Weather'], ['calendar', 'Calendar'], ['news', 'News']].map(([v, l]) => wg(v, l)).join('') : '') + '</div></div>';
-  const look = '<div class="cs"><h5>' + (S.gaming ? 'Gaming background' : 'Background') + '</h5>' +
-    (S.gaming ? gamingPicker('data-k="gx_background"', c.gx_background) + '<div class="note">Tick several in the gaming sidebar (Themes) to let them take turns. Your normal background comes back when gaming mode is off.</div>' : bgPicker('data-k="newtab_background"', c.newtab_background)) +
-    '<button class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button></div>' +
-    '<div class="cs"><h5>Frame rate of moving backgrounds</h5>' + rates + '<div class="note">Your screen runs at ' + (S.screenHz || screenHz) + ' Hz. Max follows it with no limit. A lower number gives the graphics card less to do.</div></div>' +
-    '<div class="cs"><h5>Darken scenes and pictures</h5><div class="dimrow"><input type="range" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '"><output id="dimv">' + c.newtab_dim + '%</output></div></div>';
+  const look = section(S.gaming ? 'Gaming background' : 'Background', S.gaming ? 'Tick several in the gaming sidebar to let them take turns.' : '',
+      (S.gaming ? gamingPicker('data-k="gx_background"', c.gx_background) : bgPicker('data-k="newtab_background"', c.newtab_background)) +
+      '<button type="button" class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button>') +
+    section('Darken', 'Scenes and pictures', group('<label class="slider"><span class="lab">How much<output id="dimv">' + c.newtab_dim + '%</output></span><input type="range" class="fx" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '"></label>')) +
+    section('Frame rate', 'Your screen runs at ' + (S.screenHz || screenHz) + ' Hz. A lower number gives the graphics card less to do.', group(rates));
+
   const keepScroll = ($('custom').querySelector('.cbody') || {}).scrollTop || 0;
-  $('custom').innerHTML = '<div class="chead"><h3>Customize new tab</h3><button class="cx" data-cclose aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
-    '<div class="ctabs"><button data-ctab="page" class="' + (ctab === 'page' ? 'on' : '') + '">Page</button><button data-ctab="look" class="' + (ctab === 'look' ? 'on' : '') + '">Background</button></div>' +
-    '<div class="cbody">' + (ctab === 'page' ? page : look) + '</div>';
-  $('custom').querySelector('.cbody').scrollTop = keepScroll;
+  const scrolledTab = $('custom').dataset.tab;
+  $('custom').dataset.tab = ctab;
+  $('custom').innerHTML = '<header class="sh-head"><div><h3>Customize</h3><p>Your new tab page and browser</p></div><button type="button" class="cx" data-cclose aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>' +
+    '<nav class="seg tabs" data-glide="custom">' + [['page', 'Home'], ['layout', 'Layout'], ['theme', 'Theme'], ['look', 'Background']].map(([id, name]) => '<button type="button" data-ctab="' + id + '" class="' + (ctab === id ? 'on' : '') + '">' + name + '</button>').join('') + '</nav>' +
+    '<div class="cbody' + (scrolledTab === ctab ? '' : ' fresh') + '">' + { page, layout, theme, look }[ctab] + '</div>' +
+    '<footer class="sh-foot"><button type="button" data-more>All settings</button></footer>';
+  $('custom').querySelector('.cbody').scrollTop = scrolledTab === ctab ? keepScroll : 0;
+  ThorenFill($('custom'));
+  for (const g of $('custom').querySelectorAll('[data-glide]')) ThorenGlide(g, g.dataset.glide);
 }async function load() {
   try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
   if (!S.settings) return;
@@ -1674,8 +1919,23 @@ $('custom').addEventListener('click', (e) => {
   if (e.target.closest('[data-cclose]')) { closePops(); e.stopPropagation(); return; }
   const tab = e.target.closest('[data-ctab]');
   if (tab) { ctab = tab.dataset.ctab; renderCustom(); e.stopPropagation(); return; }
+  if (e.target.closest('[data-more]')) { post({ cmd: 'drawer', name: 'settings' }); closePops(); e.stopPropagation(); return; }
   const go = e.target.closest('[data-fpsgo]');
   if (go) { change('wallpaper_fps', FPS[+go.dataset.fpsgo]); e.stopPropagation(); return; }
+  const pickSide = e.target.closest('[data-side]');
+  if (pickSide) {
+    if (!S.settings.side_on) change('side_on', true);
+    change('side_style', pickSide.dataset.side);
+    e.stopPropagation(); return;
+  }
+  const pickHome = e.target.closest('[data-home]'), pickBrowser = e.target.closest('[data-browser]'), pickTheme = e.target.closest('[data-usetheme]');
+  if (pickHome) {
+    change('home_layout', pickHome.dataset.home);
+    if (pickHome.dataset.home === 'dashboard') change('newtab_widgets', true);
+    e.stopPropagation(); return;
+  }
+  if (pickBrowser) { post({ cmd: 'layout-apply', name: pickBrowser.dataset.browser }); setTimeout(() => load().then(renderCustom), 250); e.stopPropagation(); return; }
+  if (pickTheme) { post({ cmd: 'theme-use', name: pickTheme.dataset.usetheme }); setTimeout(() => load().then(renderCustom), 250); e.stopPropagation(); return; }
   const k = e.target.closest('[data-k]'), t = e.target.closest('[data-tg]');
   // "My picture" without a picture yet opens the file chooser first.
   if (e.target.closest('[data-choose]') || (k && k.dataset.v === 'image' && !S.wallpaper)) { post({ cmd: 'bg-choose' }); closePops(); later(); }
@@ -1693,8 +1953,11 @@ $('custom').addEventListener('input', (e) => {
     e.target.style.setProperty('--fill', (n ? i / n * 100 : 0) + '%');
     e.target.parentNode.querySelectorAll('.ticks span').forEach((s, j) => s.classList.toggle('on', j === i));
   }
-  if (e.target.id === 'dimr') { S.settings.newtab_dim = +e.target.value; paintScene(S.settings); $('dimv').textContent = e.target.value + '%'; } });
-$('custom').addEventListener('change', (e) => { if (e.target.dataset.fps !== undefined) change('wallpaper_fps', FPS[+e.target.value]); if (e.target.id === 'dimr') { post({ cmd: 'nt-set', key: 'newtab_dim', value: +e.target.value }); later(); } });
+  if (e.target.id === 'dimr') { S.settings.newtab_dim = +e.target.value; paintScene(S.settings); $('dimv').textContent = e.target.value + '%'; }
+  // The window changes as the slider is dragged: only its look, at once.
+  if (e.target.id === 'seer') { $('seerv').textContent = e.target.value + '%'; S.settings.glass_level = +e.target.value; ThorenLive(post, 'glass_level', +e.target.value); }
+  if (e.target.id === 'tintr') { $('tintrv').textContent = e.target.value + '%'; S.settings.glass_tint = +e.target.value; ThorenLive(post, 'glass_tint', +e.target.value); } });
+$('custom').addEventListener('change', (e) => { if (e.target.id === 'seer' || e.target.id === 'tintr') post({ cmd: 'glass-done' }); if (e.target.dataset.fps !== undefined) change('wallpaper_fps', FPS[+e.target.value]); if (e.target.id === 'dimr') { post({ cmd: 'nt-set', key: 'newtab_dim', value: +e.target.value }); later(); } });
 $('cz').onclick = () => { if (!S) return; if ($('custom').classList.contains('on')) closePops(); else { closePops(); renderCustom(); $('custom').classList.add('on'); measureHz(); } };
 $('eCancel').onclick = closePops;
 $('shade').onclick = closePops;
@@ -1743,8 +2006,25 @@ window.ntSuggest = (o) => {
   sgPick = o.picked == null ? -1 : o.picked; sgOwn = $('q').value;
   sgMerge();
 };
+// The sidebar is about to slide, and this page will be moved and resized once. What is on it stays
+// where it is on screen and then glides to its new place, in step with the sidebar. `moved` is how
+// far the page's left edge goes, in screen pixels.
+window.__ntGlide = (moved, ms) => {
+  const parts = [...document.querySelectorAll('.wrap, #widgets, #topbar, .cchipbtn, #cchipx')];
+  const middle = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+  const before = parts.map(middle), shift = moved / devicePixelRatio;
+  const glide = () => parts.forEach((el, i) => {
+    const off = before[i] - (shift + middle(el));
+    if (el.getClientRects().length && Math.abs(off) >= 1) el.animate([{ translate: off + 'px 0' }, { translate: '0 0' }], { duration: ms, easing: 'cubic-bezier(.22, .8, .24, 1)' });
+  });
+  addEventListener('resize', glide, { once: true });
+  setTimeout(() => removeEventListener('resize', glide), 600);
+};
 // Another new tab takes over this page: it starts empty.
-window.__ntReset = () => { $('q').value = ''; sgClose(); };
+window.__ntReset = () => { $('q').value = ''; sgClose(); dragSite(false); };
+/* "Drop here" never stays behind: a pointer moving over the page with no button held means no tab is
+   being dragged. */
+addEventListener('pointermove', (e) => { if (!e.buttons && document.body.classList.contains('dropping')) dragSite(false); }, { passive: true });
 window.ntOnline = (o) => {
   if (o.seq !== sgSeq || document.activeElement !== $('q') || !$('q').value.trim()) return;
   sgOnline = o.items; sgMerge();
@@ -1821,4 +2101,6 @@ addEventListener('focus', load);
 </script>
 <script src="/widgets.js"></script>
 <script src="/companion.js"></script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('#custom .sw');</script>
 </body></html>

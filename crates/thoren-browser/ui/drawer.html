@@ -6,6 +6,8 @@ body { background: var(--panel); border-left: 1px solid var(--line-soft); displa
 #grip { position: fixed; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 20; }
 #grip::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--dur); }
 #grip:hover::after, #grip.on::after { opacity: .8; }
+body.left { border-left: 0; border-right: 1px solid var(--line-soft); }
+body.left #grip, body.left #grip::after { left: auto; right: 0; }
 header { display: flex; align-items: center; gap: 10px; padding: 14px 12px 10px 18px; }
 header h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
 header h1 img { width: 24px; height: 24px; flex: none; }
@@ -87,9 +89,11 @@ main { flex: 1; overflow-y: auto; padding: 0 14px 18px; }
 .bm .icon { width: 30px; height: 30px; opacity: 0; }
 .bm .icon svg { width: 15px; height: 15px; }
 .bm:hover .icon, .bm .icon:focus-visible { opacity: 1; }
-.seg { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 10px; background: var(--deep); }
-.seg button { flex: 1; height: 32px; border-radius: 8px; color: var(--sub); font-weight: 600; font-size: 12.5px; }
-.seg button.on { background: var(--raised); color: var(--text); }
+/* The switch between the lists wears the theme's colour, on any theme and see-through or not. */
+.seg { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 11px; background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.seg button { flex: 1; height: 32px; border-radius: 8px; color: var(--sub); font-weight: 600; font-size: 12.5px; transition: background var(--dur), color var(--dur), box-shadow var(--dur); }
+.seg button:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.seg button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
 .seg button i { font-style: normal; margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
 .head { margin: 14px 4px 6px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
 .bm.done { opacity: .6; }
@@ -102,7 +106,7 @@ select { width: 100%; height: 36px; border-radius: 9px; background: var(--bg); b
 #toast { position: fixed; left: 14px; right: 14px; bottom: 14px; padding: 12px 14px; border-radius: 12px; background: #1d6b52; color: #fff; font-weight: 600; transform: translateY(calc(100% + 40px)); visibility: hidden; transition: transform .2s, visibility .2s; }
 #toast.show { transform: none; visibility: visible; }
 .stat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
-.stat div { background: var(--deep); border-radius: 10px; padding: 10px; }
+.stat div { background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 10px; padding: 10px; }
 .stat b { display: block; font-size: 18px; }
 .stat span { color: var(--muted); font-size: 11.5px; }
 .why { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--amber); white-space: normal; }
@@ -150,6 +154,12 @@ h4.pchats { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: l
 .say { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; padding-top: 3px; }
 .me .say { max-width: 85%; padding: 9px 13px; border-radius: 16px 16px 4px 16px; background: var(--accent); color: #fff; }
 .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.teach { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.teach span, .teachform label { font-size: 11.5px; color: var(--sub); overflow-wrap: anywhere; }
+.teach textarea, .teachform textarea, .teachform .find { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; font-size: 12.5px; outline: 0; resize: vertical; }
+.teach textarea:focus, .teachform textarea:focus, .teachform .find:focus { border-color: var(--accent); }
+.teachform { display: flex; flex-direction: column; gap: 6px; }
+.pchat .pcopen span { white-space: normal; }
 .mini { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
 .mini:hover { background: var(--hover); color: var(--text); }
 .mini svg { width: 14px; height: 14px; }
@@ -253,6 +263,8 @@ let reqs = 0, live = null, painting = 0, usePage = false, useThink = false, view
 let setup = null, keyDraft = '', keySent = false, offered = false, aiGone = '';
 // The chat that is open, the saved ones, and whether "delete all" was pressed once.
 let chatId = '', chats = null, chatsAsked = false, wiping = false;
+/* Teaching: the answer being corrected, the list of lessons, and what is half typed. */
+let teaching = -1, taught = null, drafts = { fix: '', when: '', say: '' };
 const newChatId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 /* Saves the open chat, when asked to remember chats. */
 function keepChat() {
@@ -275,6 +287,7 @@ const AI_ART = {
   copy: line('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h9"/>'),
   past: line('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'),
   bin: line('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'),
+  cap: line('<path d="M2 9l10-4.5L22 9l-10 4.5z"/><path d="M6 11.500V16c3 2.500 9 2.500 12 0v-4.500"/>'),
   tune: line('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
 };
 const AI_IDEAS = [['page', 'Summarize this page', 'The main points in seconds'], ['speak', 'Read this page aloud', 'With a voice on your PC'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why'], ['key', 'Make a strong password', 'Made and copied for you']];
@@ -366,6 +379,15 @@ const chatRow = (c) => '<div class="pchat"><button class="pcopen" data-aichat="'
 function wantChats() {
   if (chats === null && !chatsAsked) { chatsAsked = true; post({ cmd: 'ai-chats' }); }
 }
+/* The question an answer was given to. */
+const askedBefore = (i) => { for (let j = i - 1; j >= 0; j--) if (AI[j].me) return AI[j].text; return ''; };
+/* What has been taught: add to it, or take things out. */
+function lessonsView() {
+  if (taught === null) post({ cmd: 'ai-taught' });
+  const list = taught === null ? '<p class="muted">Looking\u2026</p>' : taught.length ? taught.map((l) => '<div class="pchat"><div class="pcopen"><b>' + esc(l.when) + '</b><span>' + esc(l.say) + '</span></div><button class="icon" data-aiunteach="' + esc(l.when) + '" title="Forget this">' + AI_ART.bin + '</button></div>').join('') : '<p class="muted">Nothing yet. Teach it below, or press the pencil under any answer.</p>';
+  const form = '<div class="card teachform"><label for="teachWhen">When I say</label><input class="find" id="teachWhen" maxlength="200" value="' + esc(drafts.when) + '" placeholder="what is my cat called"><label for="teachSay">Answer</label><textarea id="teachSay" rows="2" maxlength="1000" placeholder="Miso">' + esc(drafts.say) + '</textarea><div class="two"><button class="btn primary" data-aiteachadd>Teach</button></div></div>';
+  return '<div class="aiwrap">' + head('What you taught it', 'Kept on this PC, in your profile', '<button class="btn" data-aiview="chat">Back</button>') + '<div>' + form + list + '</div></div>';
+}
 /* The past chats. */
 function pastChats() {
   wantChats();
@@ -381,8 +403,9 @@ function ai() {  // Off until asked for: the panel says what it is and has the s
   }
   if (view === 'choose') return choose();
   if (view === 'chats') return pastChats();
+  if (view === 'taught') return lessonsView();
   const smart = engine() !== 'basic';
-  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="chats" title="Past chats">' + AI_ART.past + '</button><button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
+  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="taught" title="What you taught it">' + AI_ART.cap + '</button><button class="icon" data-aiview="chats" title="Past chats">' + AI_ART.past + '</button><button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
   // Above the ideas: your latest chats, or the offer to remember them.
   let memory = '';
   if (!AI.length) {
@@ -395,7 +418,9 @@ function ai() {  // Off until asked for: the panel says what it is and has the s
   const talk = AI.map((m, i) => m.me ? '<div class="msg me"><div class="say">' + esc(m.text) + '</div>' + (m.page ? '<small>with the page on ' + esc(m.page) + '</small>' : '') + '</div>' :
     '<div class="msg">' + face + '<div class="from"><div class="say md' + (m.failed ? ' failed' : '') + '" data-msg="' + i + '">' + (m.steps || []).map((s) => '<small class="muted did">' + esc(s) + '</small>').join('') + (m.live && !m.text ? '<span class="dots"><i></i><i></i><i></i></span>' + (m.thinking || m.waking ? '<small class="muted waking">' + (m.thinking ? 'Thinking' : 'Starting the model on your PC') + '\u2026</small>' : '') : md(m.text)) + '</div>' + (m.live ? '' : '<div class="acts">' +
     (m.offer || []).map((o) => '<button class="btn" data-ai="' + esc(o.ask) + '">' + esc(o.label) + '</button>').join('') +
-    '<button class="mini" data-aicopy="' + i + '" title="Copy">' + AI_ART.copy + '</button></div>') + '</div></div>').join('');
+    '<button class="mini" data-aicopy="' + i + '" title="Copy">' + AI_ART.copy + '</button>' +
+    (askedBefore(i) ? '<button class="mini" data-aiteach="' + i + '" title="Teach: what should it have said?">' + AI_ART.pen + '</button>' : '') + '</div>' +
+    (teaching === i ? '<div class="teach"><span>When you ask \u201c' + esc(askedBefore(i)) + '\u201d, the answer should be:</span><textarea id="teachFix" rows="2" maxlength="1000" spellcheck="true">' + esc(drafts.fix) + '</textarea><div class="two"><button class="btn primary" data-aiteachsave="' + i + '">Teach</button><button class="quiet" data-aiteach="-1">Cancel</button></div></div>' : '')) + '</div></div>').join('');
   const dots = thinking ? '<div class="msg">' + face + '<div class="say dots"><i></i><i></i><i></i></div></div>' : '';
   const note = engine() === 'claude' ? 'Sent to Anthropic. Claude can be wrong.' : engine() === 'local' ? 'Answered on this PC. It can be wrong.' : 'A small helper, not a chat model. It can be wrong.';
   return '<div class="aiwrap">' + top + (AI.length ? '<div class="talk">' + talk + dots + '</div>' : empty) +
@@ -416,7 +441,7 @@ function aiAsk(text) {
   text = text.trim();
   if (!text) return;
   endLive();
-  const history = AI.filter((m) => m.text && !m.failed).slice(-20).map((m) => ({ me: m.me, text: m.text }));
+  const history = AI.filter((m) => m.text && !m.failed).slice(-60).map((m) => ({ me: m.me, text: m.text }));
   if (!chatId) chatId = newChatId();
   AI.push({ me: true, text });
   if (AI.length > 60) AI.splice(0, AI.length - 60);
@@ -479,6 +504,7 @@ window.aiEnd = (req, why) => {
   keepChat();
 };
 window.aiChats = (list) => { chats = list; chatsAsked = true; render(); };
+window.aiTaught = (list) => { taught = list; render(); };
 window.aiOpened = (chat) => {
   post({ cmd: 'ai-stop' }); live = null; clearTimeout(thinking); thinking = 0;
   AI = chat.messages.map((m) => ({ me: m.me, text: m.text }));
@@ -510,8 +536,17 @@ function aiClick(q) {
   else if ((el = q('[data-aichatdel]'))) post({ cmd: 'ai-chat-delete', id: el.dataset.aichatdel });
   else if ((el = q('[data-aichat]'))) post({ cmd: 'ai-chat', id: el.dataset.aichat });
   else if (q('[data-aiwipe]')) { if (wiping) post({ cmd: 'ai-chats-clear' }); wiping = !wiping; render(); }
-  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); chatId = ''; live = null; AI = []; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
-  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; if (view === 'chats') { chats = null; chatsAsked = false; wiping = false; } if (view === 'choose') post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }
+  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); chatId = ''; live = null; AI = []; teaching = -1; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
+  else if ((el = q('[data-aiteachsave]'))) {
+    const i = +el.dataset.aiteachsave, words = ($('teachFix') || {}).value || '';
+    if (words.trim()) { post({ cmd: 'ai-teach', when: askedBefore(i), say: words }); teaching = -1; drafts.fix = ''; render(); }
+  }
+  else if ((el = q('[data-aiteach]'))) { teaching = +el.dataset.aiteach; drafts.fix = ''; render(); const box = $('teachFix'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); } }
+  else if (q('[data-aiteachadd]')) {
+    if (drafts.when.trim() && drafts.say.trim()) { post({ cmd: 'ai-teach', when: drafts.when, say: drafts.say }); drafts.when = drafts.say = ''; render(); }
+  }
+  else if ((el = q('[data-aiunteach]'))) post({ cmd: 'ai-unteach', when: el.dataset.aiunteach });
+  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; teaching = -1; if (view === 'taught') taught = null; if (view === 'chats') { chats = null; chatsAsked = false; wiping = false; } if (view === 'choose') post({ cmd: 'ai-setup' }); render(); $('main').scrollTop = 0; }
   else if ((el = q('[data-aiuse]'))) { endLive(); post({ cmd: 'ai-engine', engine: el.dataset.aiuse, model: el.dataset.model || '' }); view = 'chat'; render(); }
   else if ((el = q('[data-aipost]'))) { if (el.dataset.aipost === 'ai-forget-key') { post({ cmd: 'ai-stop' }); endLive(); } post({ cmd: el.dataset.aipost }); }
   else if (q('[data-aipage]')) { usePage = !usePage; render(); }
@@ -739,6 +774,8 @@ function settings() {
 }
 function render() {
   if (!S || !S.drawer) return;
+  // On the left of the window, the edge to drag is its right one.
+  document.body.classList.toggle('left', !!S.settings.drawer_left);
   $('title').textContent = TITLES[S.drawer] || '';
   if (S.drawer === 'shields') $('title').insertAdjacentHTML('afterbegin', '<img src="/logo.png" alt="" draggable="false">');
   const f = { shields, downloads, bookmarks, reading, settings, ai }[S.drawer];
@@ -758,7 +795,7 @@ function render() {
   if (shown === 'ai') {
     if (setup === null) { setup = {}; post({ cmd: 'ai-setup' }); }
     if (view === 'chat') $('main').scrollTop = AI.length ? (atEnd ? $('main').scrollHeight : scroll) : 0;
-    const q = $(typing === 'aikey' ? 'aikey' : 'aiq');
+    const q = $(['aikey', 'teachFix', 'teachWhen', 'teachSay'].includes(typing) ? typing : 'aiq');
     if (q) { if (q.id === 'aiq') grow(q); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
   }
 }
@@ -807,7 +844,10 @@ document.addEventListener('click', (e) => {
 });
 const grow = (q) => { q.style.height = 'auto'; q.style.height = Math.min(120, q.scrollHeight) + 'px'; };
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'aiq') { e.preventDefault(); aiAsk(e.target.value); } });
-document.addEventListener('input', (e) => { if (e.target.id === 'aiq') { draft = e.target.value; grow(e.target); } else if (e.target.id === 'aikey') keyDraft = e.target.value; });
+// Typing means a question is coming: a model on this PC can start loading meanwhile.
+let warmed = 0;
+const warm = (words) => { if (engine() === 'local' && words.trim() && Date.now() - warmed > 60000) { warmed = Date.now(); post({ cmd: 'ai-warm' }); } };
+document.addEventListener('input', (e) => { if (e.target.id === 'aiq') { draft = e.target.value; grow(e.target); warm(draft); } else if (e.target.id === 'aikey') keyDraft = e.target.value; else if (e.target.id === 'teachFix') drafts.fix = e.target.value; else if (e.target.id === 'teachWhen') drafts.when = e.target.value; else if (e.target.id === 'teachSay') drafts.say = e.target.value; });
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'aikey') saveKey(); });
 document.addEventListener('input', (e) => { if (e.target.id === 'bmq') { wanted = e.target.value; $('bml').innerHTML = bookmarkRows(); painted = bookmarks(); } });
 document.addEventListener('change', (e) => { if (e.target.id === 'engine') post({ cmd: 'engine', engine: e.target.value }); });
@@ -818,19 +858,21 @@ document.addEventListener('contextmenu', (e) => {
   const b = e.target.closest('[data-url]');
   if (b) post({ cmd: 'ctx', kind: 'bookmark', url: b.dataset.url, x: e.clientX, y: e.clientY });
 });
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 (() => {
   const g = $('grip'); let sx = 0, sw0 = 0, last = 0;
   g.addEventListener('pointerdown', (e) => { g.setPointerCapture(e.pointerId); g.classList.add('on'); sx = e.screenX; sw0 = window.innerWidth; e.preventDefault(); });
   g.addEventListener('pointermove', (e) => {
     if (!g.classList.contains('on')) return;
     const now = performance.now(); if (now - last < 24) return; last = now;
-    post({ cmd: 'drawer-width', w: Math.round(sw0 + (sx - e.screenX)) });
+    post({ cmd: 'drawer-width', w: wide(e) });
   });
-  const end = (e) => { if (!g.classList.contains('on')) return; g.classList.remove('on'); post({ cmd: 'drawer-width', w: Math.round(sw0 + (sx - e.screenX)) }); post({ cmd: 'drawer-width-done' }); };
+  const wide = (e) => Math.round(sw0 + (document.body.classList.contains('left') ? e.screenX - sx : sx - e.screenX));
+  const end = (e) => { if (!g.classList.contains('on')) return; g.classList.remove('on'); post({ cmd: 'drawer-width', w: wide(e) }); post({ cmd: 'drawer-width-done' }); };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
 })();
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') post({ cmd: 'close' }); });
 post({ cmd: 'ready' });
 </script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.sw');</script>
 </body></html>

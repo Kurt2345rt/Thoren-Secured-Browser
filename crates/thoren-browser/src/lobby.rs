@@ -201,6 +201,9 @@ fn keep_choices(root: &std::path::Path, id: &str, v: &Value) {
             settings.set_any(key, value);
         }
     }
+    if v.get("theme").is_some() {
+        settings.glass_follows_theme();
+    }
     settings.save_to(&file);
 }
 
@@ -390,7 +393,7 @@ pub fn run(screen: Screen) {
         let (area, size, at) = (screen.size(), window.outer_size(), screen.position());
         window.set_outer_position(tao::dpi::PhysicalPosition::new(at.x + (area.width.saturating_sub(size.width) / 2) as i32, at.y + (area.height.saturating_sub(size.height) / 2) as i32));
     }
-    crate::style_window(&window, "graphite");
+    crate::pane::style(crate::hwnd_of(&window), &crate::pane::Look { solid: pages::theme_bg("graphite"), ..Default::default() });
 
     let settings = {
         // The colours of whoever was here last.

@@ -35,7 +35,9 @@ impl App {
         let tall = list.clamp(190.0, (h - top - 20.0).clamp(190.0, 520.0));
         let o = json!({"open": open, "closed": closed, "sites": sites});
         self.search_at = std::time::Instant::now();
-        self.show_overlay(Mode::TabSearch, w - e - 372.0, e + top - 40.0, 360.0, tall, format!("showTabs({o})"));
+        // Over the lower edge of the top rows, never over the window buttons.
+        let buttons = self.rows().top.first().map_or(0.0, |r| r.1);
+        self.show_overlay(Mode::TabSearch, w - e - 372.0, (e + top - 40.0).max(e + buttons), 360.0, tall, format!("showTabs({o})"));
         self.opened("tabsearch");
     }
 
@@ -110,7 +112,7 @@ impl App {
         self.layout();
         self.last_state.clear();
         self.push_state();
-        crate::message_box(&format!("{added} new bookmark(s) added."));
+        self.notice("ok", "Bookmarks", &format!("{added} new bookmark(s) added."));
     }
 
 

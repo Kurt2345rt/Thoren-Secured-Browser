@@ -683,8 +683,8 @@ const POP_MAX: (f64, f64) = (800.0, 600.0);
 pub(crate) struct ExtPop {
     view: WebView,
     id: String,
-    /// Where its top right corner goes.
-    at: (f64, f64),
+    /// Where its right edge goes.
+    right: f64,
     size: (f64, f64),
     shown: bool,
     opened: Instant,
@@ -791,8 +791,8 @@ impl App {
         }
     }
 
-    /// The toolbar's puzzle button.
-    pub(crate) fn ext_button(&mut self, x: f64, y: f64) {
+    /// The toolbar's puzzle button; `right` is where its right edge is.
+    pub(crate) fn ext_button(&mut self, right: f64) {
         if self.mode == Mode::Menu && self.popup == "extensions" {
             self.hide_overlay(true);
             return;
@@ -806,14 +806,13 @@ impl App {
         }
         self.hide_ext_pop();
         self.hide_cast();
-        self.ext_panel_at = (x, y);
+        self.ext_panel_right = right;
         self.ext_want = true;
         // Show what we know at once; the fresh list replaces it a moment later.
         self.refresh_extensions();
     }
 
     fn show_ext_panel(&mut self) {
-        let (x, y) = self.ext_panel_at;
         let mut items = vec![json!({"exthead": "Extensions"})];
         if self.ext_cache.is_empty() {
             items.push(json!({"note": "No extensions yet. Open an extension on the Chrome Web Store and Thoren offers to add it."}));
@@ -825,6 +824,9 @@ impl App {
         items.push(json!({"sep": true}));
         items.push(json!({"label": "Manage extensions", "act": "ext-manage", "icon": "gear"}));
         items.push(json!({"label": "Chrome Web Store", "act": "ext-webstore", "icon": "share"}));
+        // Placed now, not when the button was pressed: the list takes a moment to arrive.
+        let x = self.hang_x(self.ext_panel_right, PANEL_W);
+        let y = self.hang();
         self.show_menu_as(Mode::Menu, items, x, y);
         self.opened("extensions");
     }
@@ -836,11 +838,10 @@ impl App {
     /// Buttons of the panel and of an extension's own menu.
     pub(crate) fn ext_menu_action(&mut self, act: &str, arg: &str) {
         let core = self.chrome.webview();
-        let (px, py) = self.ext_panel_at;
         match act {
             "ext-manage" => self.open_settings("extensions"),
             "ext-webstore" => self.open_tab("https://chromewebstore.google.com/", false),
-            "ext-pop" => self.show_ext_pop(arg, px + PANEL_W, py),
+            "ext-pop" => self.show_ext_pop(arg, self.ext_panel_right),
             "ext-pin" => {
                 self.set_pinned(arg);
                 self.show_ext_panel();
@@ -857,7 +858,14 @@ impl App {
                 items.push(json!({"label": "Manage extension", "act": "ext-manage"}));
                 items.push(json!({"sep": true}));
                 items.push(json!({"label": "Remove from Thoren", "act": "ext-remove", "arg": arg, "danger": true}));
-                self.show_menu_as(Mode::Menu, items, px + PANEL_W - 226.0, py + 44.0);
+                // Over the panel it came from, below the panel's heading where there is room for that.
+                let x = self.hang_x(self.ext_panel_right, crate::popups::MENU_WIDTH);
+                let mut y = self.hang();
+                if !self.hang_up {
+                    y += 44.0;
+                    self.hung = self.hung.map(|room| room - 44.0);
+                }
+                self.show_menu_as(Mode::Menu, items, x, y);
                 self.opened("extensions");
             }
             "ext-options" => {
@@ -892,7 +900,7 @@ impl App {
     }
 
     /// Opens an extension's small window, its top right corner at `right`, `y`.
-    pub(crate) fn show_ext_pop(&mut self, id: &str, right: f64, y: f64) {
+    pub(crate) fn show_ext_pop(&mut self, id: &str, right: f64) {
         if self.ext_pop.as_ref().is_some_and(|p| p.id == id) {
             self.hide_ext_pop();
             return;
@@ -940,7 +948,7 @@ impl App {
             .build_as_child(&self.window);
         let Ok(view) = built else { return };
         let _ = view.set_visible(false);
-        self.ext_pop = Some(ExtPop { view, id: id.to_string(), at: (right, y), size: (320.0, 120.0), shown: false, opened: Instant::now() });
+        self.ext_pop = Some(ExtPop { view, id: id.to_string(), right, size: (320.0, 120.0), shown: false, opened: Instant::now() });
     }
 
     pub(crate) fn hide_ext_pop(&mut self) {
@@ -979,16 +987,16 @@ impl App {
         }
     }
 
-    /// Sits under its button, its right edge on the button's.
+    /// Hangs from the address bar row, its right edge on its button's.
     pub(crate) fn layout_ext_pop(&self) {
         let Some(p) = &self.ext_pop else { return };
-        let (ww, wh) = self.size();
-        let (w, h) = (p.size.0.min(ww - 12.0), p.size.1.min(wh - p.at.1 - 8.0).max(60.0));
-        let x = (p.at.0 - w).clamp(2.0, (ww - w - 6.0).max(2.0));
+        let (w, h) = (p.size.0.min(self.size().0 - 2.0 * crate::popups::GAP), p.size.1.min(self.hang_room()).max(60.0));
+        let (line, up) = self.hang_line();
+        let (x, y) = (self.hang_x(p.right, w), if up { line - h } else { line });
         let shown = p.shown && !self.fullscreen;
         let _ = p.view.set_visible(shown);
         if shown {
-            let _ = p.view.set_bounds(rect(x, p.at.1, w, h));
+            let _ = p.view.set_bounds(rect(x, y, w, h));
             round_corners(&p.view, w, h, CORNER, self.window.scale_factor());
             bring_to_front(&p.view);
         }

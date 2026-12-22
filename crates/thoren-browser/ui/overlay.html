@@ -2,7 +2,9 @@
 <html><head><meta charset="utf-8"><title>Thoren overlay</title>
 <link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
 <style>
-html, body { background: var(--raised); }
+/* The view is see-through: each pop-up draws its own card, with smooth corners and a soft shadow. */
+html, body { background: transparent !important; }
+:root { --pad: 16px; }
 .box { position: absolute; inset: 0; margin: 0; display: none; }
 #menu { padding: 6px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; inset: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
 #mw { animation: mIn var(--dur) var(--ease); }
@@ -13,6 +15,10 @@ html, body { background: var(--raised); }
 .mi .ic { width: 16px; height: 16px; flex: none; display: flex; color: var(--sub); }
 .mi .ic svg, .zr svg { width: 16px; height: 16px; }
 .mi > span:not(.ic) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A page you have been to, in the list behind Back and Forward. */
+.mi .fav { width: 16px; height: 16px; flex: none; border-radius: 4px; object-fit: contain; }
+.mi > span.fav { display: flex; color: var(--sub); }
+.mi > span.fav svg { width: 16px; height: 16px; }
 .mi .more { margin-left: auto; color: var(--muted); font-size: 15px; }
 .mi.back { font-weight: 600; }
 .mi > span.face { width: 22px; height: 22px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 700; }
@@ -63,12 +69,12 @@ html, body { background: var(--raised); }
 /* Screenshot to text: the page, dimmed, with a clear box where the words are. */
 #ocr { background: #000; overflow: hidden; cursor: crosshair; user-select: none; inset: 0; }
 #ocr img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; -webkit-user-drag: none; }
-#ocrdim { position: absolute; inset: 0; background: radial-gradient(120% 90% at 50% 0, rgba(20, 32, 70, .5), rgba(5, 9, 22, .68)); animation: ocrIn .2s ease-out; transition: opacity .12s; }
+#ocrdim { position: absolute; inset: 0; background: rgba(5, 9, 22, .2); animation: ocrIn .2s ease-out; transition: opacity .12s; }
 #ocr.drawing #ocrdim, #ocr.reading #ocrdim, #ocr.live #ocrdim { opacity: 0; }
 @keyframes ocrIn { from { opacity: 0; } }
 #ocrsweep { position: absolute; top: 0; bottom: 0; left: -45%; width: 40%; pointer-events: none; background: linear-gradient(90deg, transparent, rgba(61, 123, 255, .16) 35%, rgba(34, 197, 235, .42) 50%, rgba(61, 123, 255, .16) 65%, transparent); animation: ocrSweep .5s cubic-bezier(.35, .6, .2, 1) forwards; }
 @keyframes ocrSweep { to { left: 110%; opacity: 0; } }
-#ocrbox { position: absolute; display: none; border-radius: 10px; border: 2px solid var(--accent-2); box-shadow: 0 0 0 100vmax rgba(5, 9, 22, .6), 0 0 26px 3px rgba(34, 197, 235, .5), inset 0 0 0 1px rgba(255, 255, 255, .35); pointer-events: none; overflow: hidden; }
+#ocrbox { position: absolute; display: none; border-radius: 10px; border: 2px solid var(--accent-2); box-shadow: 0 0 0 100vmax rgba(5, 9, 22, .32), inset 0 0 0 1px rgba(255, 255, 255, .35); pointer-events: none; overflow: hidden; }
 #ocrbox.on { display: block; }
 #ocrbox i { position: absolute; width: 16px; height: 16px; border: 3px solid #fff; }
 #ocrbox i:nth-child(1) { left: -2px; top: -2px; border-right: 0; border-bottom: 0; border-top-left-radius: 10px; }
@@ -80,20 +86,40 @@ html, body { background: var(--raised); }
 #ocrtag { position: absolute; display: none; align-items: center; gap: 8px; padding: 7px 14px 7px 10px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 8px 24px #0008; }
 #ocrtag s { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent-2); animation: spin .7s linear infinite; text-decoration: none; }
 #ocr.reading #ocrtag { display: flex; }
-/* The card at the top while the box is drawn. */
-#ocrtop { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 20px); padding: 12px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: 0 18px 50px #000a; cursor: default; animation: ocrTop .32s .06s var(--ease) both; }
-@keyframes ocrTop { from { opacity: 0; transform: translate(-50%, -12px) scale(.97); } }
+/* The thin bar at the top while the box is drawn. It can be dragged out of the way by its dots. */
+#ocrtop { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; width: max-content; max-width: calc(100% - 16px); padding: 4px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); color: var(--text); box-shadow: 0 6px 20px #0006; cursor: default; animation: ocrTop .18s var(--ease) both; }
+@keyframes ocrTop { from { opacity: 0; margin-top: -8px; } }
 #ocr.drawing #ocrtop, #ocr.reading #ocrtop, #ocr.live #ocrtop { display: none; }
-.o-head { display: flex; align-items: center; gap: 9px; margin: 0 2px 10px; font-weight: 700; font-size: 14px; }
-.o-head kbd { margin-left: auto; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); font: 600 10.5px "Segoe UI", sans-serif; color: var(--muted); }
+.o-grip { flex: none; display: grid; place-items: center; width: 16px; height: 28px; color: var(--muted); cursor: grab; touch-action: none; }
+.o-grip:active { cursor: grabbing; }
+.o-grip svg { width: 12px; height: 16px; fill: currentColor; stroke: none; }
+.o-sep { flex: none; width: 1px; height: 18px; margin: 0 2px; background: var(--line); }
+.o-tool { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; color: var(--sub); }
+.o-tool:hover { background: var(--hover); color: var(--text); }
+.o-tool svg { width: 15px; height: 15px; }
 .o-mark { width: 22px; height: 22px; border-radius: 7px; background: var(--grad); display: grid; place-items: center; flex: none; }
 .o-mark svg { width: 14px; height: 14px; stroke: #fff; stroke-width: 2.2; }
-#ocrmodes { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; padding: 4px; border-radius: 13px; background: var(--field); border: 1px solid var(--line-soft); }
-#ocrmodes button { display: flex; align-items: center; gap: 7px; border-radius: 10px; padding: 8px 14px; color: var(--sub); font-weight: 600; font-size: 12.5px; transition: background var(--dur), color var(--dur); }
+#ocrmodes { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+#ocrmodes button { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 7px; color: var(--sub); font-weight: 600; font-size: 12px; white-space: nowrap; transition: background var(--dur), color var(--dur); }
 #ocrmodes button:hover { background: var(--hover); color: var(--text); }
-#ocrmodes button.on { background: var(--grad); color: #fff; box-shadow: 0 4px 14px var(--accent-soft); }
-#ocrmodes svg { width: 15px; height: 15px; }
-#ocrhint { margin-top: 9px; text-align: center; font-size: 12px; color: var(--muted); }
+#ocrmodes button.on { background: var(--accent-soft); color: var(--text); }
+#ocrmodes button.on svg { color: var(--accent); }
+#ocrmodes svg { width: 14px; height: 14px; }
+#ocrhint { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); padding: 4px 9px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); color: var(--sub); font-size: 11.5px; white-space: nowrap; pointer-events: none; animation: ocrHint 3s forwards; }
+@keyframes ocrHint { 0%, 80% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+#ocrto { display: none; align-items: center; gap: 6px; padding-left: 4px; font-size: 12px; color: var(--muted); }
+#ocr.to #ocrto { display: flex; }
+#ocrpanel select.o-to { flex: none; height: 32px; padding: 0 9px; border-radius: 10px; background: var(--field); border: 1px solid var(--line); color: var(--text); font-size: 12.5px; outline: 0; }
+#ocrpanel select.o-to:focus { border-color: var(--accent); }
+#ocrto select { height: 28px; max-width: 120px; padding: 0 6px; border-radius: 7px; background: var(--field); border: 1px solid var(--line); color: var(--text); font-size: 12px; outline: 0; }
+#ocrto select:focus { border-color: var(--accent); }
+/* Thoren Lens: the picture searches. */
+.o-lens { display: flex; flex-direction: column; gap: 7px; }
+.o-lens button { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 11px 13px; border-radius: 11px; border: 1px solid var(--line); background: var(--raised); font-weight: 600; font-size: 12.5px; text-align: left; transition: background var(--dur), border-color var(--dur); }
+.o-lens button:hover { background: var(--hover); border-color: var(--accent); }
+.o-lens button small { font-weight: 500; font-size: 11px; color: var(--muted); }
+.o-lensnote { font-size: 12px; line-height: 17px; color: var(--sub); }
+.o-lensnote b { color: var(--text); }
 /* The words that were found: on the picture, and in a panel beside it. */
 #ocrlines, #ocrpanel { display: none; }
 #ocr.live { cursor: default; }
@@ -123,7 +149,7 @@ html, body { background: var(--raised); }
 .o-main { display: flex; gap: 8px; }
 .o-main button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 8px; border-radius: 11px; border: 1px solid var(--line); background: var(--raised); font-weight: 600; font-size: 12.5px; transition: background var(--dur), transform var(--dur) var(--ease); }
 .o-main button:hover { background: var(--hover); }
-.o-main button.o-go { background: var(--grad); border-color: transparent; color: #fff; }
+.o-main button.o-go { background: var(--grad); border-color: transparent; color: var(--on-accent); }
 .o-main button:active, .o-more button:active { transform: scale(.97); }
 .o-main svg, .o-more svg { width: 15px; height: 15px; }
 .o-more { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -137,7 +163,7 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .btn { height: 32px; padding: 0 16px; border-radius: 6px; border: 1px solid var(--line); background: var(--hover); font-weight: 600; }
 .btn:hover { filter: brightness(1.15); }
-.btn.primary { border-color: #eeb42b; background: #eeb42b; color: #1c1400; }
+.btn.primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 #find { inset: 0; display: none; align-items: center; gap: 4px; padding: 0 8px; background: var(--raised); border: 1px solid var(--line); border-radius: 0; }
 #find input { flex: 1; min-width: 0; height: 32px; border: 0; outline: 0; background: transparent; user-select: text; font-size: 13.5px; padding: 0 6px; }
 #count { color: var(--muted); font-size: 12px; min-width: 52px; text-align: right; padding-right: 4px; }
@@ -150,6 +176,7 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 #card b, #card .site { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #card b { font-size: 12.5px; }
 #card .site { color: var(--muted); font-size: 11.5px; }
+#card .link { display: block; overflow: hidden; margin-top: 4px; color: var(--sub); font: 11px "Cascadia Mono", Consolas, monospace; text-overflow: ellipsis; white-space: nowrap; }
 #card .mem { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--line-soft); font-size: 12px; color: var(--sub); }
 #card .mem strong { color: var(--accent-2); font-variant-numeric: tabular-nums; }
 #card .mem em { font-style: normal; color: var(--muted); margin-left: auto; margin-right: 10px; }
@@ -165,12 +192,13 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .sg.site span, .sg.history span, .sg.bookmark span, .sg.tab span { color: var(--accent-2); }
 
 /* The gaming mode animation. It covers the whole window for a moment. */
-#splash { inset: 0; overflow: hidden; color: #fff; background: radial-gradient(70% 60% at 50% 45%, #2a0f3d 0%, #0b0714 60%, #05040a 100%); }
-#splash.off { background: radial-gradient(60% 55% at 50% 45%, #14233f 0%, #080b14 70%, #05060a 100%); }
+/* The gaming start-up wears the theme's colour; RGB lights brings the neon back (looks.rs). */
+#splash { inset: 0; overflow: hidden; color: #fff; background: radial-gradient(70% 60% at 50% 45%, color-mix(in srgb, var(--accent) 20%, #0b0b10) 0%, #0b0b10 62%, #050507 100%); }
+#splash.off { background: radial-gradient(60% 55% at 50% 45%, #171a22 0%, #0a0b10 70%, #050507 100%); }
 /* The browser slides this whole page down over the window and up again (gaming.rs). This is the
    lit edge that leads the way, and the middle drifting off as it leaves. */
-#splash::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb); box-shadow: 0 0 26px 6px #8b5cff99; }
-#splash.off::after { background: linear-gradient(90deg, #3d7bff, #22c5eb, #3d7bff); box-shadow: 0 0 20px 4px #22c5eb66; }
+#splash::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: var(--accent); box-shadow: 0 0 22px 4px color-mix(in srgb, var(--accent) 55%, transparent); }
+#splash.off::after { background: #8b93a8; box-shadow: none; }
 @keyframes midOut { to { opacity: 0; transform: translateY(-44px) scale(.96); } }
 #splash .floor { position: absolute; left: -50%; right: -50%; bottom: 0; height: 48%; transform-origin: 50% 100%; transform: perspective(420px) rotateX(62deg);
   background: linear-gradient(#ff2d7866 2px, transparent 2px) 0 0 / 100% 46px, linear-gradient(90deg, #8b5cff55 2px, transparent 2px) 0 0 / 46px 100%;
@@ -179,12 +207,12 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 #splash.off .floor { display: none; }
 #splash .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; text-align: center; padding: 0 20px; animation: midOut .3s ease-in var(--end) forwards; }
 #splash .load { width: min(280px, 60vw); height: 3px; border-radius: 3px; background: #ffffff1a; overflow: hidden; }
-#splash .load i { display: block; height: 100%; background: linear-gradient(90deg, #ff2d78, #8b5cff, #22c5eb); transform-origin: 0 50%; animation: load var(--end) cubic-bezier(.3, .6, .4, 1) both; }
-#splash.off .load i { background: #22c5eb; }
+#splash .load i { display: block; height: 100%; background: var(--accent); transform-origin: 0 50%; animation: load var(--end) cubic-bezier(.3, .6, .4, 1) both; }
+#splash.off .load i { background: #8b93a8; }
 @keyframes load { from { transform: scaleX(0); } }
 #splash .pad { position: relative; width: min(190px, 34vh); height: min(190px, 34vh); display: flex; align-items: center; justify-content: center; animation: padIn .55s cubic-bezier(.2, 1.5, .35, 1) both; }
-#splash .wolfface { position: relative; width: 100%; height: 100%; fill: none; stroke: none; overflow: visible; filter: drop-shadow(0 0 12px #ff2d7899) drop-shadow(0 0 30px #8b5cff99); animation: wolflive 1.1s ease-in-out .5s both; }
-#splash.off .wolfface { filter: drop-shadow(0 0 10px #22c5eb55); animation: none; }
+#splash .wolfface { position: relative; width: 100%; height: 100%; fill: none; stroke: none; overflow: visible; filter: drop-shadow(0 0 16px color-mix(in srgb, var(--accent) 55%, transparent)); animation: wolflive 1.1s ease-in-out .5s both; }
+#splash.off .wolfface { filter: none; animation: none; }
 /* The pieces fly together, the eyes light and the wolf blinks twice. */
 #splash .wolfface .piece { transform-box: fill-box; transform-origin: center; animation: wolffly .45s cubic-bezier(.2, 1.2, .35, 1) backwards; }
 #splash .wolfface .eye { transform-box: fill-box; transform-origin: center; animation: wolfblink 1.15s linear .38s both; }
@@ -198,18 +226,18 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 #splash.off .pad { animation: padOff .6s ease both; }
 @keyframes padIn { from { opacity: 0; transform: scale(2.4) rotate(-18deg); } }
 @keyframes padOff { from { transform: scale(1.35); } to { transform: scale(.9); opacity: .85; } }
-#splash .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #ff2d78; opacity: 0; animation: ring .9s ease-out .22s forwards; }
-#splash .ring + .ring { border-color: #22c5eb; animation-delay: .42s; }
+#splash .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--accent); opacity: 0; animation: ring .9s ease-out .22s forwards; }
+#splash .ring + .ring { border-color: var(--accent-2); animation-delay: .42s; }
 #splash.off .ring { animation: ringIn .6s ease-in forwards; }
 @keyframes ring { from { opacity: .9; transform: scale(.6); } to { opacity: 0; transform: scale(5.5); } }
 @keyframes ringIn { from { opacity: 0; transform: scale(4); } to { opacity: .7; transform: scale(.7); } }
 #splash h1 { margin: 0; font: 800 clamp(26px, 6vw, 52px)/1 "Segoe UI Variable Display", "Segoe UI", sans-serif; letter-spacing: .14em; text-transform: uppercase; animation: glitch .55s steps(2) .18s both; }
 @keyframes glitch { 0% { opacity: 0; transform: translateX(-26px); text-shadow: 14px 0 #ff2d78, -14px 0 #22c5eb; } 35% { opacity: 1; transform: translateX(14px) skewX(-12deg); } 70% { transform: translateX(-5px); text-shadow: -6px 0 #ff2d78, 6px 0 #22c5eb; } 100% { transform: none; text-shadow: 0 0 18px #8b5cffaa; } }
 #splash.off h1 { animation: fadeUp .35s ease both; color: #c8d4ee; }
-#splash .state { font-size: 13px; font-weight: 700; letter-spacing: .5em; text-indent: .5em; color: #ff7aac; animation: fadeUp .3s ease .5s both; }
+#splash .state { font-size: 13px; font-weight: 700; letter-spacing: .5em; text-indent: .5em; color: var(--accent); animation: fadeUp .3s ease .5s both; }
 #splash.off .state { color: #7fa0d0; animation-delay: .15s; }
 #splash .chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; min-height: 28px; }
-#splash .chips span { padding: 5px 13px; border-radius: 20px; border: 1px solid #ff2d7866; background: #ff2d781a; font-size: 12px; font-weight: 700; animation: chip .35s cubic-bezier(.2, 1.5, .35, 1) both; }
+#splash .chips span { padding: 5px 13px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 12%, transparent); font-size: 12px; font-weight: 700; animation: chip .35s cubic-bezier(.2, 1.5, .35, 1) both; }
 @keyframes chip { from { opacity: 0; transform: translateY(14px) scale(.7); } }
 #splash .scan { position: absolute; left: 0; right: 0; height: 90px; top: -90px; background: linear-gradient(transparent, #ffffff14, transparent); animation: scan 1s linear .1s; }
 @keyframes scan { to { top: 100%; } }
@@ -220,7 +248,7 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 /* A verdict's colour: green nothing found, amber careful, red dangerous. */
 .v0 { --v: #2ecc8f; } .v1 { --v: #ffb547; } .v2 { --v: #ff5d6e; }
 /* One calm look for everything Thoren says: a flat surface, a thin border, plain buttons. */
-:root { --gold: #eeb42b; --gold-hi: #f7c451; --on-gold: #1c1400; }
+:root { --gold: var(--accent); --gold-hi: color-mix(in srgb, var(--accent), #fff 14%); --on-gold: var(--on-accent); }
 .badge { flex: none; width: 20px; height: 20px; display: flex; color: var(--v); }
 .badge svg { width: 20px; height: 20px; }
 .brand { display: flex; align-items: center; gap: 8px; min-height: 22px; font-size: 12px; font-weight: 600; color: var(--sub); }
@@ -263,6 +291,14 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .sfbtns { display: flex; gap: 8px; }
 .sfbtns .nbtn { flex: 1; min-width: 0; padding: 0 8px; }
 .sffoot { margin-top: 10px; font-size: 11px; line-height: 1.45; color: var(--muted); }
+/* A short notice, built like the other cards: who it is from, what happened, and the words. */
+.toast { padding: 10px 14px 13px 16px; animation: toastIn .22s cubic-bezier(.2, .8, .2, 1); }
+.toast .ntitle { display: flex; align-items: center; gap: 7px; margin-top: 6px; font-size: 14px; }
+.toast .ntitle svg { flex: none; width: 15px; height: 15px; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.toast.warn .ntitle svg { stroke: #e8a13c; }
+.toast.ok .ntitle svg { stroke: var(--green, #3fb950); }
+.toast .ntext { margin-top: 3px; padding-right: 10px; white-space: pre-line; }
+@keyframes toastIn { from { opacity: 0; transform: translateX(14px); } }
 /* Questions and warnings. */
 #ask, #closeask, #devwarn { inset: 0; padding: 0; overflow: hidden auto; scrollbar-width: thin; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); }
 .nin { padding: 12px 16px 14px; animation: ntIn .16s var(--ease); }
@@ -282,14 +318,13 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .po:hover { background: var(--hover); }
 .po input { accent-color: var(--accent-2, #22c5eb); margin: 0; flex: none; }
 .po span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#ask .ntext { display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+#ask .ntext { display: -webkit-box; -webkit-line-clamp: 8; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; }
 /* "Don't ask again" is a quiet link on the left, so the two real choices have room. */
 .nbtn.quiet { order: -1; margin-right: auto; min-width: 0; padding: 0 2px; border-color: transparent; background: transparent; color: var(--sub); font-weight: 500; }
 .nbtn.quiet:hover:enabled { background: transparent; color: var(--text); text-decoration: underline; }
 .nfoot { flex-wrap: wrap; display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--raised), #000 14%); }
 .never { display: flex; align-items: center; gap: 8px; margin: 0 auto 0 0; font-size: 12px; color: var(--sub); cursor: pointer; }
 .nin .never { margin-top: 12px; }
-.never input { width: 15px; height: 15px; margin: 0; accent-color: var(--gold); }
 .nlink { margin-right: auto; padding: 0; font-size: 12px; font-weight: 600; color: var(--gold); }
 .nlink:hover { text-decoration: underline; }
 /* The heading of a small menu that is really a notice. */
@@ -317,8 +352,18 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 .tr span { font-size: 11px; color: var(--muted); }
 .tr button { width: 26px; height: 26px; border-radius: 6px; color: var(--muted); flex: none; }
 .tr button:hover { background: var(--line); color: var(--text); }
-/* Soft corners on every popup. The browser cuts the window to the same curve. */
-#menu, #prompt, #find, #card, #sug, #link, #safety, #qr, #tabs { border-radius: 8px; }
+/* One card for every pop-up, in the theme's colours. */
+.box:not(#splash):not(#ocr) { inset: var(--pad) !important; border-radius: 14px !important; border: 1px solid color-mix(in srgb, var(--text) 11%, transparent) !important; background: var(--raised) !important; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 calc(var(--pad) * .3) var(--pad) #0007, 0 1px 3px #0005; }
+.box.pop-in:not(#splash):not(#ocr) { animation: popIn .2s cubic-bezier(.2, .9, .25, 1); }
+@keyframes popIn { from { opacity: 0; transform: translateY(-7px); } }
+.nbtn, .btn, .field, #tabs input { border-radius: 9px !important; }
+.nbtn, .btn { transition: background .16s, border-color .16s, filter .16s, transform .12s; }
+.nbtn:active:enabled, .btn:active { transform: scale(.97); }
+/* One highlight that glides to what the pointer is on, in menus and lists. */
+.glider { position: absolute; z-index: 0; left: 0; top: 0; border-radius: 9px; background: var(--hover); pointer-events: none; opacity: 0; transition: top .17s cubic-bezier(.2, .9, .25, 1), height .17s, opacity .15s; }
+.glider.on { opacity: 1; }
+#menu .mi, #tl .tr { position: relative; z-index: 1; }
+#menu .mi:hover:not(:disabled):not(.danger), #tl .tr:hover { background: transparent; }
 </style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
 </head>
 <body>
@@ -339,8 +384,11 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 <div id="tabs" class="box"><input id="tq" placeholder="Search tabs" spellcheck="false" autocomplete="off"><button id="torg" hidden></button><div id="tl"></div></div>
 <div id="splash" class="box"></div>
 <div id="ocr" class="box"><img id="ocrimg" alt=""><div id="ocrdim"></div><div id="ocrsweep"></div><div id="ocrbox"><i></i><i></i><i></i><i></i></div><div id="ocrtag"><s></s>Reading the words…</div><div id="ocrlines"></div>
-  <div id="ocrtop"><div class="o-head"><span class="o-mark"><svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 10h8M8 14h5"/></svg></span>Thoren OCR<kbd>Esc</kbd></div>
-    <div id="ocrmodes"><button data-mode="select"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 4v16M9 20h6"/></svg>Select text</button><button data-mode="copy"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>Copy at once</button><button data-mode="qr"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h1"/></svg>Scan QR</button></div>
+  <div id="ocrtop" role="toolbar" aria-label="Thoren OCR"><span class="o-grip" title="Drag to move"><svg viewBox="0 0 12 16"><circle cx="3" cy="3" r="1.3"/><circle cx="9" cy="3" r="1.3"/><circle cx="3" cy="8" r="1.3"/><circle cx="9" cy="8" r="1.3"/><circle cx="3" cy="13" r="1.3"/><circle cx="9" cy="13" r="1.3"/></svg></span>
+    <div id="ocrmodes"><button data-mode="select" title="Select text"><svg viewBox="0 0 24 24"><path d="M9 4h6M12 4v16M9 20h6"/></svg>Select</button><button data-mode="copy" title="Copy at once"><svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/></svg>Copy</button><button data-mode="qr" title="Scan a QR code"><svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h1"/></svg>QR</button><button data-mode="translate" title="Translate"><svg viewBox="0 0 24 24"><path d="M4 6h9M8.5 4v2M11 6c-1 4-4 7-7 8M6 9c1 2 3 4 6 5M13 20l4-9 4 9M14.5 17h5"/></svg>Translate</button><button data-mode="lens" title="Thoren Lens: find similar pictures"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.5"/><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/></svg>Lens</button></div>
+    <div id="ocrto"><span>into</span><select id="ocrtolang" aria-label="Translate into"></select></div><span class="o-sep"></span>
+    <button id="ocrwhole" class="o-tool" type="button" title="Read the whole page (Ctrl+A)" aria-label="Read the whole page"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></button>
+    <button id="ocrclose" class="o-tool" type="button" title="Close (Esc)" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div id="ocrhint"></div></div>
   <aside id="ocrpanel" aria-label="Text found"></aside></div>
 <div id="sug" class="box" role="listbox"></div>
@@ -356,21 +404,46 @@ label { display: block; font-size: 11.5px; color: var(--muted); margin: 10px 0 4
 <script>
 const $ = (id) => document.getElementById(id);
 const post = (m) => window.ipc.postMessage(JSON.stringify(m));
-window.__theme = () => { $('themecss').href = '/theme.css?' + Date.now(); };
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let mode = '', orig = '', matchCase = false;
-const show = (id) => { for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $(id).style.display = id === 'find' || id === 'tabs' ? 'flex' : 'block'; };
+const show = (id) => {
+  const was = $(id).style.display, fresh = !was || was === 'none';
+  for (const b of document.querySelectorAll('.box')) b.style.display = 'none';
+  $(id).style.display = id === 'find' || id === 'tabs' ? 'flex' : 'block';
+  // A pop-up that was not there eases in; one that only changes its words does not.
+  if (fresh) { $(id).classList.remove('pop-in'); void $(id).offsetWidth; $(id).classList.add('pop-in'); }
+};
+window.pad = (room) => document.documentElement.style.setProperty('--pad', room + 'px');
+document.addEventListener('pointerover', (e) => {
+  const item = e.target.closest && e.target.closest('#menu .mi:not(:disabled):not(.danger), #tl .tr');
+  const home = item && item.parentElement;
+  for (const g of document.querySelectorAll('.glider.on')) if (g.parentElement !== home) g.classList.remove('on');
+  if (!item) return;
+  let glider = home.querySelector(':scope > .glider');
+  if (!glider) {
+    glider = document.createElement('span');
+    glider.className = 'glider';
+    glider.setAttribute('aria-hidden', 'true');
+    if (getComputedStyle(home).position === 'static') home.style.position = 'relative';
+    home.prepend(glider);
+  }
+  const shown = glider.classList.contains('on');
+  if (!shown) glider.style.transition = 'none';
+  Object.assign(glider.style, { left: item.offsetLeft + 'px', top: item.offsetTop + 'px', width: item.offsetWidth + 'px', height: item.offsetHeight + 'px' });
+  if (!shown) { void glider.offsetWidth; glider.style.transition = ''; }
+  glider.classList.add('on');
+}, true);
 document.addEventListener('keydown', (e) => { if (e.key === 'Tab') document.body.classList.add('keys'); });
-window.reset = () => { document.body.classList.remove('keys'); mode = ''; clearTimeout(splashTimer); clearTimeout(linkTimer); for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $('splash').innerHTML = ''; $('count').textContent = ''; };
+window.reset = () => { document.body.classList.remove('keys'); mode = ''; clearTimeout(splashTimer); clearTimeout(linkTimer); clearTimeout(window.noticeTimer); for (const b of document.querySelectorAll('.box')) b.style.display = 'none'; $('splash').innerHTML = ''; $('count').textContent = ''; };
 let splashTimer = 0, linkTimer = 0;
 window.showCard = (o) => {
   const fresh = $('card').style.display !== 'block';
   if (fresh) show('card');
-  $('card').innerHTML = '<b>' + esc(o.title) + '</b><span class="site">' + esc(o.site) + '</span><div class="mem"><span>Memory</span>' +
+  $('card').innerHTML = '<b>' + esc(o.title) + '</b><span class="site">' + esc(o.site) + '</span>' + (o.link ? '<span class="link">' + esc(o.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')) + '</span>' : '') + '<div class="mem"><span>Memory</span>' +
     (o.state ? '<em>' + esc(o.state) + '</em>' : '') + '<strong>' + esc(o.memory || '…') + '</strong></div>';
 };
 /* Screenshot to text */
-let ocrFrom = null;
+let ocrFrom = null, ocrLast = null, ocrTor = false;
 window.showOcr = (o) => {
   window.reset();
   mode = 'ocr'; show('ocr');
@@ -383,6 +456,9 @@ window.showOcr = (o) => {
   $('ocrlines').textContent = '';
   $('ocrpanel').textContent = '';
   ocrFrom = null;
+  ocrLast = null;
+  $('ocrtolang').innerHTML = (o.languages || []).map(([c, n]) => '<option value="' + c + '"' + (c === o.to ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+  ocrTor = !!o.tor;
   ocrMode(o.mode || 'select');
   // A right-clicked picture: its box is read straight away.
   if (o.box) {
@@ -391,12 +467,35 @@ window.showOcr = (o) => {
     ocrReading(r);
   }
 };
-const OCR_HINT = { select: 'Drag a box around words, then pick what you need', copy: 'Drag a box around the words to copy them', qr: 'Drag a box around the QR code' };
+const OCR_HINT = { select: 'Drag a box around words, then pick what you need', copy: 'Drag a box around the words to copy them', qr: 'Drag a box around the QR code',
+  translate: 'Drag a box around words: they are translated right on the page', lens: 'Drag a box around anything to find similar pictures' };
 const ocrMode = (m) => {
   for (const b of $('ocrmodes').children) b.classList.toggle('on', b.dataset.mode === m);
-  $('ocrhint').textContent = OCR_HINT[m];
+  const hint = $('ocrhint');
+  hint.textContent = OCR_HINT[m] || OCR_HINT.select;
+  // It shows for a moment, then gets out of the way.
+  hint.style.animation = 'none'; void hint.offsetWidth; hint.style.animation = '';
+  $('ocr').classList.toggle('to', m === 'translate');
 };
+$('ocrtolang').addEventListener('change', () => post({ cmd: 'ocr-lang', code: $('ocrtolang').value }));
 $('ocrtop').addEventListener('pointerdown', (e) => e.stopPropagation());
+$('ocrclose').addEventListener('click', () => post({ cmd: 'close' }));
+// The bar is moved by its dots, and stays where it was put.
+$('ocrtop').querySelector('.o-grip').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const bar = $('ocrtop'), r = bar.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, grip = e.currentTarget;
+  grip.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    bar.style.transform = 'none';
+    bar.style.left = Math.max(6, Math.min(innerWidth - bar.offsetWidth - 6, ev.clientX - dx)) + 'px';
+    bar.style.top = Math.max(6, Math.min(innerHeight - bar.offsetHeight - 6, ev.clientY - dy)) + 'px';
+  };
+  const done = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', done); grip.removeEventListener('pointercancel', done); };
+  grip.addEventListener('pointermove', move);
+  grip.addEventListener('pointerup', done);
+  grip.addEventListener('pointercancel', done);
+});
 $('ocrmodes').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || !e.isTrusted) return;
@@ -506,7 +605,12 @@ const OI = {
   again: '<path d="M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
 };
+OI.qr = '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 20h1"/>';
+OI.flow = '<path d="M4 6h16M4 10h16M4 14h16M4 18h9"/>';
+OI.page = '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>';
 const oi = (n) => '<svg viewBox="0 0 24 24">' + OI[n] + '</svg>';
+// Lines to one run of words: a word cut by a hyphen at the end of a line is joined, the rest get a space.
+const oneParagraph = (t) => t.replace(/(\p{L})-\n(\p{Ll})/gu, '$1$2').replace(/\s*\n\s*/g, ' ').replace(/ {2,}/g, ' ').trim();
 const ocrFit = (el) => {
   const span = el.firstChild;
   span.style.transform = '';
@@ -549,7 +653,7 @@ window.ocrText = (o) => {
   panel.style.cssText = '';
   getSelection().removeAllRanges();
   const count = ocrWords.join(' ').split(/\s+/).filter(Boolean).length;
-  panel.innerHTML = '<header><span class="o-mark">' + oi('all') + '</span><div><b>Text found</b><small>' + count + (count === 1 ? ' word' : ' words') + ' · read on this PC</small></div>' +
+  panel.innerHTML = '<header><span class="o-mark">' + oi('all') + '</span><div><b>Text found</b><small>' + count + (count === 1 ? ' word' : ' words') + ' · read on this PC' + (o.lang ? ' · as ' + esc(o.lang) : '') + '</small></div>' +
     '<button class="icon" title="Close (Esc)" aria-label="Close">' + oi('close') + '</button></header><div id="ocrtext"></div><div id="ocrnote"></div><div class="o-main"></div><div class="o-more"></div>';
   panel.querySelector('header .icon').onclick = () => post({ cmd: 'close' });
   ocrSet(ocrWords.slice(), false);
@@ -583,7 +687,29 @@ window.ocrText = (o) => {
     tr.lastChild.textContent = 'Show original';
     ocrNote('Translated by MyMemory', true);
   };
+  // The language can be changed here too: the words are translated again into the new one.
+  const to = document.createElement('select');
+  to.className = 'o-to';
+  to.setAttribute('aria-label', 'Translate into');
+  to.innerHTML = $('ocrtolang').innerHTML;
+  to.value = $('ocrtolang').value;
+  to.onchange = () => {
+    $('ocrtolang').value = to.value;
+    post({ cmd: 'ocr-lang', code: to.value });
+    translated = null; showing = false;
+    tr.lastChild.textContent = 'Translate to ' + to.selectedOptions[0].textContent;
+    ocrSet(ocrWords.slice(), false);
+    ocrNote('Translating…');
+    post({ cmd: 'ocr-translate' });
+  };
+  panel.querySelector('.o-main').before(to);
+  // Translate mode: the words are translated as soon as they are read.
+  if (o.auto === 'translate') { if (ocrTor) ocrNote('Translating sends the words to a translation service, so it is off in a Tor window.'); else tr.click(); }
+  // A code beside the writing: checked the same way as when it is picked alone.
+  if (o.qr) add('.o-more', 'qr', 'Check QR code', () => post({ cmd: 'ocr-qr' }));
   add('.o-more', 'all', 'Select all', () => getSelection().selectAllChildren($('ocrtext')));
+  // Pictures of writing break a sentence at every line. This copies it as one run, joining words split by a hyphen.
+  add('.o-more', 'flow', 'Copy as one paragraph', () => { post({ cmd: 'ocr-copy', text: oneParagraph(picked() || all()) }); ocrNote('Copied as one paragraph', true); });
   add('.o-more', 'search', 'Search', () => post({ cmd: 'ocr-search', text: picked() || all().replace(/\n/g, ' ') }));
   // A web address, email address or phone number in the words gets its own button.
   const link = all().match(/\b(?:https?:\/\/[^\s<>"']+|(?:[a-z0-9-]+\.)+(?:com|net|org|io|ph|co|info|ly|me|app|dev|xyz|edu|gov|ru|top|site|online|shop|link)\b(?:\/[^\s<>"']*)?)/i);
@@ -594,6 +720,51 @@ window.ocrText = (o) => {
   if (phone && phone[0].replace(/\D/g, '').length >= 9) add('.o-more', 'phone', 'Copy number', () => { post({ cmd: 'ocr-copy', text: phone[0] }); ocrNote('Number copied', true); });
   add('.o-more', 'again', 'Pick again', () => post({ cmd: 'ocr-again' }));
 };
+// Thoren Lens: the box is on the clipboard as a picture. The panel offers the picture searches.
+window.ocrLens = (o) => {
+  if (mode !== 'ocr') return;
+  const box = $('ocr');
+  box.classList.remove('reading', 'drawing');
+  box.classList.add('live');
+  $('ocrlines').textContent = '';
+  const panel = $('ocrpanel');
+  panel.className = '';
+  panel.style.cssText = '';
+  panel.innerHTML = '<header><span class="o-mark">' + oi('all') + '</span><div><b>Thoren Lens</b><small>' + o.w + ' × ' + o.h + ' picture copied</small></div><button class="icon" title="Close (Esc)" aria-label="Close">' + oi('close') + '</button></header>' +
+    '<div class="o-lensnote">Your box is on the clipboard as a picture. Choose a search: it opens in a new tab and the picture is pasted in. <b>Nothing is sent until you choose.</b></div><div class="o-lens"></div>' +
+    '<div class="o-more"></div>';
+  panel.querySelector('header .icon').onclick = () => post({ cmd: 'close' });
+  const list = panel.querySelector('.o-lens');
+  for (const [id, name] of o.engines) {
+    const b = document.createElement('button');
+    b.innerHTML = '<span></span><small>Open and paste</small>';
+    b.firstChild.textContent = name;
+    b.onclick = () => post({ cmd: 'ocr-lens', engine: id });
+    list.appendChild(b);
+  }
+  const more = panel.querySelector('.o-more');
+  const keep = document.createElement('button');
+  keep.innerHTML = oi('copy') + '<span>Only copy the picture</span>';
+  keep.onclick = () => post({ cmd: 'close' });
+  more.appendChild(keep);
+  const again = document.createElement('button');
+  again.innerHTML = oi('again') + '<span>Pick again</span>';
+  again.onclick = () => post({ cmd: 'ocr-again' });
+  more.appendChild(again);
+};
+// The whole page as one box: one click, or Ctrl+A before a box is drawn.
+const ocrWhole = () => {
+  const o = $('ocr');
+  if (mode !== 'ocr' || o.classList.contains('reading') || o.classList.contains('live')) return;
+  const r = { x: 0, y: 0, w: innerWidth, h: innerHeight };
+  ocrPaint(r);
+  ocrReading(r);
+  post({ cmd: 'ocr-pick', x: 0, y: 0, w: innerWidth, h: innerHeight, vw: innerWidth, vh: innerHeight });
+};
+$('ocrwhole').addEventListener('click', (e) => { if (e.isTrusted) ocrWhole(); });
+document.addEventListener('keydown', (e) => {
+  if (mode === 'ocr' && e.ctrlKey && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a' && !$('ocr').classList.contains('live')) { e.preventDefault(); ocrWhole(); }
+});
 const ocrRect = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
 const ocrPaint = (r) => { const el = $('ocrbox'); el.classList.add('on'); el.style.cssText = 'left:' + r.x + 'px;top:' + r.y + 'px;width:' + r.w + 'px;height:' + r.h + 'px'; };
 $('ocr').addEventListener('pointerdown', (e) => {
@@ -688,6 +859,7 @@ function drawMenu(measure) {
     if (it.head) return '<div class="mh">' + esc(it.head) + '</div>';
     if (it.banner) return '<div class="banner">' + brand('Thoren') + '<b>' + esc(it.banner) + '</b>' + (it.text ? '<p>' + esc(it.text) + '</p>' : '') + '</div>';
     if (it.line) return '<div class="line ' + esc(it.tone) + '"><i></i><span>' + esc(it.line) + '</span></div>';
+    if (it.hist) return '<button class="mi hist" data-i="' + i + '" title="' + esc(it.url) + '">' + (it.pic ? '<img class="fav" src="' + esc(it.pic) + '" alt="">' : '<span class="fav">' + svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>') + '</span>') + '<span>' + esc(it.label) + '</span></button>';
     if (it.face) return '<button class="mi who" data-i="' + i + '"><span class="face" style="background:' + esc(it.face.colour) + '">' + (it.face.picture ? '<img src="' + esc(it.face.picture) + '" alt="">' : esc(it.label.trim().charAt(0).toUpperCase())) + '</span><span>' + esc(it.label) + '</span><kbd>' + esc(it.kbd) + '</kbd></button>';
     if (it.vol != null) return '<div class="vr"><button data-vm title="Mute or unmute"><span class="ic">' + svg(it.muted || !it.vol ? '<path d="M11 5L6 9H3v6h3l5 4zM22 9l-6 6M16 9l6 6"/>' : '<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>') + '</span></button><input type="range" min="0" max="100" step="5" value="' + it.vol + '" data-vol="' + it.id + '" aria-label="Volume of this tab"><b>' + it.vol + '%</b></div>';
     if (it.zoom != null) return '<div class="zr"><span class="ic">' + svg(IC.zoom) + '</span><span class="grow">Zoom</span><button data-z="-0.1" title="Zoom out">' + svg('<path d="M5 12h14"/>') + '</button><button id="zv" data-z="0" title="Reset zoom">' + it.zoom + '%</button><button data-z="0.1" title="Zoom in">' + svg('<path d="M12 5v14M5 12h14"/>') + '</button><i class="vs"></i><button data-full title="Full screen (F11)">' + svg(IC.full) + '</button></div>';
@@ -783,11 +955,28 @@ const brand = (name, close) => '<div class="brand"><img src="/logo.png" alt=""><
   (close ? '<button class="sfx" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' : '') + '</div>';
 // A question or a warning: the words, then its buttons on their own strip.
 const note = (name, title, body, foot, sign) => '<div class="nt"><div class="nin">' + brand(name) + '<div class="nhead">' + (sign || '') + '<div class="ntitle">' + esc(title) + '</div></div>' + body + '</div><div class="nfoot">' + foot + '</div></div>';
+// A notice. With a time it goes by itself; pointing at it holds it there.
+const MARK = { warn: '<svg viewBox="0 0 24 24"><path d="M12 4.500L21 20H3z"/><path d="M12 10.500v4M12 17.400v.01"/></svg>', ok: '<svg viewBox="0 0 24 24"><path d="M5 12.500l4.500 4.500L19 7.500"/></svg>' };
+window.noticeTimer = 0;
+window.showNotice = (o) => {
+  mode = 'ask'; show('ask');
+  clearTimeout(window.noticeTimer);
+  const close = o.cmd === 'notice-done' ? 'close' : o.cmd;
+  $('ask').innerHTML = '<div class="toast ' + esc(o.kind) + '" role="status">' +
+    '<div class="brand"><img src="/logo.png" alt=""><span>Thoren</span><button class="sfx" data-cmd="' + esc(close) + '" title="Close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>' +
+    '<div class="ntitle">' + (MARK[o.kind] || '') + esc(o.title) + '</div><p class="ntext">' + esc(o.text) + '</p></div>';
+  const card = $('ask').firstElementChild;
+  // Only while this card is still the one shown: another may have taken its place.
+  const wait = () => { window.noticeTimer = setTimeout(() => { if (card.isConnected) post({ cmd: o.cmd }); }, o.ms); };
+  if (o.ms) { card.onmouseenter = () => clearTimeout(window.noticeTimer); card.onmouseleave = wait; wait(); }
+  fitAsk();
+};
 // The window may still be changing size when the words go in, so the height is measured again a moment later.
 const fitAsk = () => { const send = () => { const c = $('ask').firstElementChild; if (c) post({ cmd: 'ask-height', h: c.offsetHeight + 2 }); }; send(); setTimeout(send, 90); };
 window.showAsk = (o) => {
+  clearTimeout(window.noticeTimer);
   mode = 'ask'; show('ask');
-  $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>' + (o.pick || []).filter((p) => p.items.length).map((p) => '<div class="pk"><b>' + esc(p.label) + '</b>' + [''].concat(p.items).map((n, i) => '<label class="po" title="' + esc(n || 'Default') + '"><input type="radio" name="pick-' + p.key + '" value="' + esc(n) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(n || 'Default (set in Windows)') + '</span></label>').join('') + '</div>').join('') + (o.check ? '<label class="never"><input type="checkbox" id="askchk"> ' + esc(o.check) + '</label>' : ''),
+  $('ask').innerHTML = note('Thoren', o.title, '<p class="ntext">' + esc(o.text) + '</p>' + (o.pick || []).filter((p) => p.items.length).map((p) => '<div class="pk"><b>' + esc(p.label) + '</b>' + [''].concat(p.items).map((n, i) => '<label class="po" title="' + esc(n || 'Default') + '"><input type="radio" name="pick-' + p.key + '" value="' + esc(n) + '"' + (i === 0 ? ' checked' : '') + '><span>' + esc(n || 'Default (set in Windows)') + '</span></label>').join('') + '</div>').join('') + (o.check ? '<label class="never"><span class="swc"><input type="checkbox" id="askchk"><i></i></span>' + esc(o.check) + '</label>' : ''),
     o.buttons.map((b, i) => '<button class="nbtn' + (i === 0 ? ' go' : /-never$/.test(b.cmd) ? ' quiet' : '') + '" data-cmd="' + esc(b.cmd) + '">' + esc(b.label) + '</button>').reverse().join(''));
   // The window is made as tall as the words need.
   fitAsk();
@@ -803,7 +992,7 @@ window.showUpdate = (o) => {
   const main = o.stage === 'downloading' ? '<button class="nbtn go" disabled>Downloading…</button>'
     : '<button class="nbtn go" data-cmd="update-now">' + (!o.can ? 'Open download page' : o.stage === 'ready' ? 'Restart now' : o.stage === 'failed' ? 'Try again' : 'Update now') + '</button>';
   $('ask').innerHTML = note('Thoren Update', (o.stage === 'ready' ? 'Version ' + o.version + ' is ready' : 'Version ' + o.version + ' is available'),
-    '<p class="ntext">' + esc(words) + '</p>' + (o.can ? '<label class="never"><input type="checkbox" id="autoup"' + (o.auto ? ' checked' : '') + '> Update automatically from now on</label>' : ''),
+    '<p class="ntext">' + esc(words) + '</p>' + (o.can ? '<label class="never"><span class="swc"><input type="checkbox" id="autoup"' + (o.auto ? ' checked' : '') + '><i></i></span>Update automatically from now on</label>' : ''),
     '<button class="nlink" data-cmd="update-notes">What\'s new</button><button class="nbtn" data-cmd="close">Later</button>' + main);
   if (o.can) $('autoup').onchange = (e) => { if (e.isTrusted) post({ cmd: 'update-auto', value: e.target.checked }); };
   fitAsk();
@@ -856,7 +1045,7 @@ window.showDevWarn = () => {
   $('devwarn').innerHTML = note('Thoren Security', 'Stop! This can be a scam',
     '<p class="ntext"><b>Did someone tell you to open this and paste something?</b> Close it. What you paste here can take over your accounts and steal your logins.</p>' +
     '<p class="ntext">No real company, game, streamer or support person will ever ask you to do it. These tools are for people who build websites.</p>' +
-    '<label class="never"><input type="checkbox" id="devnever"> Never show this again (Settings can bring it back)</label>',
+    '<label class="never"><span class="swc"><input type="checkbox" id="devnever"><i></i></span>Never show this again (Settings can bring it back)</label>',
     '<button id="devyes" class="nbtn" disabled>I understand (3)</button><button id="devno" class="nbtn go">Close</button>',
     '<svg viewBox="0 0 24 24"><path d="M12 3.500L2.500 20h19zM12 10v4M12 17h.01"/></svg>');
   let left = 3;
@@ -876,7 +1065,7 @@ window.showClose = (tabs, last) => {
   window.reset();
   mode = 'closeask'; show('closeask');
   $('closeask').innerHTML = note('Thoren', last ? 'That was your last tab' : 'Close Thoren Browser?', '<p class="ntext">' + (last ? 'Open a fresh one, or leave Thoren?' : tabs > 1 ? 'You have ' + (tabs | 0) + ' tabs open.' : 'This closes the window.') + '</p>',
-    '<label class="never"><input type="checkbox" id="closenever"> Do not ask again</label><button id="closeyes" class="nbtn">' + (last ? 'Exit Thoren' : 'Close') + '</button><button id="stay" class="nbtn go">' + (last ? 'Open a new tab' : 'Keep browsing') + '</button>');
+    '<label class="never"><span class="swc"><input type="checkbox" id="closenever"><i></i></span>Do not ask again</label><button id="closeyes" class="nbtn">' + (last ? 'Exit Thoren' : 'Close') + '</button><button id="stay" class="nbtn go">' + (last ? 'Open a new tab' : 'Keep browsing') + '</button>');
   $('stay').onclick = () => post({ cmd: last ? 'close-newtab' : 'close' });
   $('closeyes').onclick = (e) => { if (e.isTrusted) post({ cmd: 'close-ok', never: $('closenever').checked }); };
   setTimeout(() => { if (mode === 'closeask') $('stay').focus(); }, 30);
@@ -959,4 +1148,6 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' || (mode ==
 document.addEventListener('contextmenu', (e) => e.preventDefault());
 post({ cmd: 'ready' });
 </script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.swc');</script>
 </body></html>

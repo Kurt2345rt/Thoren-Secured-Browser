@@ -1,6 +1,7 @@
 //! A tab dragged out of the tab strip (or "Move to new window") gets a window of its own.
 //!
-//! A new window is a second copy of the program, so the page is loaded again there. The address is
+//! A new window is a second copy of the program, so the page is loaded again there. It is started as
+//! soon as the tab leaves the strip and waits hidden, so letting go shows it at once. The address is
 //! handed over through a pipe, not on the command line where other programs could read it, and the
 //! tab is closed here only once the new window says it has it.
 //!
@@ -9,7 +10,8 @@
 //! the tab is still held over that bar, the window is told, so it can open a space for it.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+use std::time::Duration;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 
 use serde_json::{json, Value};
@@ -24,7 +26,7 @@ use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::core::BOOL;
 use windows::Win32::UI::WindowsAndMessaging::{EnumWindows, IsIconic, ShowWindow, SW_RESTORE, AllowSetForegroundWindow,GetAncestor, GetClientRect, GetCursorPos, GetPropW, SendMessageTimeoutW, SetForegroundWindow, SetPropW, SetWindowPos, WindowFromPoint, GA_ROOT, HWND_NOTOPMOST, HWND_TOPMOST, SMTO_ABORTIFHUNG, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_COPYDATA};
 
-use crate::{hwnd_of, message_box, store, App, Ev, NEWTAB};
+use crate::{hwnd_of, store, App, Ev, NEWTAB};
 
 /// Marks our windows, and the messages that carry a tab from one to another.
 fn prop() -> HSTRING {
@@ -38,6 +40,8 @@ const PLEASE_LEAVE: usize = 0x4158_4C56;
 static HOVERED: AtomicBool = AtomicBool::new(false);
 /// How far down this window's top bar reaches, in pixels, and whether it is a private window.
 static TOP: AtomicI32 = AtomicI32::new(0);
+/// Where that bar starts: below the top of the window when the tabs are at the bottom.
+static FROM: AtomicI32 = AtomicI32::new(0);
 static PRIVATE: AtomicBool = AtomicBool::new(false);
 
 /// Where the pointer ends up on the new window: over its first tab.
@@ -81,6 +85,75 @@ impl Torn {
             saver: flag("saver"),
         })
     }
+}
+
+/// A window started while a tab is still being dragged out. It waits hidden to be told which tab and
+/// where; closing its input ends it.
+pub struct Spare {
+    /// The tab being dragged.
+    tab: u32,
+    child: Option<Child>,
+}
+
+impl Spare {
+    /// The process, if it is still waiting.
+    fn take_waiting(mut self) -> Option<Child> {
+        let mut child = self.child.take()?;
+        matches!(child.try_wait(), Ok(None)).then_some(child)
+    }
+
+    /// Stops it now, as when this window closes.
+    pub fn stop(mut self) {
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for Spare {
+    fn drop(&mut self) {
+        // Closing its input ends it. Anything still there a while later is stopped.
+        if let Some(mut child) = self.child.take() {
+            drop(child.stdin.take());
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(5));
+                if matches!(child.try_wait(), Ok(None)) {
+                    let _ = child.kill();
+                }
+                let _ = child.wait();
+            });
+        }
+    }
+}
+
+/// Starts a window for a tab. A spare one waits hidden until it is told which.
+fn new_window(private: bool, spare: bool) -> std::io::Result<Child> {
+    let mut command = Command::new(std::env::current_exe()?);
+    command.arg("--tear").args(crate::profiles::args()).stdin(Stdio::piped()).stdout(Stdio::piped());
+    if spare {
+        command.arg("--spare");
+        // It has to know before the tab arrives: a private window is set up differently.
+        if private {
+            command.arg("--private-window");
+        }
+    }
+    command.spawn()
+}
+
+/// In a spare window: waits for its tab. None when the drag ended some other way.
+pub fn wait_for_tab() -> Option<String> {
+    let mut line = String::new();
+    std::io::stdin().lock().take(64 * 1024).read_line(&mut line).ok()?;
+    Torn::from_line(&line).map(|_| line)
+}
+
+/// Where a window of this size lands when let go at `at`.
+fn landing(at: (i32, i32), size: (f64, f64), scale: f64) -> Option<RECT> {
+    let work = work_area(at)?;
+    let size = ((size.0 * scale) as i32, (size.1 * scale) as i32);
+    let (x, y, w, h) = place(at, size, grab_on(scale, size.1), work);
+    Some(RECT { left: x, top: y, right: x + w, bottom: y + h })
 }
 
 /// In the new window: the tab it was started for, if that is why it was started.
@@ -191,8 +264,9 @@ pub fn listen(window: HWND, private: bool, proxy: EventLoopProxy<Ev>) {
 }
 
 /// How far down the tab strip and toolbar reach; 0 while they are hidden.
-pub fn set_top(pixels: i32) {
-    TOP.store(pixels, Ordering::Relaxed);
+pub fn set_band(from: i32, to: i32) {
+    FROM.store(from, Ordering::Relaxed);
+    TOP.store(to, Ordering::Relaxed);
 }
 
 /// How far along our top bar a point on the screen is, if a tab may be dropped there.
@@ -204,7 +278,7 @@ fn along_bar(window: HWND, at: (i32, i32), private: bool) -> Option<i32> {
             return None;
         }
     }
-    let on_bar = at.x >= 0 && at.x < area.right && at.y >= 0 && at.y < TOP.load(Ordering::Relaxed);
+    let on_bar = at.x >= 0 && at.x < area.right && at.y >= FROM.load(Ordering::Relaxed) && at.y < TOP.load(Ordering::Relaxed);
     // A private window takes private tabs only.
     (on_bar && (private || !PRIVATE.load(Ordering::Relaxed))).then_some(at.x)
 }
@@ -300,12 +374,17 @@ pub fn move_to(window: &Window, at: (i32, i32), size: Option<(f64, f64)>) {
     let Some(work) = work_area(at) else { return };
     let scale = window.scale_factor();
     let now = window.outer_size();
-    let grab = ((GRAB.0 * scale) as i32, (GRAB.1 * scale) as i32);
-    let (x, y, w, h) = place(at, (now.width as i32, now.height as i32), grab, work);
+    let (x, y, w, h) = place(at, (now.width as i32, now.height as i32), grab_on(scale, now.height as i32), work);
     if (w, h) != (now.width as i32, now.height as i32) {
         window.set_inner_size(PhysicalSize::new(w, h));
     }
     window.set_outer_position(PhysicalPosition::new(x, y));
+}
+
+/// Where the pointer is on a window `height` tall when its first tab is under it.
+fn grab_on(scale: f64, height: i32) -> (i32, i32) {
+    let in_from_edge = (GRAB.1 * scale) as i32;
+    ((GRAB.0 * scale) as i32, if FROM.load(Ordering::Relaxed) > 0 { height - in_from_edge } else { in_from_edge })
 }
 
 /// Position and size of a window of `size` dropped at `at`, kept inside `work` (left, top, right,
@@ -370,11 +449,20 @@ impl App {
 
     /// Back into the strip, or let go with nothing done: the dragged tab is shown again.
     pub(crate) fn end_add_site(&mut self, id: u32) {
-        if self.is_new_tab(self.active) {
-            self.tab_script(self.active, "window.dragSite && dragSite(false)");
-        }
+        self.clear_drop_marks();
         if self.dragged_from.take() == Some(id) {
             self.select(id);
+        }
+    }
+
+    /// "Drop here" goes back to "Add site" on every new tab page, however the drag ended.
+    pub(crate) fn clear_drop_marks(&self) {
+        const OFF: &str = "window.dragSite && dragSite(false)";
+        for t in self.tabs.iter().filter(|t| t.url.starts_with(NEWTAB)) {
+            let _ = t.view.evaluate_script(OFF);
+        }
+        if let Some(home) = &self.home {
+            let _ = home.view().evaluate_script(OFF);
         }
     }
 
@@ -405,6 +493,7 @@ impl App {
             return;
         }
         self.ghost = None;
+        self.clear_drop_marks();
         self.put_tab_back(id);
         // The page saves it, after asking if it has that site already.
         if let Some(i) = self.tab_index(id) {
@@ -413,9 +502,54 @@ impl App {
         }
     }
 
+    /// A tab is being dragged out of the strip: a window for it starts now, not when it is let go.
+    pub(crate) fn warm_spare(&mut self, id: u32) {
+        if self.spare.as_ref().is_some_and(|s| s.tab == id) {
+            return;
+        }
+        self.spare = None;
+        let Some(i) = self.tab_index(id) else { return };
+        let t = &self.tabs[i];
+        // Only where letting go would open a new window.
+        if self.tabs.len() < 2 || !store::is_web_url(&t.url) || self.restart_needed || crate::tor::is_window() {
+            return;
+        }
+        self.spare = new_window(t.private, true).ok().map(|child| Spare { tab: id, child: Some(child) });
+    }
+
+    /// The tab this window was started ahead for has been let go: it is shown.
+    pub(crate) fn show_spare(&mut self, line: &str) {
+        let Some(t) = Torn::from_line(line) else { std::process::exit(0) };
+        let own = hwnd_of(&self.window);
+        move_to(&self.window, t.at, Some(t.size));
+        listen(own, t.private, self.proxy.clone());
+        self.window.set_visible(true);
+        let restoring = std::mem::replace(&mut self.restoring, true); // moving a tab is never refused
+        self.open_tab_ex(&t.url, t.private, t.pinned, true);
+        self.restoring = restoring;
+        if !self.tabs.is_empty() {
+            if t.muted {
+                self.toggle_mute(self.active);
+            }
+            self.zoom_tab(0, t.zoom);
+        }
+        self.layout();
+        raise(own); // in front of the window it came from
+        confirm(own);
+    }
+
     pub(crate) fn tear_off_at(&mut self, id: u32, at: (i32, i32)) {
+        self.clear_drop_marks();
         let Some(i) = self.tab_index(id) else { return };
         if self.tearing.contains(&id) {
+            return;
+        }
+        // A Tor tab stays in its Tor window: any other window would load it without Tor.
+        if crate::tor::is_window() {
+            self.ghost = None;
+            self.spare = None;
+            self.put_tab_back(id);
+            self.notice("info", "Tor tabs stay here", "A tab cannot leave a Tor window, so nothing loads outside Tor.");
             return;
         }
         let size = if self.window.is_maximized() || self.fullscreen {
@@ -434,6 +568,8 @@ impl App {
         if let Some((_, g)) = &card {
             g.hold();
         }
+        // A window started during the drag, if this tab's and still waiting.
+        let spare = self.spare.take().filter(|s| s.tab == id);
         if let Some(other) = window_under(torn.at, own).filter(|_| web) {
             if hand_over(other, own, &torn.to_line()) {
                 raise(other);
@@ -456,11 +592,14 @@ impl App {
         }
         if self.restart_needed {
             self.put_tab_back(id);
-            message_box("Some settings need a restart first. Choose Restart now in Settings, then move the tab.");
+            self.notice("warn", "Restart needed", "Some settings need a restart first. Choose Restart now in Settings, then move the tab.");
             return;
         }
         torn.saver = false;
-        let child = std::env::current_exe().and_then(|exe| Command::new(exe).arg("--tear").args(crate::profiles::args()).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn());
+        if let (Some((_, g)), Some(to)) = (&card, landing(torn.at, torn.size, self.window.scale_factor())) {
+            g.land(to);
+        }
+        let child = spare.and_then(Spare::take_waiting).map_or_else(|| new_window(torn.private, false), Ok);
         let pipes = child.ok().and_then(|mut c| {
             // This window is in front, so it is the one that may let the new one come forward.
             unsafe {

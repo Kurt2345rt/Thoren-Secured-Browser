@@ -8,6 +8,8 @@ use crate::{limits, shields, App, Mode};
 
 const WIDTH: f64 = 270.0;
 const HEIGHT: f64 = 88.0;
+/// The room a link takes, when the card has one.
+const LINK: f64 = 19.0;
 
 /// "850 MB", or "1.4 GB" past a thousand megabytes.
 fn size_text(bytes: u64) -> String {
@@ -38,9 +40,18 @@ impl App {
         let site = if crate::pages::is_internal(&t.url) { "Thoren Browser".to_string() } else { shields::host_of(&t.url) };
         let title = if t.title.is_empty() || t.title.starts_with("https://thoren.") { site.clone() } else { t.title.clone() };
         let state = if t.asleep { "Asleep" } else if super::playing_audio(t) { "Playing sound" } else { "" };
-        let js = format!("showCard({})", json!({"title": title, "site": site, "state": state, "memory": memory}));
-        let (e, top) = (self.edge(), self.edge() + crate::looks::heights(self.settings.s("density")).0 + 1.0);
-        self.show_overlay(Mode::Tip, e + x, top, WIDTH, HEIGHT, js);
+        let link = crate::link_of(&t.url);
+        let tall = if link.is_empty() { HEIGHT } else { HEIGHT + LINK };
+        let js = format!("showCard({})", json!({"title": title, "site": site, "link": link, "state": state, "memory": memory}));
+        // Under the tab strip, or over it when the strip is at the bottom of the window.
+        let e = self.edge();
+        let rows = self.rows();
+        let top = match rows.span(crate::frame::Row::Tabs, self.size().1 - 2.0 * e) {
+            Some((at, _)) if rows.at_bottom(crate::frame::Row::Tabs) => e + at - 1.0 - tall,
+            Some((at, row)) => e + at + row + 1.0,
+            None => e + crate::looks::heights_of(&self.settings).0 + 1.0,
+        };
+        self.show_overlay(Mode::Tip, e + x, top, WIDTH, tall, js);
     }
 
     pub(crate) fn card_memory(&mut self) {

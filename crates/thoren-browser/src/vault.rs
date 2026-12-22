@@ -158,6 +158,13 @@ unsafe fn taken(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
 
 const PURPOSE: &[u8] = b"Thoren Browser passwords";
 
+/// Writes over a buffer that held passwords, so they do not stay in memory that was given back.
+fn wipe(bytes: &mut [u8]) {
+    for b in bytes {
+        unsafe { std::ptr::write_volatile(b, 0) }
+    }
+}
+
 pub(crate) fn seal(plain: &[u8], purpose: &[u8]) -> Option<Vec<u8>> {
     let mut out = CRYPT_INTEGER_BLOB::default();
     unsafe {
@@ -205,8 +212,10 @@ fn unseal(sealed: &[u8]) -> Option<(Vec<u8>, bool)> {
 fn load() -> Option<Vault> {
     match std::fs::read(file()) {
         Ok(sealed) => {
-            let (plain, earlier) = unseal(&sealed)?;
-            let v = parse(&plain)?;
+            let (mut plain, earlier) = unseal(&sealed)?;
+            let v = parse(&plain);
+            wipe(&mut plain);
+            let v = v?;
             if earlier {
                 save(&v); // sealed again under this name
             }
@@ -219,7 +228,10 @@ fn load() -> Option<Vault> {
 
 fn save(v: &Vault) -> bool {
     let _ = std::fs::create_dir_all(crate::store::browser_dir());
-    let Some(sealed) = seal(&pack(v), PURPOSE) else { return false };
+    let mut plain = pack(v);
+    let sealed = seal(&plain, PURPOSE);
+    wipe(&mut plain);
+    let Some(sealed) = sealed else { return false };
     let tmp = file().with_extension("new");
     std::fs::write(&tmp, sealed).is_ok() && std::fs::rename(&tmp, file()).is_ok()
 }
@@ -492,7 +504,7 @@ impl App {
             vault.logins.push(login);
         }
         if !save(&vault) {
-            crate::message_box("The password could not be saved.");
+            self.notice("warn", "Password not saved", "The password could not be saved.");
         }
         self.last_state.clear();
         self.push_state();
@@ -609,8 +621,8 @@ impl App {
             }
             "pw-generate" => {
                 if let Some(made) = crate::security::strong_password() {
-                    crate::pagemenu::set_clipboard(&made);
-                    self.tab_script(tab, "window.toast && toast('A strong password was copied. Paste it on the site, then choose Save.')");
+                    crate::pagemenu::set_secret_clipboard(&made);
+                    self.tab_script(tab, "window.toast && toast('A strong password was copied. Paste it on the site within a minute, then choose Save.')");
                 }
                 return;
             }
@@ -618,6 +630,13 @@ impl App {
                 if let Some(l) = vault.logins.iter().find(|l| l.origin == origin && l.user == user) {
                     let shown = json!({"origin": l.origin, "user": l.user, "pass": l.pass});
                     self.to_passwords_page(tab, format!("window.pwShown && pwShown({shown})"));
+                }
+                return;
+            }
+            "pw-copy" if self.passwords_open(tab) => {
+                if let Some(l) = vault.logins.iter().find(|l| l.origin == origin && l.user == user) {
+                    crate::pagemenu::set_secret_clipboard(&l.pass);
+                    self.to_passwords_page(tab, "window.toast && toast('Password copied. It is cleared from the clipboard after a minute.')".into());
                 }
                 return;
             }
@@ -634,7 +653,31 @@ impl App {
     }
     /// A small question in the corner. It never takes the keyboard from the page.
     pub(crate) fn ask_bar(&mut self, title: &str, text: &str, buttons: &[(&str, &str)]) {
+        // A lone "OK" asks nothing: it is a notice, and looks like one. It stays until closed.
+        if let [(cmd, "OK")] = buttons {
+            let bad = ["Could not", "Not ", "No ", "Blocked", "stopped", "leaked"].iter().any(|w| title.contains(w));
+            let cmd = if *cmd == "close" { "notice-done" } else { cmd };
+            return self.show_notice(if bad { "warn" } else { "info" }, title, text, 0, cmd);
+        }
         self.ask_box(title, text, buttons, None);
+    }
+
+    /// A short message in Thoren's own look, in place of a Windows message box. `kind` is "ok",
+    /// "info" or "warn". The first two go by themselves after a moment; a warning stays.
+    pub(crate) fn notice(&mut self, kind: &str, title: &str, text: &str) {
+        let after = match kind {
+            "ok" => 4000,
+            "info" => 7000,
+            _ => 0,
+        };
+        self.show_notice(kind, title, text, after, "notice-done");
+    }
+
+    fn show_notice(&mut self, kind: &str, title: &str, text: &str, after: u32, cmd: &str) {
+        let (w, _) = self.size();
+        let (e, top) = (self.edge(), self.top_h());
+        let o = json!({"kind": kind, "title": title, "text": text, "ms": after, "cmd": cmd});
+        self.show_overlay(Mode::Notice, w - e - 376.0, e + top + 8.0, 360.0, 108.0, format!("showNotice({o})"));
     }
 
     /// The same, with a box to tick under the words. Its state comes back with the button as check.
@@ -652,10 +695,9 @@ impl App {
         }
         let (w, _) = self.size();
         let (x, y) = ((w - self.edge() - 376.0).max(0.0), self.edge() + self.top_h() + 8.0);
-        let tall = wanted.clamp(110.0, 460.0);
-        if let Some(o) = &self.overlay {
-            let _ = o.set_bounds(crate::rect(x, y, 360.0, tall));
-            crate::round_corners(o, 360.0, tall, crate::CORNER, self.window.scale_factor());
+        let tall = wanted.clamp(60.0, 460.0);
+        if self.overlay.is_some() {
+            self.place_overlay(x, y, 360.0, tall);
         }
     }
 }

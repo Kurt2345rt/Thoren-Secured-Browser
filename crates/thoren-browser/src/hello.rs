@@ -114,7 +114,7 @@ impl App {
             }
             Answer::No => self.refresh_pages(),
             Answer::NotSetUp => {
-                crate::message_box("Windows Hello is not set up on this PC.\n\nOpen Windows Settings, then Accounts, then Sign-in options, and add a PIN, your face or your fingerprint. Then try again.");
+                self.notice("warn", "Windows Hello is not set up", "Open Windows Settings, then Accounts, then Sign-in options, and add a PIN, your face or your fingerprint. Then try again.");
                 self.refresh_pages();
             }
         }

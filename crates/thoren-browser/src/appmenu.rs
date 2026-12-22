@@ -13,7 +13,7 @@ use windows::core::HSTRING;
 use windows::Win32::System::Com::{STGM_CREATE, STGM_WRITE};
 use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
 
-use crate::{item, item_x, message_box, sep, shields, store, App, Ev, Mode, NEWTAB, SETTINGS};
+use crate::{item, item_x, sep, shields, store, App, Ev, Mode, NEWTAB, SETTINGS};
 
 const MENU_W: f64 = 292.0;
 
@@ -146,14 +146,15 @@ impl App {
         if crate::family::window_is_kid() {
             crate::family::trim_menu(&mut items);
         }
-        let (w, h) = self.size();
-        let e = self.edge();
-        let y = if self.fullscreen { 8.0 } else { e + self.bar_h() + 2.0 };
-        let x = w - e - MENU_W - 6.0;
+        let (w, _) = self.size();
+        // It hangs from the address bar row like the other popups, its right edge on the button's.
+        let (y, up) = self.hang_line();
+        let x = self.hang_x(w - self.menu_from_right, MENU_W);
         let rows: f64 = items.iter().map(|i| if i.get("sep").is_some() { 9.0 } else if i.get("zoom").is_some() { 36.0 } else { 30.0 }).sum();
         let js = format!("showMenu({}, {})", Value::Array(items), json!(open));
         self.menu_at = (x.max(0.0), y, MENU_W);
-        self.show_overlay(Mode::Menu, x, y, MENU_W, (rows + 14.0).min(h - y - 4.0), js);
+        self.hang_up = up;
+        self.show_overlay(Mode::Menu, x, y, MENU_W, (rows + 14.0).min(self.hang_room()), js);
         self.app_menu_open = true;
     }
 
@@ -164,12 +165,12 @@ impl App {
         }
         let (x, y, w) = self.menu_at;
         let (_, h) = self.size();
-        // A sub menu opened low in the window moves up instead of being squeezed.
-        let y = y.min(h - wanted - 4.0).max(0.0);
-        if let Some(o) = &self.overlay {
+        // A sub menu opened low in the window moves up instead of being squeezed; one hanging upward
+        // keeps its bottom edge where it is.
+        let y = self.menu_bottom.map_or(y.min(h - wanted - 4.0), |bottom| bottom - wanted).max(0.0);
+        if self.overlay.is_some() {
             let h = wanted.min(h - y - 4.0);
-            let _ = o.set_bounds(crate::rect(x, y, w, h));
-            crate::round_corners(o, w, h, crate::CORNER, self.window.scale_factor());
+            self.place_overlay(x, y, w, h);
         }
     }
 
@@ -263,7 +264,7 @@ impl App {
     /// A new window is a second copy of the program that shares the profile and settings.
     pub(crate) fn open_window(&mut self, private: bool) {
         if self.restart_needed {
-            message_box("Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
+            self.notice("warn", "Restart needed", "Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
             return;
         }
         // From a Tor window, every new window is a Tor window too: nobody leaves Tor by accident.
@@ -281,7 +282,7 @@ impl App {
             return;
         }
         if self.restart_needed {
-            message_box("Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
+            self.notice("warn", "Restart needed", "Some settings need a restart first. Choose Restart now in Settings, then open the new window.");
             return;
         }
         if let Ok(exe) = std::env::current_exe() {
@@ -350,7 +351,7 @@ impl App {
     pub(crate) fn screenshot(&mut self) {
         let Some(t) = self.active_tab() else { return };
         if t.url.starts_with(SETTINGS) || t.url.starts_with(NEWTAB) {
-            message_box("Open a website first, then save a screenshot of it.");
+            self.notice("info", "Screenshot", "Open a website first, then save a screenshot of it.");
             return;
         }
         let mut dir = PathBuf::from(self.settings.s("download_dir"));
@@ -364,7 +365,7 @@ impl App {
         let done = path.clone();
         unsafe {
             let Ok(stream) = SHCreateStreamOnFileEx(&HSTRING::from(path.as_os_str()), (STGM_CREATE | STGM_WRITE).0, 0x80, true, None) else {
-                message_box("The screenshot could not be saved in your downloads folder.");
+                self.notice("warn", "Screenshot not saved", "The screenshot could not be saved in your downloads folder.");
                 return;
             };
             let handler = CapturePreviewCompletedHandler::create(Box::new(move |result| {
