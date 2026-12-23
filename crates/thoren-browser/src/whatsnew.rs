@@ -2,6 +2,8 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "Fixed: a site showing Google's sign-in box no longer closes the browser.",
+    "Fixed: after a see-through theme, the space around pages stays solid.",
     "Thoren now draws pages with its own copy of Chromium instead of Microsoft's WebView2. Your bookmarks, passwords, history and settings came along.",
     "Harder to attack: other programs can no longer start Thoren with hidden switches, and Google's ad features are off.",
     "Camera, microphone and location questions have an Only this time answer.",
@@ -14,7 +16,7 @@ pub const NOTES: &[&str] = &[
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "3.0.0.0";
+pub const FOR: &str = "3.0.0.1";
 
 #[cfg(test)]
 mod tests {

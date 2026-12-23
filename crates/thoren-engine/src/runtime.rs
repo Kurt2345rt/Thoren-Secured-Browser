@@ -56,8 +56,11 @@ const OWN_PREFERENCES: &[(&str, &str)] = &[
 /// Chromium features switched off for the whole engine: each would contact Google, or look around
 /// the local network, on its own; or (the second line) is Google's advertising in the browser:
 /// Topics, ad auctions, ad measurement and error reports to sites. Brave removes these too.
+/// FedCm (the third) is the browser's own "Sign in with" box, which this engine has no window for:
+/// a site asking for it took the whole browser down.
 const OWN_FEATURES_OFF: &str = "Glic,GlicRollout,AimEnabled,AimServerEligibilityEnabled,AimServerRequestOnStartupEnabled,AimServerRequestOnIdentityChangeEnabled,MediaRouter,OptimizationHints,AutofillServerCommunication,\
-BrowsingTopics,PrivacySandboxAdsAPIs,AttributionReporting,Fledge,InterestGroupStorage,SharedStorageAPI,FencedFrames,NetworkErrorLogging";
+BrowsingTopics,PrivacySandboxAdsAPIs,AttributionReporting,Fledge,InterestGroupStorage,SharedStorageAPI,FencedFrames,NetworkErrorLogging,\
+FedCm";
 
 const OFF: u8 = 0;
 const RUNNING: u8 = 1;

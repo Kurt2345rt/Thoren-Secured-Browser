@@ -1,7 +1,8 @@
 //! The pane of a glass theme. The window paints it once, under every page, so the tab strip, the
 //! sidebars and the new tab page share one sheet of tinted glass with no seams or borders. Windows
 //! blurs what is behind the window (or, with the blur off, shows it sharp), and this paints the
-//! tint over that. Other themes are not touched.
+//! tint over that. For other themes it paints their own colour, fully solid: an ordinary brush
+//! leaves the pixels see-through to Windows, which showed the desktop after a glass theme.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -20,7 +21,8 @@ static SUPPORTED: AtomicBool = AtomicBool::new(false);
 /// What one window paints behind its pages.
 #[derive(Clone, Copy, Default)]
 struct Glass {
-    /// The pane being painted as 0xAARRGGBB, not yet premultiplied; 0 when the theme is not glass.
+    /// What is painted behind the pages as 0xAARRGGBB, not yet premultiplied: the glass, or for
+    /// other themes their own colour, solid. 0 before the window is first set up.
     pane: u32,
     /// Pearl's soft shimmer across the pane.
     shimmer: bool,
@@ -120,7 +122,10 @@ pub fn style(hwnd: HWND, look: &Look) {
         let sharp = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: (clear && !look.blur).into(), hRgnBlur: region, fTransitionOnMaximized: false.into() };
         let _ = DwmEnableBlurBehindWindow(hwnd, &sharp);
         let _ = DeleteObject(region.into());
-        set_glass(hwnd, |g| (g.pane, g.shimmer) = (packed(look.pane.filter(|_| clear)), look.shimmer && clear));
+        // Painted by `erase` for every theme. Left to the class's brush (shared by every window),
+        // the space around the pages stayed see-through after a glass theme.
+        let own = if clear { look.pane } else { Some((r, g, b, 255)) };
+        set_glass(hwnd, |glass| (glass.pane, glass.shimmer) = (packed(own), look.shimmer && clear));
         let brush = if clear { HBRUSH(GetStockObject(BLACK_BRUSH).0) } else { CreateSolidBrush(COLORREF(color)) };
         SetClassLongPtrW(hwnd, GCLP_HBRBACKGROUND, brush.0 as isize);
         // Measured again, so the strip along the top goes to the page (see `erase`).

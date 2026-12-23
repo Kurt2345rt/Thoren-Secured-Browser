@@ -112,6 +112,8 @@ Beyond Chromium's sandbox and the Shields:
   so Thoren undoes it: when the tab leaves the site, on Remove in Settings, and at start for anything
   Thoren does not remember (`permits.rs`). Thoren is the only memory. A second download from a page
   asks too (before, it was refused without a word).
+- FedCM (Google's own "Sign in with" box) is off: the engine has no window for it, and a site
+  asking for it closed the whole browser.
 
 Not done, needs you: code-signing the programs (a paid certificate; CEF's starter then also refuses
 a swapped `thoren-browser.dll`), and the engine update to CEF 160 once it is stable.
