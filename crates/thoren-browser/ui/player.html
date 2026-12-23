@@ -1,0 +1,336 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Viewer</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { background: #000; overflow: hidden; }
+body.text, body.other { background: var(--bg); }
+#stage { position: fixed; inset: 0 0 72px 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+body.full #stage { bottom: 0; }
+body.chromeless #bar { opacity: 0; pointer-events: none; transform: translateY(8px); }
+body.chromeless { cursor: none; }
+#v, #img { max-width: 100%; max-height: 100%; outline: 0; background: #000; }
+#v { width: 100%; height: 100%; object-fit: contain; }
+#img { display: none; transition: transform .12s ease-out; cursor: grab; user-select: none; -webkit-user-drag: none; }
+#img.grab { cursor: grabbing; transition: none; }
+body:not(.video) #v { display: none; }
+body.image #img { display: block; }
+body.audio #art { display: flex; }
+#art { display: none; flex-direction: column; align-items: center; gap: 18px; color: var(--sub); }
+#art svg { width: 96px; height: 96px; stroke-width: 1.2; color: var(--accent-2); }
+#art b { font-size: 18px; color: #e8ecf6; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---- words */
+#text { display: none; position: absolute; inset: 0; overflow: auto; background: var(--bg); color: var(--text); --size: 13px; }
+body.text #text { display: block; }
+#text .page { display: flex; min-width: 100%; width: max-content; padding: 14px 0 24px; }
+#text pre { margin: 0; font: var(--size)/1.6 Consolas, "Cascadia Mono", monospace; tab-size: 4; }
+#nums { position: sticky; left: 0; padding: 0 12px 0 16px; text-align: right; color: var(--sub); opacity: .65; background: var(--bg); user-select: none; }
+#code { flex: 1; padding: 0 24px 0 12px; white-space: pre; user-select: text; cursor: text; }
+#text.wrap .page { width: auto; }
+#text.wrap #code { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; padding-left: 22px; }
+#text.wrap #nums { display: none; }
+#cut { display: none; position: sticky; bottom: 0; left: 0; padding: 8px 18px; font-size: 12.5px; color: var(--sub); background: var(--bg); border-top: 1px solid #8884; }
+
+/* ---- a file with no view of its own */
+#card { display: none; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 24px; max-width: 560px; color: var(--text); }
+body.other #card { display: flex; }
+#sheet { width: 88px; height: 106px; }
+#sheet rect, #sheet text { stroke: none; }
+#cardname { font-size: 17px; font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+#cardinfo, #cardwhy { font-size: 12.5px; color: var(--sub); }
+#cardbtns { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; justify-content: center; }
+#cardbtns button { height: 36px; min-width: 148px; padding: 0 16px; border-radius: 8px; font-size: 13px; font-weight: 600; border: 1px solid #8886; color: var(--text); background: transparent; }
+#cardbtns button:hover { background: #8882; }
+#cardbtns button.main { border-color: transparent; background: var(--grad); color: var(--on-accent); }
+
+#msg { position: fixed; inset: 0 0 72px 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--sub); padding: 30px; pointer-events: none; }
+#msg.on { display: flex; }
+#big { position: fixed; left: 50%; top: calc(50% - 36px); width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: #000a; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; }
+#big svg { width: 34px; height: 34px; color: #fff; fill: #fff; stroke: none; }
+#big.pop { animation: bigpop .5s var(--ease); }
+@keyframes bigpop { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.35); } }
+
+/* ---- controls */
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 72px; padding: 8px 16px 10px; background: linear-gradient(transparent, #000d 35%); display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; transition: opacity .25s, transform .25s; color: #e8ecf6; }
+body.text #bar, body.other #bar { background: var(--bg); border-top: 1px solid #8883; color: var(--text); height: 52px; }
+body.text #stage, body.other #stage { bottom: 52px; }
+body.full.text #stage, body.full.other #stage { bottom: 52px; }
+#seekrow { display: flex; align-items: center; gap: 10px; }
+#time, #dur { font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; min-width: 42px; }
+#dur { text-align: right; }
+#seek { flex: 1; }
+input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-2) var(--p, 0%), #ffffff30 var(--p, 0%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #0006; }
+#row { display: flex; align-items: center; gap: 2px; }
+#row .icon { width: 34px; height: 34px; color: inherit; border-radius: 8px; }
+#row .icon.on { color: var(--accent-2); }
+#row #play { width: 40px; height: 36px; }
+#row #play svg { width: 22px; height: 22px; }
+#back svg, #ahead svg { width: 24px; height: 24px; }
+#row .icon text { font: 700 8px Segoe UI, sans-serif; fill: currentColor; stroke: none; }
+#row .sp { flex: 1; }
+#vol { width: 84px; }
+.chip { height: 28px; min-width: 36px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: inherit; background: #8883; margin-left: 4px; white-space: nowrap; }
+.chip:hover { background: #8885; }
+.chip.on { background: var(--accent-soft); color: var(--accent-2); }
+#name { font-size: 12px; opacity: .75; min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 8px; }
+#hint { position: fixed; top: 14px; right: 16px; padding: 7px 12px; border-radius: 9px; background: #000b; color: #fff; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+#hint.on { opacity: 1; }
+#drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; color: #fff; font-size: 20px; z-index: 9; pointer-events: none; }
+#drop.on { display: flex; }
+body:not(.video):not(.audio) .mediaonly, body:not(.video) .vonly, body:not(.image) .ionly, body:not(.text) .tonly, body:not(.video):not(.image) .picture, body.other #full { display: none !important; }
+@media (max-width: 620px) { #name, #vol, .picture { display: none !important; } }
+</style></head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="sharpen" color-interpolation-filters="sRGB"><feConvolveMatrix id="kern" order="3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter></svg>
+<div id="stage">
+  <video id="v" playsinline preload="auto"></video>
+  <img id="img" alt="">
+  <div id="art"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><b id="artname"></b></div>
+  <div id="text" class="wrap"><div class="page"><pre id="nums"></pre><pre id="code"></pre></div><div id="cut"></div></div>
+  <div id="card">
+    <svg id="sheet" viewBox="0 0 40 48" aria-hidden="true"><path d="M6 2h20l10 10v32a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M26 2v10h10" fill="none" stroke="currentColor" stroke-width="1.6"/><rect id="tagbox" x="8" y="28" width="24" height="11" rx="2" fill="#5b6472"/><text id="tag" x="20" y="36" text-anchor="middle" fill="#fff" font-size="7" font-weight="700" font-family="Segoe UI, sans-serif">FILE</text></svg>
+    <div id="cardname"></div>
+    <div id="cardinfo"></div>
+    <div id="cardwhy"></div>
+    <div id="cardbtns"><button class="main" id="openapp">Open in its app</button><button id="showin">Show in folder</button></div>
+  </div>
+</div>
+<div id="msg"></div>
+<div id="big"><svg viewBox="0 0 24 24" id="bigicon"><path d="M7 4l13 8-13 8z"/></svg></div>
+<div id="hint"></div>
+<div id="drop">Drop to open</div>
+<div id="bar">
+  <div id="seekrow" class="mediaonly"><span id="time">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"><span id="dur">0:00</span></div>
+  <div id="row">
+    <button class="icon" id="prev" title="Previous (P)" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
+    <button class="icon mediaonly" id="back" title="Back 10 seconds (J)" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M5 3v4h4"/><text x="12" y="15" text-anchor="middle">10</text></svg></button>
+    <button class="icon mediaonly" id="play" title="Play or pause (Space)" aria-label="Play or pause"></button>
+    <button class="icon mediaonly" id="ahead" title="Forward 10 seconds (L)" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.600-5.900M19 3v4h-4"/><text x="12" y="15" text-anchor="middle">10</text></svg></button>
+    <button class="icon" id="next" title="Next (N)" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
+    <button class="icon mediaonly" id="mute" title="Mute (M)" aria-label="Mute"></button>
+    <input class="mediaonly" id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <span id="name"></span>
+    <span class="sp"></span>
+    <button class="chip mediaonly" id="speed" title="Speed ( [ and ] )">1×</button>
+    <button class="icon mediaonly" id="loop" title="Repeat (R)" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg></button>
+    <button class="chip ionly" id="zout" title="Smaller (-)">−</button><button class="chip ionly" id="fit" title="Fit to window (0)">Fit</button><button class="chip ionly" id="zin" title="Bigger (+)">+</button>
+    <button class="icon ionly" id="rot" title="Turn (T)" aria-label="Turn"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.400-5.700M20 4v4h-4"/></svg></button>
+    <button class="chip tonly" id="smaller" title="Smaller words (-)">A−</button><button class="chip tonly" id="larger" title="Larger words (+)">A+</button>
+    <button class="chip tonly on" id="wrap" title="Wrap long lines (W)">Wrap</button>
+    <button class="chip tonly" id="copy" title="Copy everything shown">Copy all</button>
+    <button class="chip picture" id="clarity" title="Make it sharper (C)">Clarity: Off</button>
+    <button class="icon vonly" id="pip" title="Picture in picture (I)" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/></svg></button>
+    <button class="icon" id="full" title="Full screen (F)" aria-label="Full screen"></button>
+  </div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const v = $('v'), img = $('img');
+const PLAY = '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4l13 8-13 8z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+const SOUND = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM16.500 8.500a5 5 0 0 1 0 7M19 6a8.500 8.500 0 0 1 0 12"/></svg>';
+const MUTED = '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/></svg>';
+const GROW = '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const SHRINK = '<svg viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+/* The most of a text file that is read into the page. */
+const WORDS = 2 * 1024 * 1024;
+
+/* ---- what was chosen: a list of { t: secret, n: name, k: video | audio | image | text | other, s: bytes, o: has an app } */
+let list = [], at = 0;
+try { list = JSON.parse(new URLSearchParams(location.search).get('l') || '[]').filter((x) => x && /^[0-9a-f]{32}$/.test(x.t) && ['video', 'audio', 'image', 'text', 'other'].includes(x.k)); } catch (e) {}
+
+const fmt = (s) => { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const sizeText = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]; };
+let hintTimer = 0;
+const hint = (t) => { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.remove('on'), 1300); };
+const paint = (el) => { const max = +el.max || 100; el.style.setProperty('--p', (100 * el.value / max) + '%'); };
+const media = () => document.body.classList.contains('video') || document.body.classList.contains('audio');
+const is = (k) => document.body.classList.contains(k);
+const kind = (k) => { document.body.classList.remove('video', 'audio', 'image', 'text', 'other', 'chromeless'); if (k) document.body.classList.add(k); };
+
+/* ---- clarity: sharpens what is shown (a small filter drawn by the graphics card where it can) */
+const LEVELS = [['Off', 0], ['Soft', 0.25], ['Sharp', 0.55], ['Ultra', 1]];
+let level = 0;
+try { level = Math.min(3, Math.max(0, +localStorage.getItem('clarity') || 0)); } catch (e) {}
+const sharpen = () => {
+  const a = LEVELS[level][1];
+  $('kern').setAttribute('kernelMatrix', [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0].map((n) => +n.toFixed(3)).join(' '));
+  const css = level ? 'url(#sharpen) contrast(' + (1 + 0.03 * level) + ') saturate(' + (1 + 0.04 * level) + ')' : 'none';
+  v.style.filter = css; img.style.filter = css;
+  $('clarity').textContent = 'Clarity: ' + LEVELS[level][0];
+  $('clarity').classList.toggle('on', level > 0);
+};
+const cycleClarity = () => { level = (level + 1) % LEVELS.length; try { localStorage.setItem('clarity', level); } catch (e) {} sharpen(); hint('Clarity: ' + LEVELS[level][0]); };
+
+/* ---- the card: a file with no view, or one that could not be shown */
+const COLOURS = { pdf: '#c62828', doc: '#1f5fbf', docx: '#1f5fbf', xls: '#1e7a46', xlsx: '#1e7a46', ppt: '#c2541b', pptx: '#c2541b', zip: '#8a6d1d', '7z': '#8a6d1d', rar: '#8a6d1d', exe: '#4a5568', msi: '#4a5568' };
+const card = (x, why) => {
+  const ext = (x.n.includes('.') ? x.n.split('.').pop() : '').toLowerCase();
+  v.pause(); v.removeAttribute('src'); kind('other');
+  $('tag').textContent = (ext.slice(0, 5) || 'file').toUpperCase();
+  $('tagbox').setAttribute('fill', COLOURS[ext] || '#5b6472');
+  $('cardname').textContent = x.n;
+  $('cardinfo').textContent = (ext ? ext.toUpperCase() + ' file' : 'File') + ' · ' + sizeText(+x.s || 0);
+  $('cardwhy').textContent = why || '';
+  $('openapp').style.display = x.o ? '' : 'none';
+};
+const tell = (cmd) => { if (list[at] && window.ipc) window.ipc.postMessage(JSON.stringify({ cmd, t: list[at].t })); };
+$('openapp').addEventListener('click', () => tell('file-open'));
+$('showin').addEventListener('click', () => tell('file-show'));
+
+/* ---- words */
+let wrap = true, size = 13;
+const words = async (x, i) => {
+  $('nums').textContent = ''; $('code').textContent = ''; $('cut').style.display = 'none';
+  try {
+    const answer = await fetch('/file/' + x.t, { headers: { Range: 'bytes=0-' + (WORDS - 1) } });
+    /* An empty file has no first byte to ask for, and is answered whole. */
+    if (!answer.ok) throw new Error(answer.status);
+    const bytes = new Uint8Array(await answer.arrayBuffer());
+    if (i !== at) return;
+    const wide = bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf-16le' : bytes[0] === 0xfe && bytes[1] === 0xff ? 'utf-16be' : 'utf-8';
+    const text = new TextDecoder(wide).decode(bytes).replace(/\r\n?/g, '\n');
+    const lines = text.split('\n').length;
+    $('code').textContent = text;
+    $('nums').textContent = lines <= 60000 ? Array.from({ length: lines }, (_, n) => n + 1).join('\n') : '';
+    if ((+x.s || 0) > bytes.length) { $('cut').textContent = 'Showing the first ' + sizeText(bytes.length) + ' of ' + sizeText(+x.s) + '.'; $('cut').style.display = 'block'; }
+    $('text').scrollTo(0, 0);
+  } catch (e) { if (i === at) card(x, 'This file could not be read. It may have been moved or deleted.'); }
+};
+const setWrap = (on) => { wrap = on; $('text').classList.toggle('wrap', on); $('wrap').classList.toggle('on', on); };
+const setSize = (n) => { size = Math.min(28, Math.max(9, n)); $('text').style.setProperty('--size', size + 'px'); hint('Text size ' + size); };
+$('wrap').addEventListener('click', () => setWrap(!wrap));
+$('smaller').addEventListener('click', () => setSize(size - 1));
+$('larger').addEventListener('click', () => setSize(size + 1));
+$('copy').addEventListener('click', () => { navigator.clipboard.writeText($('code').textContent).then(() => hint('Copied'), () => hint('Could not copy')); });
+
+/* ---- showing one file */
+let zoom = 1, turn = 0, panX = 0, panY = 0;
+const place = () => { img.style.transform = 'translate(' + panX + 'px,' + panY + 'px) rotate(' + turn + 'deg) scale(' + zoom + ')'; };
+const say = (t) => { $('msg').textContent = t || ''; $('msg').classList.toggle('on', !!t); };
+const show = (i) => {
+  if (!list.length) { say('Drop a file here, or press Ctrl+O.'); return; }
+  at = (i + list.length) % list.length;
+  const x = list[at];
+  say(''); v.pause(); v.removeAttribute('src'); img.removeAttribute('src');
+  kind(x.k);
+  document.title = x.n; $('name').textContent = x.n + (list.length > 1 ? '  (' + (at + 1) + ' of ' + list.length + ')' : ''); $('artname').textContent = x.n;
+  zoom = 1; turn = 0; panX = 0; panY = 0; place();
+  $('prev').style.display = $('next').style.display = list.length > 1 ? '' : 'none';
+  if (x.k === 'image') { img.src = '/file/' + x.t; return; }
+  if (x.k === 'text') { /* Writing wraps; code keeps its lines and shows their numbers. */ setWrap(/\.(txt|md|markdown|log|nfo|srt|vtt)$/i.test(x.n) || !x.n.includes('.')); words(x, at); return; }
+  if (x.k === 'other') { card(x, x.o ? '' : 'Thoren does not open this kind of file. You can see where it is.'); return; }
+  v.src = '/file/' + x.t; v.load();
+  v.play().catch(() => {});
+};
+v.addEventListener('error', () => { if (v.getAttribute('src') && list[at]) card(list[at], 'This file cannot be played here. Its format is not supported.'); });
+img.addEventListener('error', () => { if (img.getAttribute('src') && list[at]) card(list[at], 'This picture cannot be shown. Its format is not supported.'); });
+
+/* ---- controls */
+$('play').innerHTML = PLAY; $('mute').innerHTML = SOUND; $('full').innerHTML = GROW;
+const toggle = () => { if (!media()) return; if (v.paused) { v.play().catch(() => {}); blink(false); } else { v.pause(); blink(true); } };
+const blink = (paused) => { $('bigicon').innerHTML = paused ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; $('big').classList.remove('pop'); void $('big').offsetWidth; $('big').classList.add('pop'); };
+const skip = (s) => { if (media() && v.duration) { v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + s)); hint((s > 0 ? '+' : '') + s + ' s'); } };
+v.addEventListener('play', () => { $('play').innerHTML = PAUSE; });
+v.addEventListener('pause', () => { $('play').innerHTML = PLAY; wake(); });
+v.addEventListener('ended', () => { if (list.length > 1 && !v.loop && ['video', 'audio'].includes(list[(at + 1) % list.length].k)) show(at + 1); });
+let seeking = false;
+v.addEventListener('timeupdate', () => { if (!seeking && v.duration) { $('seek').value = 1000 * v.currentTime / v.duration; paint($('seek')); } $('time').textContent = fmt(v.currentTime); });
+v.addEventListener('loadedmetadata', () => { $('dur').textContent = fmt(v.duration); });
+$('seek').addEventListener('input', () => { seeking = true; paint($('seek')); if (v.duration) $('time').textContent = fmt(v.duration * $('seek').value / 1000); });
+$('seek').addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * $('seek').value / 1000; seeking = false; });
+const volume = (n) => { v.volume = Math.min(1, Math.max(0, n)); v.muted = v.volume === 0; $('vol').value = v.volume * 100; paint($('vol')); $('mute').innerHTML = v.muted ? MUTED : SOUND; };
+$('vol').addEventListener('input', () => volume($('vol').value / 100));
+$('mute').addEventListener('click', () => { v.muted = !v.muted; $('mute').innerHTML = v.muted ? MUTED : SOUND; hint(v.muted ? 'Muted' : 'Sound on'); });
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const speed = (step) => { const i = Math.min(SPEEDS.length - 1, Math.max(0, SPEEDS.indexOf(v.playbackRate) + step)); v.playbackRate = SPEEDS[i]; $('speed').textContent = SPEEDS[i] + '×'; hint('Speed ' + SPEEDS[i] + '×'); };
+$('speed').addEventListener('click', () => { const i = SPEEDS.indexOf(v.playbackRate); v.playbackRate = SPEEDS[(i + 1) % SPEEDS.length]; $('speed').textContent = v.playbackRate + '×'; });
+$('loop').addEventListener('click', () => { v.loop = !v.loop; $('loop').classList.toggle('on', v.loop); hint(v.loop ? 'Repeat on' : 'Repeat off'); });
+$('play').addEventListener('click', toggle);
+$('back').addEventListener('click', () => skip(-10));
+$('ahead').addEventListener('click', () => skip(10));
+$('prev').addEventListener('click', () => show(at - 1));
+$('next').addEventListener('click', () => show(at + 1));
+$('clarity').addEventListener('click', cycleClarity);
+$('pip').addEventListener('click', () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {}); });
+
+/* ---- full screen: the whole page asks, and the browser gives it the whole monitor */
+const full = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); };
+document.addEventListener('fullscreenchange', () => {
+  const on = !!document.fullscreenElement;
+  document.body.classList.toggle('full', on);
+  $('full').innerHTML = on ? SHRINK : GROW;
+  $('full').title = on ? 'Leave full screen (Esc)' : 'Full screen (F)';
+  wake();
+});
+const picture = (t) => t === v || t === img || t === $('stage');
+$('full').addEventListener('click', full);
+$('stage').addEventListener('dblclick', (e) => { if (picture(e.target)) full(); });
+$('stage').addEventListener('click', (e) => { if (e.target === v || (e.target === $('stage') && media())) toggle(); });
+/* A button that was clicked gives the keys back, so Space plays and pauses and does not press it again. */
+addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#bar button'); if (b) b.blur(); });
+
+/* ---- pictures: wheel zoom, drag to move */
+const zoomBy = (f) => { zoom = Math.min(12, Math.max(0.1, zoom * f)); place(); };
+$('zin').addEventListener('click', () => zoomBy(1.25)); $('zout').addEventListener('click', () => zoomBy(0.8));
+$('fit').addEventListener('click', () => { zoom = 1; panX = panY = 0; place(); });
+$('rot').addEventListener('click', () => { turn = (turn + 90) % 360; place(); });
+$('stage').addEventListener('wheel', (e) => { if (is('image')) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); } }, { passive: false });
+let drag = null;
+img.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - panX, y: e.clientY - panY }; img.classList.add('grab'); img.setPointerCapture(e.pointerId); });
+img.addEventListener('pointermove', (e) => { if (drag) { panX = e.clientX - drag.x; panY = e.clientY - drag.y; place(); } });
+img.addEventListener('pointerup', () => { drag = null; img.classList.remove('grab'); });
+
+/* ---- keys */
+addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey) return;
+  const image = is('image'), k = e.key.toLowerCase();
+  if (k === 'f' && !is('other')) full();
+  else if (k === 'n') show(at + 1);
+  else if (k === 'p') show(at - 1);
+  /* Words keep the arrows, Space and Page keys for scrolling. */
+  else if (is('text')) { if (k === 'w') setWrap(!wrap); else if (k === '+' || k === '=') setSize(size + 1); else if (k === '-') setSize(size - 1); else return; }
+  else if (is('other')) return;
+  else if (image) {
+    if (k === 'arrowright') show(at + 1);
+    else if (k === 'arrowleft') show(at - 1);
+    else if (k === '+' || k === '=') zoomBy(1.25);
+    else if (k === '-') zoomBy(0.8);
+    else if (k === '0') $('fit').click();
+    else if (k === 'r' || k === 't') $('rot').click();
+    else if (k === 'c') cycleClarity();
+    else return;
+  }
+  else if (k === ' ' || k === 'k') toggle();
+  else if (k === 'arrowright') skip(5);
+  else if (k === 'arrowleft') skip(-5);
+  else if (k === 'l') skip(10);
+  else if (k === 'j') skip(-10);
+  else if (k === 'arrowup') { volume(v.volume + 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'arrowdown') { volume(v.volume - 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'm') $('mute').click();
+  else if (k === 'c') cycleClarity();
+  else if (k === 'r') $('loop').click();
+  else if (k === 'i') $('pip').click();
+  else if (k === ']') speed(1);
+  else if (k === '[') speed(-1);
+  else if (/^[0-9]$/.test(k) && v.duration) v.currentTime = v.duration * (+k) / 10;
+  else return;
+  e.preventDefault();
+});
+
+/* ---- controls hide while a video plays and the pointer rests */
+let idle = 0;
+function wake() { document.body.classList.remove('chromeless'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && is('video')) document.body.classList.add('chromeless'); }, 2600); }
+addEventListener('pointermove', wake); addEventListener('keydown', wake); addEventListener('pointerdown', wake);
+
+/* ---- another file dropped on the viewer: letting the drop through opens it here */
+addEventListener('dragover', (e) => { if (e.dataTransfer && e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('drop').classList.add('on'); } });
+addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('on'); });
+addEventListener('drop', () => $('drop').classList.remove('on'));
+
+sharpen(); volume(1); show(0); wake();
+</script>
+</body></html>

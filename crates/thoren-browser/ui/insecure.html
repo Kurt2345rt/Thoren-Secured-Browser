@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>No secure connection</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { overflow: auto; }
+.problem .sign { color: var(--amber); }
+</style></head>
+<body class="problem">
+<main>
+  <svg class="sign" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 7.500-2"/></svg>
+  <h1>This site has no secure connection</h1>
+  <p>Thoren tried the secure (HTTPS) version of <b id="host"></b>, but there isn't one. Anyone on the same network could see or change what you send and receive.</p>
+  <p>Don't sign in or enter personal details on this site.</p>
+  <div class="actions"><button class="btn primary" id="back">Go back</button><button class="btn" id="go">Continue to the site</button></div>
+</main>
+<script>
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const u = new URLSearchParams(location.search).get('u') || '';
+let host = u; try { host = new URL(u).host; } catch (e) {}
+document.getElementById('host').textContent = host;
+// Right behind this page is the secure load that failed, so going back means two steps.
+document.getElementById('back').onclick = () => history.length > 2 ? history.go(-2) : post({ cmd: 'goback', fresh: true });
+document.getElementById('go').onclick = () => post({ cmd: 'proceed', url: u });
+</script>
+</body></html>

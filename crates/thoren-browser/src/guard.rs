@@ -1,0 +1,1035 @@
+//! Pop-up blocking, Redirect Guard, the click-trap remover and the other helpers that run in pages.
+//!
+//! On every site, a page may open another site's window only for a link you clicked, or to sign in
+//! or pay. Redirect Guard also stops pages from sending the tab you are on to advertising: to the
+//! networks and addresses the block lists name, to addresses that look like ad tracking, or right
+//! after opening a window. On a "guarded" site (one seen using a redirect network, or one you
+//! chose) it holds anything that leaves the site until you say so.
+//!
+//! The click-trap remover deletes invisible layers laid over a page to turn any click into an ad.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, RwLock};
+use std::time::{Duration, Instant};
+
+use thoren_core::web;
+use serde_json::{json, Value};
+use crate::Proxy;
+use thoren_engine::View;
+
+use crate::shields::{self, Shared};
+use crate::{filters, item, pages, sep, store, App, Ev, NavShared};
+
+/// Networks that make their money from pop-unders and forced redirects.
+pub const REDIRECT_NETWORKS: &[&str] = &[
+    "popads.net", "popcash.net", "popmyads.com", "propellerads.com", "propellerclick.com", "monetag.com", "onclickads.net",
+    "onclickalgo.com", "adsterra.com", "hilltopads.net", "clickadu.com", "admaven.com", "ad-maven.com", "adcash.com",
+    "exoclick.com", "exosrv.com", "juicyads.com", "trafficstars.com", "trafficjunky.net",
+    "evadav.com", "clickaine.com", "galaksion.com", "pushub.net", "highperformanceformat.com", "profitablecpmratenetwork.com", "effectiveratecpm.com",
+    "bidvertiser.com", "yllix.com", "popunder.net", "adsco.re",
+];
+
+pub fn is_redirect_network(host: &str) -> bool {
+    REDIRECT_NETWORKS.iter().any(|n| web::is_within(host, n))
+}
+
+/// The site a host name belongs to. A numeric address is a site of its own.
+pub fn site_of_host(host: &str) -> String {
+    if host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_ok() {
+        host.to_string()
+    } else {
+        web::registrable(host)
+    }
+}
+
+/// The site an address belongs to ("a.news.example.com" belongs to "example.com").
+pub fn site(url: &str) -> String {
+    site_of_host(&shields::host_of(url))
+}
+
+/// Where people are sent to sign in, pay or share. A page may open these without a link.
+const SIGN_IN: &[&str] = &[
+    "accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com", "login.windows.net", "facebook.com",
+    "github.com", "gitlab.com", "paypal.com", "stripe.com", "okta.com", "auth0.com", "discord.com", "twitter.com", "x.com",
+    "linkedin.com", "id.twitch.tv", "steamcommunity.com", "login.yahoo.com", "slack.com", "adyen.com", "braintreegateway.com",
+    "razorpay.com", "klarna.com", "reddit.com", "pinterest.com", "wa.me", "whatsapp.com", "t.me", "telegram.me",
+];
+
+fn is_sign_in(to: &str, host: &str) -> bool {
+    let path = url::Url::parse(to).map(|u| u.path().to_ascii_lowercase()).unwrap_or_default();
+    SIGN_IN.iter().any(|s| web::is_within(host, s))
+        || ["accounts.", "login.", "auth.", "sso.", "pay.", "checkout."].iter().any(|p| host.starts_with(p))
+        || ["/oauth", "/authorize", "/__/auth/"].iter().any(|p| path.contains(p))
+}
+
+/// Hosts that only ever sign people in. A page there that sends the person back to the site they came
+/// from is finishing the sign-in, not advertising.
+fn is_identity(host: &str) -> bool {
+    ["accounts.google.com", "accounts.youtube.com", "login.microsoftonline.com", "login.live.com", "login.windows.net", "appleid.apple.com", "id.twitch.tv"].iter().any(|s| web::is_within(host, s))
+        || ["accounts.", "login.", "auth.", "sso.", "signin.", "id."].iter().any(|p| host.starts_with(p))
+}
+
+/// What the address of a sign-in step looks like: who asks, where the answer goes, or the answer.
+fn oauth_marks(to: &str) -> bool {
+    let Ok(u) = url::Url::parse(to) else { return false };
+    let keys: Vec<String> = u.query_pairs().map(|(k, _)| k.to_ascii_lowercase()).collect();
+    let has = |k: &str| keys.iter().any(|x| x == k);
+    has("client_id") || has("redirect_uri") || has("response_type") || has("access_token") || has("id_token") || (has("code") && has("state")) || u.fragment().is_some_and(|f| f.contains("access_token=") || f.contains("id_token="))
+}
+
+/// Is the address one that is there to advertise?
+fn is_ad_destination(from: &str, to: &str, host: &str) -> bool {
+    is_redirect_network(host) || filters::is_popup_host(host) || filters::blocks(to, from, "document")
+}
+
+/// Marks that only advertising puts in an address. A window with one is stopped even from a click:
+/// the click was most likely on a fake button.
+fn has_ad_marks(to: &str) -> bool {
+    let Ok(u) = url::Url::parse(to) else { return false };
+    let rest = format!("{}?{}", u.path(), u.query().unwrap_or("")).to_ascii_lowercase();
+    ["zoneid=", "zone_id=", "popunder", "/afu.php", "/apu.php", "smartlink"].iter().any(|m| rest.contains(m))
+}
+
+/// Marks of ad tracking in an address, and endings that advertisers buy by the thousand.
+fn looks_like_ad(to: &str) -> bool {
+    let Ok(u) = url::Url::parse(to) else { return false };
+    let rest = format!("{}?{}", u.path(), u.query().unwrap_or("")).to_ascii_lowercase();
+    let ending = u.host_str().and_then(|h| h.rsplit('.').next()).unwrap_or("");
+    ["zoneid=", "zone_id=", "clickid=", "popunder", "/afu.php", "/apu.php", "smartlink"].iter().any(|m| rest.contains(m))
+        || ["xyz", "top", "click", "icu", "buzz", "monster", "cfd", "sbs", "quest", "rest"].contains(&ending)
+}
+
+/// How a page is trying to go somewhere.
+#[derive(Clone, Copy, Default)]
+pub struct Move {
+    /// In a new window or tab, rather than the one it is in.
+    pub new_window: bool,
+    /// A window with a size of its own (sign-in pages use these).
+    pub sized: bool,
+    /// The user clicked a link, or sent a form, that leads to that site.
+    pub clicked: bool,
+    /// The page opened a window a moment ago.
+    pub just_opened: bool,
+}
+
+#[derive(Default)]
+pub struct Guard {
+    /// Redirect Guard.
+    pub enabled: AtomicBool,
+    /// Pop-up ad blocking.
+    pub popups: AtomicBool,
+    /// Sites the user chose to always guard.
+    pub always: RwLock<HashSet<String>>,
+    /// Sites where the user allowed redirects and pop-ups.
+    pub never: RwLock<HashSet<String>>,
+    /// Sites seen using a redirect network since the browser started.
+    pub found: RwLock<HashSet<String>>,
+}
+
+impl Guard {
+    /// True when nothing may leave this site without the user's word.
+    pub fn guards(&self, site: &str) -> bool {
+        self.enabled.load(Ordering::Relaxed)
+            && !self.never.read().unwrap().contains(site)
+            && (self.always.read().unwrap().contains(site) || self.found.read().unwrap().contains(site))
+    }
+
+    /// Should the page at `from` be stopped from going to `to`?
+    pub fn stops(&self, from: &str, to: &str, how: Move) -> bool {
+        let redirects = self.enabled.load(Ordering::Relaxed);
+        let popups = how.new_window && self.popups.load(Ordering::Relaxed);
+        if !(redirects || popups) || !store::is_web_url(from) || pages::is_internal(from) || pages::is_internal(to) {
+            return false;
+        }
+        let here = site(from);
+        if self.never.read().unwrap().contains(&here) {
+            return false;
+        }
+        let there = shields::host_of(to);
+        if there.is_empty() {
+            // Pop-unders often open an empty window first and send it somewhere afterwards.
+            let blank = to.is_empty() || to.starts_with("about:blank");
+            return blank && how.new_window && (self.guards(&here) || (popups && !how.clicked && !how.sized));
+        }
+        if site_of_host(&there) == here {
+            return false;
+        }
+        if is_ad_destination(from, to, &there) {
+            if redirects {
+                self.found.write().unwrap().insert(here);
+            }
+            return true;
+        }
+        let sign_in = is_sign_in(to, &there) || oauth_marks(to) || is_identity(&shields::host_of(from));
+        // A new window is also checked against the lists' pop-up rules and for marks of advertising,
+        // even after a click: a fake play or download button is how most of them are opened.
+        if popups && !sign_in && (has_ad_marks(to) || filters::is_popup(to, from)) {
+            return true;
+        }
+        if self.guards(&here) {
+            // A site the user chose lets nothing out; one we noticed may still sign you in.
+            return !sign_in || self.always.read().unwrap().contains(&here);
+        }
+        if sign_in || how.clicked {
+            return false;
+        }
+        popups || (redirects && !how.new_window && (how.just_opened || looks_like_ad(to)))
+    }
+}
+
+// ---------------------------------------------------------------- where each tab is
+
+/// What the navigation handlers need to know about the tabs.
+#[derive(Default)]
+pub struct Paths {
+    /// The address the browser itself is about to load (address bar, bookmark, button).
+    asked: Mutex<HashMap<u32, String>>,
+    /// The navigation that came from such a request; its server redirects are followed too.
+    trusted: Mutex<HashMap<u32, u64>>,
+    /// The page each tab shows now.
+    shown: Mutex<HashMap<u32, String>>,
+    /// Tabs a page opened that have not shown anything yet.
+    openers: Mutex<HashMap<u32, Opener>>,
+    /// Links the user just clicked in each tab: (the site, until when it counts).
+    clicks: Mutex<HashMap<u32, Vec<(String, Instant)>>>,
+    /// The navigation that came from such a click; its server redirects count too.
+    followed: Mutex<HashMap<u32, u64>>,
+    /// When each tab's page last opened a window.
+    opened: Mutex<HashMap<u32, Instant>>,
+    /// When you last clicked or pressed a key in each tab: a download that starts without one of
+    /// these a moment before was not asked for.
+    gestures: Mutex<HashMap<u32, Instant>>,
+}
+
+#[derive(Clone)]
+struct Opener {
+    tab: u32,
+    page: String,
+    clicked: bool,
+}
+
+/// How long a click counts, and how long a choice from the right-click menu does.
+const CLICK: Duration = Duration::from_secs(5);
+const MENU_CLICK: Duration = Duration::from_secs(60);
+const JUST_OPENED: Duration = Duration::from_secs(3);
+
+fn normal(u: &str) -> String {
+    url::Url::parse(u).map(|u| u.to_string()).unwrap_or_else(|_| u.to_string())
+}
+
+impl Paths {
+    pub fn ask(&self, id: u32, url: &str) {
+        self.asked.lock().unwrap().insert(id, normal(url));
+        self.gesture(id);
+    }
+
+    /// You clicked or pressed a key in this tab, or the browser itself loaded something in it.
+    pub fn gesture(&self, id: u32) {
+        self.gestures.lock().unwrap().insert(id, Instant::now());
+    }
+
+    /// Did you do something in this tab within the last within?
+    pub fn acted_within(&self, id: u32, within: Duration) -> bool {
+        self.gestures.lock().unwrap().get(&id).is_some_and(|t| t.elapsed() < within)
+    }
+
+    pub fn opened_by(&self, id: u32, opener: u32, url: &str) {
+        let from = Opener { tab: opener, page: self.source(opener), clicked: self.was_clicked(opener, url) };
+        self.openers.lock().unwrap().insert(id, from);
+    }
+
+    pub fn opener(&self, id: u32) -> Option<u32> {
+        self.openers.lock().unwrap().get(&id).map(|o| o.tab)
+    }
+
+    /// The user clicked a link to `url` in this tab (`menu`: opened its right-click menu).
+    pub fn click(&self, id: u32, url: &str, menu: bool) {
+        let there = site(url);
+        if there.is_empty() {
+            return;
+        }
+        self.gesture(id);
+        let now = Instant::now();
+        let mut clicks = self.clicks.lock().unwrap();
+        let list = clicks.entry(id).or_default();
+        list.retain(|(_, until)| *until > now);
+        if list.len() >= 8 {
+            list.remove(0);
+        }
+        list.push((there, now + if menu { MENU_CLICK } else { CLICK }));
+    }
+
+    pub fn was_clicked(&self, id: u32, to: &str) -> bool {
+        let there = site(to);
+        let now = Instant::now();
+        self.clicks.lock().unwrap().get(&id).is_some_and(|l| l.iter().any(|(s, until)| *s == there && *until > now))
+    }
+
+    /// A page asked for a window.
+    pub fn opening(&self, id: u32) {
+        self.opened.lock().unwrap().insert(id, Instant::now());
+    }
+
+    /// How a navigation of this tab came about.
+    fn how(&self, id: u32, to: &str, navigation: u64, redirected: bool) -> Move {
+        // The first page of a tab another page opened is still that page's pop-up.
+        if let Some(o) = self.openers.lock().unwrap().get(&id) {
+            return Move { new_window: true, clicked: o.clicked, ..Default::default() };
+        }
+        let direct = !redirected && self.was_clicked(id, to);
+        let mut followed = self.followed.lock().unwrap();
+        if direct {
+            followed.insert(id, navigation);
+        }
+        let clicked = direct || followed.get(&id) == Some(&navigation);
+        let just_opened = self.opened.lock().unwrap().get(&id).is_some_and(|t| t.elapsed() < JUST_OPENED);
+        Move { clicked, just_opened, ..Default::default() }
+    }
+
+    /// The page that is asking: the tab's own, or for a tab a page just opened, that page.
+    pub fn source(&self, id: u32) -> String {
+        let shown = self.shown.lock().unwrap().get(&id).cloned().filter(|u| store::is_web_url(u));
+        shown.or_else(|| self.openers.lock().unwrap().get(&id).map(|o| o.page.clone())).unwrap_or_default()
+    }
+
+    pub fn forget(&self, id: u32) {
+        self.asked.lock().unwrap().remove(&id);
+        self.trusted.lock().unwrap().remove(&id);
+        self.shown.lock().unwrap().remove(&id);
+        self.openers.lock().unwrap().remove(&id);
+        self.clicks.lock().unwrap().remove(&id);
+        self.followed.lock().unwrap().remove(&id);
+        self.opened.lock().unwrap().remove(&id);
+        self.gestures.lock().unwrap().remove(&id);
+    }
+
+    /// Did the browser itself start this navigation?
+    fn ours(&self, id: u32, to: &str, navigation: u64, redirected: bool) -> bool {
+        if !redirected {
+            let mut asked = self.asked.lock().unwrap();
+            if asked.get(&id).is_some_and(|u| *u == normal(to)) {
+                asked.remove(&id);
+                self.trusted.lock().unwrap().insert(id, navigation);
+                return true;
+            }
+        }
+        self.trusted.lock().unwrap().get(&id) == Some(&navigation)
+    }
+}
+
+/// The http:// addresses being tried as https://, one for each tab, so that a failure can offer the
+/// insecure version. Kept by navigation, because the page before can finish loading after the new
+/// one has started.
+#[derive(Default)]
+pub struct Upgrades(Mutex<HashMap<u32, Upgrade>>);
+
+struct Upgrade {
+    http: String,
+    https: String,
+    navigation: Option<u64>,
+}
+
+impl Upgrades {
+    /// An http:// address is about to be tried as https://. False when that very address is being
+    /// tried already and the site sent the tab back to it: trying again would go round for ever.
+    pub fn start(&self, id: u32, http: &str, https: &str) -> bool {
+        let mut all = self.0.lock().unwrap();
+        if all.get(&id).is_some_and(|u| u.navigation.is_some() && normal(&u.http) == normal(http)) {
+            all.remove(&id);
+            return false;
+        }
+        all.insert(id, Upgrade { http: http.to_string(), https: https.to_string(), navigation: None });
+        true
+    }
+
+    /// A navigation has started: remember its number if it is the one we asked for.
+    pub fn began(&self, id: u32, to: &str, navigation: u64) {
+        if let Some(u) = self.0.lock().unwrap().get_mut(&id) {
+            if u.navigation.is_none() && normal(&u.https) == normal(to) {
+                u.navigation = Some(navigation);
+            }
+        }
+    }
+
+    /// A navigation has ended. The http:// address to offer, when it was our try and it failed.
+    pub fn finished(&self, id: u32, navigation: u64, failed: bool) -> Option<String> {
+        let mut all = self.0.lock().unwrap();
+        if all.get(&id).is_none_or(|u| u.navigation != Some(navigation)) {
+            return None;
+        }
+        all.remove(&id).filter(|_| failed).map(|u| u.http)
+    }
+}
+
+/// Checks every top-level navigation of a tab: Redirect Guard first, then Site Watch and HTTPS.
+/// Must be attached before the tab loads its first page.
+pub fn watch_navigation(view: &View, id: u32, shared: Arc<Shared>, nav: Arc<NavShared>, proxy: Proxy) {
+    let (n1, n2) = (nav.clone(), nav);
+    let moved = proxy.clone();
+    view.on_navigation(move |_, going| {
+        let to = going.url.clone();
+        n1.upgrades.began(id, &to, going.id);
+        // Back, forward and reload only return to pages already visited.
+        let ours = n1.tabs.ours(id, &to, going.id, going.redirected) || going.history;
+        // A link with a detour in it (privacy.rs). Where it really leads is what gets judged.
+        // Tags are left on a server's own redirect: a site that adds them back would loop for ever.
+        let straight = if going.history {
+            None
+        } else {
+            shared.privacy.straight(&to).or_else(|| shared.privacy.untagged(&to).filter(|_| !going.redirected))
+        };
+        let stopped = !ours && {
+            let (from, how) = (n1.tabs.source(id), n1.tabs.how(id, &to, going.id, going.redirected));
+            shared.stops(&from, &to, how) || straight.as_ref().is_some_and(|real| shared.stops(&from, real, how))
+        };
+        if stopped {
+            let _ = proxy.send_event(Ev::RedirectBlocked(id, straight.unwrap_or(to)));
+            false
+        } else if !crate::nav_decide(id, straight.as_deref().unwrap_or(&to), &n1, &proxy) {
+            false
+        } else if let Some(real) = straight {
+            let _ = proxy.send_event(Ev::Load(id, real));
+            false
+        } else {
+            true
+        }
+    });
+    view.on_address(move |_, page| {
+        let _ = moved.send_event(Ev::Shown(id));
+        if store::is_web_url(page) {
+            n2.tabs.openers.lock().unwrap().remove(&id);
+        }
+        n2.tabs.shown.lock().unwrap().insert(id, page.to_string());
+    });
+}
+
+// ---------------------------------------------------------------- clicked links
+
+/// The secret of our own page scripts.
+pub fn token() -> &'static str {
+    TOKEN.as_str()
+}
+
+/// Known only to our own page script, so a page cannot claim that you clicked something.
+static TOKEN: LazyLock<String> = LazyLock::new(|| {
+    use std::hash::{BuildHasher, Hasher};
+    let part = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    format!("{:016x}{:016x}", part(), part())
+});
+
+/// If a message from a page reports a clicked link, notes it.
+pub fn link_message(nav: &NavShared, id: u32, message: &str) -> bool {
+    if !message.contains("\"link\"") && !message.contains("\"gesture\"") {
+        return false;
+    }
+    let Ok(v) = serde_json::from_str::<Value>(message) else { return false };
+    match v.get("cmd").and_then(Value::as_str) {
+        Some("link") => {}
+        // Sent by dlguard::SCRIPT for a real click or key press, with the secret only it knows.
+        Some("gesture") => {
+            if v.get("t").and_then(Value::as_str) == Some(TOKEN.as_str()) {
+                nav.tabs.gesture(id);
+            }
+            return true;
+        }
+        _ => return false,
+    }
+    if v.get("t").and_then(Value::as_str) == Some(TOKEN.as_str()) {
+        if let Some(u) = v.get("u").and_then(Value::as_str).filter(|u| store::is_web_url(u)) {
+            nav.tabs.click(id, u, v.get("menu").and_then(Value::as_bool).unwrap_or(false));
+        }
+    }
+    true
+}
+
+/// What frames of other sites tell the browser: links you clicked, and typing for the key sounds.
+pub fn watch_frames(view: &View, id: u32, nav: Arc<NavShared>, proxy: Proxy) {
+    view.on_frame_message(move |request| {
+        let message = request.into_body();
+        match crate::gaming::keys::message(&message) {
+            Some(kind) => {
+                let _ = proxy.send_event(Ev::Typed(kind));
+            }
+            None => {
+                link_message(&nav, id, &message);
+            }
+        }
+    });
+}
+
+// ---------------------------------------------------------------- what runs in pages
+
+const PAGE_JS: &str = r#"
+(() => {
+  if (window.__thorenGuard) return; window.__thorenGuard = true;
+  const up = location.ancestorOrigins;
+  let top = location.hostname;
+  try { if (up && up.length) top = new URL(up[up.length - 1]).hostname; } catch (e) {}
+  if (__THOREN_OFF__.includes(top) || /^thoren\.(newtab|settings|history|warning|insecure)$/.test(top)) return;
+  const traps = __THOREN_TRAPS__, ads = __THOREN_ADS__, token = '__THOREN_TOKEN__';
+  // A site where the user chose to see its ads: nothing is hidden or skipped there.
+  const adsOk = __THOREN_ADSOK__.some((h) => top === h || top.endsWith('.' + h));
+  if (adsOk && window.top === window) {
+    const kill = () => { const s = document.getElementById('__thoren_cosmetic'); if (s) s.remove(); };
+    kill();
+    new MutationObserver(kill).observe(document, { childList: true, subtree: true });
+    addEventListener('load', () => setTimeout(kill, 0));
+  }
+  // Taken before the page runs, so the page can neither read nor replace them.
+  const post = (() => {
+    const w = window.ipc, text = JSON.stringify, send = w && w.postMessage.bind(w);
+    return (m) => { try { send(text(m)); } catch (e) {} };
+  })();
+  const clickTraps = () => {
+  let strict = false;
+  window.__thorenStrict = () => { strict = true; };   // pages can only make it stricter
+
+  const siteOf = (h) => /^[\d.]+$|:/.test(h) ? h : h.split('.').slice(-2).join('.');
+  const away = (u) => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) && siteOf(x.hostname) !== siteOf(location.hostname); } catch (e) { return false; } };
+  const clear = (c) => c === 'transparent' || /^rgba\(.*,\s*0(\.0[0-4]\d*)?\)$/.test(c);
+  const covers = (el) => {
+    const r = el.getBoundingClientRect(), w = innerWidth, h = innerHeight;
+    return w >= 200 && h >= 150 && Math.min(r.right, w) - Math.max(r.left, 0) >= w * 0.85 && Math.min(r.bottom, h) - Math.max(r.top, 0) >= h * 0.85;
+  };
+  // A reason to think it is advertising. Ordinary menus and dialogs also lay clear layers over a
+  // page, so being invisible is not enough by itself.
+  const suspicious = (el, style) => {
+    let z = 0;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) z = Math.max(z, parseInt(getComputedStyle(e).zIndex, 10) || 0);
+    const link = el.closest('a[href]');
+    return z >= 100000 || (!!link && away(link.href)) || (el.tagName === 'IFRAME' && !!el.src && away(el.src)) || (strict && (style.position === 'fixed' || z >= 100));
+  };
+  const unseen = (el, style) => {
+    if (el.matches('input,textarea,select,video,canvas') || el.querySelector('input,textarea,select,video,canvas')) return false;
+    let opacity = 1;
+    for (let e = el; e && opacity > 0.05; e = e.parentElement) opacity *= parseFloat(getComputedStyle(e).opacity);
+    if (opacity <= 0.05) return true;
+    const kids = el.getElementsByTagName('*');
+    if (kids.length > 12 || el.textContent.trim()) return false;
+    return [el, ...kids].every((e) => {
+      const s = e === el ? style : getComputedStyle(e);
+      return !/^(img|iframe|svg|button)$/i.test(e.tagName) && clear(s.backgroundColor) && s.backgroundImage === 'none' && s.borderStyle === 'none' &&
+        s.boxShadow === 'none' && (!s.backdropFilter || s.backdropFilter === 'none') && getComputedStyle(e, '::before').content === 'none';
+    });
+  };
+  const trap = (el) => {
+    if (el === document.body || el === document.documentElement || !covers(el)) return false;
+    const s = getComputedStyle(el);
+    return s.pointerEvents !== 'none' && s.visibility !== 'hidden' && suspicious(el, s) && unseen(el, s);
+  };
+  // The outermost trap around what was hit.
+  const find = (el) => {
+    let found = null;
+    for (let i = 0; el instanceof Element && i < 4; i++, el = el.parentElement) if (trap(el)) found = el;
+    return found;
+  };
+  const remove = (el) => {
+    el.style.setProperty('display', 'none', 'important');
+    if (window.top === window) post({ cmd: 'trap-removed' });
+  };
+
+  // A click that lands on a trap is swallowed whole, so the page cannot act on it.
+  let eating = 0;
+  const first = (e) => {
+    if (!e.isTrusted) return;
+    const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    if (Date.now() < eating) { stop(); if (e.type === 'click' || e.type === 'auxclick') eating = 0; return; }
+    const t = find(e.target);
+    if (t) { stop(); remove(t); eating = Date.now() + 700; }
+  };
+  for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'auxclick', 'touchstart', 'touchend']) addEventListener(type, first, { capture: true, passive: type === 'touchstart' });
+
+  // Most traps are removed before they are ever clicked. Two sightings in a row are needed, so a
+  // dialog that is still fading in is left alone.
+  let last = new Set(), scrolled = 0;
+  addEventListener('scroll', () => { scrolled = Date.now(); }, { capture: true, passive: true });
+  setInterval(() => {
+    if (document.hidden || Date.now() - scrolled < 500) return;
+    const now = new Set();
+    for (const [x, y] of [[0.5, 0.5], [0.15, 0.2], [0.85, 0.8]]) {
+      const t = find(document.elementFromPoint(innerWidth * x, innerHeight * y));
+      if (t) now.add(t);
+    }
+    now.forEach((t) => { if (last.has(t)) remove(t); });
+    last = now;
+  }, 600);
+  };
+  if (traps) clickTraps();   // first, so a trapped click never counts as a clicked link
+
+  // Tell the browser which links you click: those may open their site, scripts may not.
+  const report = (url, menu) => { if (/^https?:/i.test(url)) post({ cmd: 'link', t: token, u: url, menu }); };
+  let pressed = null;
+  const note = (e, menu) => {
+    if (!e.isTrusted) return;
+    const path = e.composedPath();
+    pressed = path[0];
+    const a = path.find((n) => n instanceof Element && n.matches('a[href], area[href]'));
+    if (!a) return;
+    const r = a.getBoundingClientRect();
+    if (r.width >= innerWidth * 0.85 && r.height >= innerHeight * 0.85) return;   // a link over the whole page
+    report(String(a.href.baseVal === undefined ? a.href : new URL(a.href.baseVal, location.href)), menu);
+  };
+  addEventListener('pointerdown', (e) => note(e, false), true);
+  addEventListener('contextmenu', (e) => note(e, true), true);
+  addEventListener('keydown', (e) => { if (e.key === 'Enter') note(e, false); }, true);
+  addEventListener('submit', (e) => {
+    const form = e.target;
+    if (!e.isTrusted || !pressed || !form.contains(pressed)) return;
+    try { report(new URL((e.submitter && e.submitter.getAttribute('formaction')) || form.getAttribute('action') || '', location.href).href, false); } catch (x) {}
+  }, true);
+
+  if (!ads || adsOk) return;
+  const hide = (css) => {
+    const s = document.createElement('style');
+    s.textContent = css;
+    (document.head || document.documentElement).appendChild(s);
+  };
+
+  // YouTube's video ads come from the same place as its videos, so no list can block them. Three
+  // layers: the ad parts are cut out of YouTube's own answers before the player sees them, its
+  // "ad blockers are not allowed" box is removed, and an ad that still starts is sped through.
+  if (__THOREN_YT__ && /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {
+    const GONE = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+    const prune = (o) => {
+      if (!o || typeof o !== 'object') return o;
+      try {
+        for (const k of GONE) if (k in o) delete o[k];
+        if (o.playerResponse) prune(o.playerResponse);
+        if (o.response) prune(o.response);
+        if (Array.isArray(o)) for (const x of o) if (x && typeof x === 'object' && (x.playerResponse || x.response)) prune(x);
+      } catch (e) {}
+      return o;
+    };
+    // The first page load carries the player's answer inside the page itself.
+    for (const name of ['ytInitialPlayerResponse']) {
+      let held;
+      try { Object.defineProperty(window, name, { configurable: true, get: () => held, set: (v) => { held = prune(v); } }); } catch (e) {}
+    }
+    const parse = JSON.parse;
+    JSON.parse = function (text, reviver) {
+      const v = parse.call(this, text, reviver);
+      return typeof text === 'string' && text.indexOf('adPlacements') > -1 || (typeof text === 'string' && text.indexOf('playerAds') > -1) ? prune(v) : v;
+    };
+    // Later videos are asked for with fetch.
+    const json = Response.prototype.json;
+    Response.prototype.json = function () {
+      const watched = /\/youtubei\/v1\/(player|next|browse|reel)/.test(this.url || '');
+      return json.call(this).then((v) => (watched ? prune(v) : v));
+    };
+
+    const css = 'ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-banner-promo-renderer,ytd-promoted-video-renderer,ytd-player-legacy-desktop-watch-ads-renderer,ytd-companion-slot-renderer,ytd-statement-banner-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,ytd-enforcement-message-view-model,tp-yt-iron-overlay-backdrop.opened:has(~ ytd-enforcement-message-view-model){display:none!important}';
+    if (document.documentElement) hide(css); else addEventListener('DOMContentLoaded', () => hide(css));
+
+    // The box that says ad blockers are not allowed: gone, and the video goes on playing.
+    let boxes = 0;
+    const clearBox = () => {
+      const box = document.querySelector('ytd-enforcement-message-view-model, yt-playability-error-supported-renderers ytd-enforcement-message-view-model');
+      if (!box) return;
+      const dialog = box.closest('tp-yt-paper-dialog, ytd-popup-container, ytd-mealbar-promo-renderer') || box;
+      dialog.remove();
+      document.querySelectorAll('tp-yt-iron-overlay-backdrop').forEach((b) => b.remove());
+      if (document.body) document.body.style.removeProperty('overflow');
+      const v = document.querySelector('video.html5-main-video');
+      if (v && v.paused && boxes++ < 5) v.play().catch(() => {});
+    };
+    new MutationObserver(clearBox).observe(document, { childList: true, subtree: true });
+
+    // An ad that still starts (some are part of the video itself): quiet, very fast, then skipped.
+    let saved = null;
+    setInterval(() => {
+      const player = document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting');
+      const video = document.querySelector('video.html5-main-video') || (player && player.querySelector('video'));
+      if (!player || !video) {
+        if (saved && video) { video.muted = saved.muted; video.playbackRate = saved.rate; }
+        saved = null;
+        return;
+      }
+      if (!saved) saved = { muted: video.muted, rate: video.playbackRate };
+      video.muted = true;
+      video.playbackRate = 16;
+      if (isFinite(video.duration) && video.duration > 0 && video.duration < 600 && video.currentTime < video.duration - 0.2) video.currentTime = video.duration;
+      document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern, .ytp-ad-skip-button-container button, .ytp-ad-overlay-close-button').forEach((b) => b.click());
+    }, 200);
+
+    // With the ads cut out the player can sit and wait for them. Start the video at once, like
+    // Brave does, unless the person paused it themselves or the tab is in the background.
+    let userAt = 0, userPaused = false, startedFor = '', tries = 0, since = Date.now();
+    for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { userAt = Date.now(); }, true);
+    const mainVideo = () => document.querySelector('video.html5-main-video');
+    document.addEventListener('pause', (e) => { if (e.target === mainVideo() && Date.now() - userAt < 600) userPaused = true; }, true);
+    document.addEventListener('play', (e) => { if (e.target === mainVideo()) userPaused = false; }, true);
+    setInterval(() => {
+      if (!/^\/(watch|shorts\/)/.test(location.pathname) || document.documentElement.dataset.thorenCast === location.pathname + location.search) return;
+      const now = location.pathname + location.search;
+      if (now !== startedFor) { startedFor = now; tries = 0; userPaused = false; since = Date.now(); }
+      const v = mainVideo();
+      if (!v || document.visibilityState !== 'visible') return;
+      if (document.querySelector('.html5-video-player.ad-showing, .html5-video-player.ad-interrupting')) return;
+      if (v.paused && !v.ended && !userPaused && tries < 8 && Date.now() - since < 15000 && Date.now() - userAt > 1500 && v.readyState >= 1) { tries++; v.play().catch(() => {}); }
+    }, 400);
+  }
+  // Hide what the block lists say: report the class names and ids in use, get the rules back.
+  // All the looking is done while the page is idle, a few milliseconds at a time, so building and
+  // scrolling a page is not held up by it. The rules go into one style sheet, one rule at a time.
+  if (window.top !== window) return;
+  let sheet = null;
+  window.__thorenHide = (css) => {
+    try {
+      if (!sheet) sheet = new CSSStyleSheet();
+      if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+      for (const line of css.split('\n')) if (line) try { sheet.insertRule(line, sheet.cssRules.length); } catch (e) {}
+    } catch (e) {}
+  };
+  const seen = new Set(), classes = [], ids = [], queue = [];
+  let first = true, timer = 0, waiting = false, head = 0, list = null, at = 0, watch = null;
+  const add = (to, key, name) => { if (seen.size < 20000 && !seen.has(key)) { seen.add(key); to.push(name); } };
+  const take = (el) => {
+    const id = el.id;
+    if (id && typeof id === 'string') add(ids, '#' + id, id);
+    const c = el.classList;
+    if (c) for (let i = 0; i < c.length; i++) add(classes, '.' + c[i], c[i]);
+  };
+  const flush = () => {
+    timer = 0;
+    if (!first && !classes.length && !ids.length) return;
+    post({ cmd: 'cosmetic', first, c: classes.splice(0, 2000), i: ids.splice(0, 2000) });
+    first = false;
+    if (classes.length || ids.length) later();
+  };
+  const later = () => { if (!timer) timer = setTimeout(flush, 300); };
+  const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 600 }) : (f) => setTimeout(f, 60);
+  const work = () => {
+    waiting = false;
+    const end = performance.now() + 4;
+    for (let n = 0; ; n++) {
+      if ((n & 63) === 63 && performance.now() > end) break;
+      if (list && at < list.length) { take(list[at++]); continue; }
+      list = null;
+      if (head >= queue.length) break;
+      const node = queue[head++];
+      if (!node.isConnected) continue;
+      take(node);
+      if (node.firstElementChild) { list = node.getElementsByTagName('*'); at = 0; }
+    }
+    if (head > 1000) { queue.splice(0, head); head = 0; }
+    if (list || head < queue.length) soon();
+    if (classes.length || ids.length) later();
+    if (seen.size >= 20000 && watch) { watch.disconnect(); watch = null; queue.length = 0; }
+  };
+  const soon = () => { if (!waiting) { waiting = true; idle(work); } };
+  watch = new MutationObserver((changes) => {
+    for (const m of changes) {
+      if (m.type === 'attributes') take(m.target);
+      else for (const n of m.addedNodes) if (n.nodeType === 1) queue.push(n);
+    }
+    soon();
+    if (classes.length || ids.length) later();
+  });
+  watch.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'id'] });
+  if (document.documentElement) { queue.push(document.documentElement); soon(); }
+  later();
+})();
+"#;
+
+/// The script for every page. `traps` and `ads` switch those parts; `off` are the sites with
+/// Shields down.
+pub fn page_script(traps: bool, ads: bool, youtube: bool, off: &[String], ads_ok: &[String]) -> String {
+    PAGE_JS
+        .replace("__THOREN_TRAPS__", if traps { "true" } else { "false" })
+        .replace("__THOREN_ADS__", if ads { "true" } else { "false" })
+        .replace("__THOREN_YT__", if youtube { "true" } else { "false" })
+        .replace("__THOREN_TOKEN__", &TOKEN)
+        .replace("__THOREN_OFF__", &json!(off).to_string())
+        .replace("__THOREN_ADSOK__", &json!(ads_ok).to_string())
+}
+
+/// A tab's copy of the script: (its text, the id the engine gave it).
+pub type ScriptSlot = Rc<RefCell<(String, String)>>;
+
+/// Puts the script into every page the tab loads from now on, replacing the one from before.
+pub fn set_script(view: &View, slot: &ScriptSlot, text: String) {
+    if slot.borrow().0 == text {
+        return;
+    }
+    let old = std::mem::replace(&mut *slot.borrow_mut(), (text.clone(), String::new())).1;
+    let _ = view.devtools("Page.enable", "{}", |_| {});
+    if !old.is_empty() {
+        remove_script(view, &old);
+    }
+    if !text.is_empty() {
+        let (slot, wanted, page) = (slot.clone(), text.clone(), view.clone());
+        let _ = view.devtools("Page.addScriptToEvaluateOnNewDocument", &json!({ "source": text }).to_string(), move |reply| {
+            let id = reply.ok().and_then(|r| serde_json::from_str::<Value>(&r).ok()).and_then(|v| v["identifier"].as_str().map(str::to_string));
+            let Some(id) = id else { return };
+            // Replaced again before this one was in place: take it straight out.
+            if slot.borrow().0 == wanted {
+                slot.borrow_mut().1 = id;
+            } else {
+                remove_script(&page, &id);
+            }
+        });
+    }
+}
+
+fn remove_script(view: &View, id: &str) {
+    let _ = view.devtools("Page.removeScriptToEvaluateOnNewDocument", &json!({ "identifier": id }).to_string(), |_| {});
+}
+
+// ---------------------------------------------------------------- what the user sees
+
+impl App {
+    /// A redirect or pop-up was stopped. The notice goes to the page that tried it.
+    pub(crate) fn redirect_blocked(&mut self, id: u32, url: String) {
+        let opener = self.nav.tabs.opener(id);
+        let asked = url.clone();
+        if let Some(i) = self.tab_index(opener.unwrap_or(id)) {
+            self.tabs[i].redirects += 1;
+            self.tabs[i].redirect = url;
+        }
+        // A tab opened only to be redirected has nothing to show.
+        if opener.is_some() && self.tabs.len() > 1 {
+            self.close_tab(id);
+        }
+        self.push_state();
+        self.ask_about_popup(opener.unwrap_or(id), &asked);
+    }
+
+    pub(crate) fn redirect_menu(&mut self, x: f64, y: f64) {
+        let Some(t) = self.active_tab() else { return };
+        if t.redirect.is_empty() {
+            return;
+        }
+        let host = shields::host_of(&t.redirect);
+        let target = if host.is_empty() { "an empty pop-up window".to_string() } else { host };
+        let mut items: Vec<Value> = vec![
+            json!({"banner": "Pop-up blocked", "text": format!("Thoren stopped this page from opening {target}")}),
+        ];
+        if store::is_web_url(&t.redirect) {
+            items.push(item("redir-open", "", "Open it anyway in a new tab", ""));
+        }
+        items.push(item("redir-allow", "", "Allow pop-ups and redirects here", ""));
+        items.push(sep());
+        items.push(item("redir-dismiss", "", "Keep blocking", ""));
+        self.show_menu(items, x, y);
+    }
+
+    pub(crate) fn redirect_action(&mut self, act: &str) {
+        let Some(i) = self.tab_index(self.active) else { return };
+        let (url, private) = (std::mem::take(&mut self.tabs[i].redirect), self.tabs[i].private);
+        self.tabs[i].redirects = 0;
+        match act {
+            "redir-open" if store::is_web_url(&url) => self.open_tab(&url, private),
+            "redir-allow" => self.set_site_redirects(false),
+            _ => {}
+        }
+        self.push_state();
+    }
+
+    /// Turns "nothing leaves this site" on or off for the site in front.
+    pub(crate) fn set_site_redirects(&mut self, block: bool) {
+        let Some(t) = self.active_tab() else { return };
+        let here = site(&t.url);
+        if here.is_empty() {
+            return;
+        }
+        self.settings.redirect_block.retain(|s| *s != here);
+        self.settings.redirect_allow.retain(|s| *s != here);
+        if block {
+            self.settings.redirect_block.push(here);
+        } else {
+            self.settings.redirect_allow.push(here);
+        }
+        self.apply_settings();
+    }
+
+    /// Hides what the block lists say to hide on a page, given the class names and ids it uses.
+    pub(crate) fn hide_ads(&self, id: u32, page: &str, message: &Value) {
+        let Some(i) = self.tab_index(id) else { return };
+        if !self.settings.b("block_ads") || !store::is_web_url(page) || pages::is_internal(page) || !self.shields_up(&shields::host_of(page)) {
+            return;
+        }
+        let names = |key: &str| -> Vec<&str> { message.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).take(2000).collect()).unwrap_or_default() };
+        let (mut selectors, exceptions, generic) = filters::hidden_on(page);
+        // The site's own rules were sent with the first message.
+        if !message.get("first").and_then(Value::as_bool).unwrap_or(false) {
+            selectors.clear();
+        }
+        if generic {
+            selectors.extend(filters::hidden_for(&names("c"), &names("i"), &exceptions));
+        }
+        let css = filters::css(&selectors);
+        if !css.is_empty() {
+            let _ = self.tabs[i].view.evaluate_script(&format!("window.__thorenHide && __thorenHide({})", json!(css)));
+        }
+    }
+
+    /// Once a guarded site has loaded, its click-trap remover gets stricter.
+    pub(crate) fn tighten(&self, i: usize) {
+        let t = &self.tabs[i];
+        if self.shared.guard.guards(&site(&t.url)) {
+            let _ = t.view.evaluate_script("window.__thorenStrict && __thorenStrict()");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_https_try_offers_the_http_page() {
+        let u = Upgrades::default();
+        assert!(u.start(1, "http://a.example/", "https://a.example/"));
+        // The page before finishes after the try has started: that says nothing about the try.
+        assert_eq!(u.finished(1, 4, false), None);
+        u.began(1, "https://a.example/", 5);
+        assert_eq!(u.finished(1, 5, true).as_deref(), Some("http://a.example/"));
+        // A try that works is forgotten.
+        assert!(u.start(1, "http://b.example/", "https://b.example/"));
+        u.began(1, "https://b.example/", 6);
+        assert_eq!(u.finished(1, 6, false), None);
+        // A site that sends the tab straight back to http is not tried for ever.
+        assert!(u.start(1, "http://c.example/", "https://c.example/"));
+        u.began(1, "https://c.example/", 7);
+        assert!(!u.start(1, "http://c.example/", "https://c.example/"));
+    }
+
+    fn guard() -> Guard {
+        let g = Guard::default();
+        g.enabled.store(true, Ordering::Relaxed);
+        g
+    }
+
+    const HERE: Move = Move { new_window: false, sized: false, clicked: false, just_opened: false };
+    const WINDOW: Move = Move { new_window: true, ..HERE };
+    const CLICKED: Move = Move { clicked: true, ..WINDOW };
+
+    #[test]
+    fn redirect_networks_are_stopped_and_mark_the_site() {
+        let g = guard();
+        // An ordinary site may link and redirect elsewhere.
+        assert!(!g.stops("https://news.test/a", "https://other.test/", HERE));
+        assert!(!g.stops("https://news.test/a", "https://other.test/", WINDOW));
+        // But never to a redirect network, and doing so makes it guarded.
+        assert!(g.stops("https://news.test/a", "https://go.popads.net/x", CLICKED));
+        assert!(g.guards("news.test"));
+        assert!(g.stops("https://news.test/a", "https://other.test/", HERE));
+        assert!(g.stops("https://news.test/a", "about:blank", WINDOW));
+        assert!(!g.stops("https://news.test/a", "https://cdn.news.test/b", HERE));
+        assert!(!g.stops("https://news.test/a", "https://accounts.google.com/o/oauth2", WINDOW));
+        // Two numeric addresses are two sites, even when they end alike.
+        assert_eq!(site("http://10.0.0.1/"), "10.0.0.1");
+        assert_ne!(site("http://10.0.0.1/"), site("http://192.168.0.1/"));
+    }
+
+    #[test]
+    fn coming_back_from_a_sign_in_is_not_a_redirect_ad() {
+        let g = guard();
+        g.popups.store(true, Ordering::Relaxed);
+        // A sign-in page sending the person back to the site that asked, with no click and no known name.
+        assert!(!g.stops("https://accounts.google.com/signin/oauth", "https://play.example-game.test/callback?code=1&state=2", WINDOW));
+        assert!(!g.stops("https://accounts.google.com/signin/oauth", "https://play.example-game.test/home", HERE));
+        // A site asking for the sign-in, however it is named.
+        assert!(!g.stops("https://play.example-game.test/", "https://idp.other.test/go?client_id=a&redirect_uri=b", WINDOW));
+        // An ordinary page opening an unknown site on its own is still stopped.
+        assert!(g.stops("https://news.test/a", "https://other.test/", WINDOW));
+        assert!(!oauth_marks("https://x.test/?q=code"));
+    }
+
+    #[test]
+    fn pop_ups_open_only_for_clicks_and_sign_in() {
+        let g = guard();
+        g.popups.store(true, Ordering::Relaxed);
+        let from = "https://news.test/a";
+        assert!(g.stops(from, "https://other.test/", WINDOW));
+        assert!(g.stops(from, "about:blank", WINDOW));
+        assert!(!g.stops(from, "about:blank", Move { sized: true, ..WINDOW }));
+        assert!(!g.stops(from, "blob:https://news.test/1234", WINDOW));
+        assert!(!g.stops(from, "https://other.test/", CLICKED));
+        // A fake button that leads to advertising is stopped even though it was clicked.
+        assert!(g.stops(from, "https://offer.test/?zoneid=42", CLICKED));
+        assert!(g.stops(from, "https://click.test/popunder/go", CLICKED));
+        // An ordinary link that happens to end in an ad-like name still opens when you click it.
+        assert!(!g.stops(from, "https://shop.xyz/item", CLICKED));
+        assert!(!g.stops(from, "https://news.test/b", WINDOW));
+        for ok in ["https://accounts.google.com/x", "https://www.paypal.com/pay", "https://id.shop.test/oauth/start", "https://twitter.com/intent/tweet"] {
+            assert!(!g.stops(from, ok, WINDOW), "{ok}");
+        }
+        // Redirect Guard off: pop-ups are still blocked, ordinary redirects are not.
+        g.enabled.store(false, Ordering::Relaxed);
+        assert!(g.stops(from, "https://other.test/", WINDOW));
+        assert!(!g.stops(from, "https://offer.test/?zoneid=1", HERE));
+        // The user's exception covers pop-ups too.
+        g.never.write().unwrap().insert("news.test".into());
+        assert!(!g.stops(from, "https://other.test/", WINDOW));
+    }
+
+    #[test]
+    fn redirects_that_look_like_ads_are_stopped() {
+        let g = guard();
+        let from = "https://news.test/a";
+        assert!(g.stops(from, "https://offers.test/lp?zoneid=77", HERE));
+        assert!(g.stops(from, "https://win-a-prize.xyz/", HERE));
+        // A page that opens a window and sends itself elsewhere at once.
+        assert!(g.stops(from, "https://other.test/", Move { just_opened: true, ..HERE }));
+        // The same addresses are fine when you clicked them.
+        let clicked = Move { clicked: true, just_opened: true, ..HERE };
+        assert!(!g.stops(from, "https://win-a-prize.xyz/", clicked));
+        assert!(!g.stops(from, "https://offers.test/lp?zoneid=77", clicked));
+    }
+
+    #[test]
+    fn a_click_counts_for_its_own_site_and_tab() {
+        let p = Paths::default();
+        p.click(1, "https://shop.test/item", false);
+        assert!(p.was_clicked(1, "https://www.shop.test/other"));
+        assert!(!p.was_clicked(1, "https://ads.test/"));
+        assert!(!p.was_clicked(2, "https://shop.test/item"));
+        // A server redirect of the clicked link keeps counting; another navigation does not.
+        assert!(p.how(1, "https://shop.test/item", 5, false).clicked);
+        assert!(p.how(1, "https://cdn.test/final", 5, true).clicked);
+        assert!(!p.how(1, "https://cdn.test/final", 6, false).clicked);
+        // A tab opened by a click keeps that until it shows a page.
+        p.opened_by(3, 1, "https://shop.test/item");
+        let how = p.how(3, "https://elsewhere.test/", 7, true);
+        assert!(how.new_window && how.clicked);
+        p.forget(1);
+        assert!(!p.was_clicked(1, "https://shop.test/item"));
+    }
+
+    #[test]
+    fn the_users_choice_wins() {
+        let g = guard();
+        g.always.write().unwrap().insert("films.test".into());
+        assert!(g.stops("https://films.test/", "https://anywhere.test/", HERE));
+        assert!(g.stops("https://films.test/", "https://accounts.google.com/", WINDOW));
+        g.never.write().unwrap().insert("films.test".into());
+        assert!(!g.stops("https://films.test/", "https://popads.net/", WINDOW));
+        // Thoren's own pages and switching the guard off.
+        assert!(!g.stops("https://thoren.newtab/", "https://popads.net/", HERE));
+        g.enabled.store(false, Ordering::Relaxed);
+        assert!(!g.stops("https://news.test/", "https://popads.net/", WINDOW));
+    }
+
+    #[test]
+    fn a_page_cannot_pass_itself_off_as_the_browser() {
+        let p = Paths::default();
+        p.ask(1, "https://example.com");
+        assert!(!p.ours(1, "https://ads.test/", 10, false));
+        assert!(p.ours(1, "https://example.com/", 11, false)); // what we asked for
+        assert!(p.ours(1, "https://elsewhere.test/", 11, true)); // its server redirect
+        assert!(!p.ours(1, "https://example.com/", 12, false)); // asked once, trusted once
+    }
+
+    #[test]
+    fn the_page_script_carries_the_switches_and_exceptions() {
+        let js = page_script(false, true, true, &["bank.test".into()], &["ads.test".into()]);
+        assert!(js.contains(r#"["ads.test"].some("#));
+        assert!(js.contains(r#"["bank.test"].includes(top)"#));
+        assert!(js.contains("const traps = false, ads = true"));
+        assert!(!js.contains("__THOREN_"));
+    }
+}

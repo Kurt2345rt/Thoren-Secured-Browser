@@ -1,0 +1,891 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Thoren panel</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+body { background: var(--panel); border-left: 1px solid var(--line-soft); display: flex; flex-direction: column; }
+#grip { position: fixed; left: 0; top: 0; bottom: 0; width: 7px; cursor: ew-resize; z-index: 20; }
+#grip::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--accent); opacity: 0; transition: opacity var(--dur); }
+#grip:hover::after, #grip.on::after { opacity: .8; }
+body.left { border-left: 0; border-right: 1px solid var(--line-soft); }
+body.left #grip, body.left #grip::after { left: auto; right: 0; }
+header { display: flex; align-items: center; gap: 10px; padding: 14px 12px 10px 18px; }
+header h1 { flex: 1; margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+header h1 img { width: 24px; height: 24px; flex: none; }
+main { flex: 1; overflow-y: auto; padding: 0 14px 18px; }
+.card { background: var(--raised); border: 1px solid var(--line-soft); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+.hero { background: var(--raised); }
+.state { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--sub); }
+.state i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.state.off i { background: var(--amber); }
+.big { font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sub { color: var(--sub); font-size: 12.5px; }
+.muted { color: var(--muted); font-size: 12px; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 2px; }
+.row + .row { border-top: 1px solid var(--line-soft); }
+.row .t { flex: 1; min-width: 0; }
+.row .t b { display: block; font-weight: 600; font-size: 13px; }
+.row .t span { color: var(--muted); font-size: 12px; }
+.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; cursor: pointer; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform var(--dur) var(--ease), background var(--dur); }
+.sw.on { background: var(--accent); }
+.sw.on::after { transform: translateX(16px); background: #fff; }
+.site { display: flex; align-items: center; gap: 12px; }
+.site .h { flex: 1; min-width: 0; font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 20px; background: #19c98f1f; color: var(--green); font-size: 11.5px; font-weight: 600; }
+.chip.off { background: #f5a5241f; color: var(--amber); }
+.list { max-height: 180px; overflow-y: auto; margin-top: 8px; }
+.list div { padding: 5px 2px; color: var(--sub); font-size: 12px; font-family: Consolas, monospace; border-top: 1px solid var(--line-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn { height: 34px; padding: 0 14px; border-radius: 9px; background: var(--hover); color: var(--text); font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn:hover { filter: brightness(1.2); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.danger { color: #ff8f9b; }
+.zoom { display: flex; align-items: center; gap: 6px; padding: 4px 12px; height: 44px; }
+.zoom span { flex: 1; }
+.zoom b { width: 48px; text-align: center; }
+.item { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: 10px; }
+.item:hover { background: var(--hover); }
+.item .t { flex: 1; min-width: 0; }
+.item .t b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .t span { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.ficon { width: 34px; height: 34px; border-radius: 9px; background: var(--raised); display: flex; align-items: center; justify-content: center; color: var(--accent-2); flex: none; }
+.ficon.fail { color: var(--red); }
+/* Downloads: one card each, with a real progress bar. */
+.sum { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 2px 10px; color: var(--muted); font-size: 12px; }
+.dl { background: var(--raised); border: 1px solid var(--line-soft); border-radius: 16px; padding: 12px; margin-bottom: 10px; transition: border-color var(--dur); }
+.dl:hover { border-color: var(--line); }
+.dl.bad { border-color: #f0475a55; }
+.dl .top { display: flex; align-items: center; gap: 12px; }
+.ext { width: 34px; height: 40px; flex: none; display: flex; align-items: center; justify-content: center; }
+.ext svg { width: 34px; height: 40px; stroke-width: 1.2; stroke-linecap: butt; stroke-linejoin: miter; }
+.ext svg .page { fill: var(--field); stroke: var(--muted); }
+.ext svg .fold { fill: none; stroke: var(--muted); }
+.ext svg .label { stroke: none; }
+.ext svg text { fill: #fff; stroke: none; font: 700 8px 'Segoe UI', sans-serif; letter-spacing: .3px; text-anchor: middle; }
+.dl .t { flex: 1; min-width: 0; }
+.dl .t b { display: block; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.prog { height: 7px; border-radius: 7px; background: var(--line); overflow: hidden; margin-top: 10px; }
+.prog i { display: block; height: 100%; border-radius: 7px; background: var(--grad); transition: width .5s linear; }
+/* The site did not say how big the file is, so there is no length to show. */
+.prog.unknown i { width: 100%; opacity: .55; background: repeating-linear-gradient(45deg, var(--accent) 0 8px, transparent 8px 16px); }
+.prog.paused i { background: var(--amber); }
+.prog.check i { background: var(--green); }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.act { height: 30px; padding: 0 12px; border-radius: 10px; background: var(--hover); font-size: 12px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.act:hover { filter: brightness(1.2); }
+.act svg { width: 14px; height: 14px; }
+.act.primary { background: var(--accent); color: var(--on-accent); }
+.act.danger { color: #ff8f9b; }
+/* Bookmarks: a search box and a tile for each. */
+.find { width: 100%; height: 38px; margin-bottom: 10px; padding: 0 16px; border-radius: 19px; background: var(--raised); border: 1px solid var(--line); outline: 0; color: var(--text); font: inherit; user-select: text; }
+.find:focus { border-color: var(--accent); }
+.bm { display: flex; align-items: center; gap: 11px; padding: 8px 6px 8px 8px; border-radius: 14px; cursor: pointer; }
+.bm:hover { background: var(--hover); }
+.bm .t { flex: 1; min-width: 0; }
+.bm .t b, .bm .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bm .t b { font-size: 13px; font-weight: 600; }
+.bm .t span { color: var(--muted); font-size: 11.5px; }
+.letter { width: 36px; height: 36px; flex: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: hsl(var(--h) 80% 74%); background: hsl(var(--h) 60% 52% / .18); }
+.bm .icon { width: 30px; height: 30px; opacity: 0; }
+.bm .icon svg { width: 15px; height: 15px; }
+.bm:hover .icon, .bm .icon:focus-visible { opacity: 1; }
+/* The switch between the lists wears the theme's colour, on any theme and see-through or not. */
+.seg { display: flex; gap: 4px; padding: 3px; margin-bottom: 10px; border-radius: 11px; background: color-mix(in srgb, var(--text) 6%, transparent); box-shadow: inset 0 0 0 1px var(--line-soft); }
+.seg button { flex: 1; height: 32px; border-radius: 8px; color: var(--sub); font-weight: 600; font-size: 12.5px; transition: background var(--dur), color var(--dur), box-shadow var(--dur); }
+.seg button:hover { color: var(--text); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.seg button.on { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.seg button i { font-style: normal; margin-left: 6px; padding: 1px 7px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; }
+.head { margin: 14px 4px 6px; color: var(--muted); font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .6px; }
+.bm.done { opacity: .6; }
+.bm[data-later] .icon { opacity: .7; }
+.bm[data-later] .icon:hover { opacity: 1; }
+.wide { width: 100%; margin-bottom: 4px; border-radius: 19px; }
+select { width: 100%; height: 36px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); color: var(--text); padding: 0 10px; font: inherit; }
+.empty { text-align: center; padding: 40px 10px; color: var(--muted); }
+.empty svg { width: 40px; height: 40px; color: var(--muted); margin-bottom: 10px; }
+#toast { position: fixed; left: 14px; right: 14px; bottom: 14px; padding: 12px 14px; border-radius: 12px; background: #1d6b52; color: #fff; font-weight: 600; transform: translateY(calc(100% + 40px)); visibility: hidden; transition: transform .2s, visibility .2s; }
+#toast.show { transform: none; visibility: visible; }
+.stat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.stat div { background: color-mix(in srgb, var(--text) 6%, transparent); border-radius: 10px; padding: 10px; }
+.stat b { display: block; font-size: 18px; }
+.stat span { color: var(--muted); font-size: 11.5px; }
+.why { margin-top: 4px; font-size: 11.5px; line-height: 1.45; color: var(--amber); white-space: normal; }
+.why.bad { color: #ff7d8c; }
+main.chat { padding-bottom: 0; }
+.pchat { display: flex; align-items: center; gap: 6px; border-top: 1px solid var(--line-soft); }
+.pcopen { flex: 1; min-width: 0; text-align: left; padding: 9px 4px; }
+.pcopen b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pcopen span { color: var(--muted); font-size: 11px; }
+.pcopen:hover b { color: var(--accent); }
+h4.pchats { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: left; }
+.aihello .pchat:last-of-type { margin-bottom: 14px; }
+.aihello .two { justify-content: center; margin-bottom: 12px; }
+.aiwrap { min-height: 100%; display: flex; flex-direction: column; gap: 14px; }
+.aiwrap svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.face { width: 30px; height: 30px; flex: none; display: flex; align-items: center; justify-content: center; }
+.face img { width: 100%; height: 100%; object-fit: contain; }
+.face svg { width: 18px; height: 18px; }
+/* The AI panel keeps its name bar and message box still and scrolls only what is between them, so
+   neither needs a colour of its own behind it (on glass themes that showed as a dark box). */
+main.chat { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+main.chat > .aiwrap { flex: 1; min-height: 0; }
+.aiscroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -14px; padding: 6px 14px; display: flex; flex-direction: column; gap: 14px; -webkit-mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 10px), transparent); }
+.aiscroll > * { flex: none; }
+.aihead { flex: none; display: flex; align-items: center; gap: 10px; padding: 4px 0 10px; border-bottom: 1px solid var(--line-soft); }
+.aihead div { flex: 1; min-width: 0; }
+.aihead b { display: block; font-size: 13.5px; }
+.aihead div span { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11.5px; }
+.aihead div span i { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+.aihead .btn { display: flex; align-items: center; gap: 5px; }
+.aihead .btn svg { width: 14px; height: 14px; }
+.aihello { margin: auto 0; text-align: center; padding: 10px 0; animation: fadeUp .35s ease both; }
+.aihello .face { width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 14px; }
+.aihello .face svg { width: 32px; height: 32px; }
+.aihello h2 { margin: 0 0 6px; font-size: 19px; }
+.aihello p { margin: 0 0 18px; color: var(--muted); font-size: 12.5px; }
+.aion { margin: 0 0 18px; padding: 11px 22px; border-radius: 22px; background: var(--accent); color: #fff; font-weight: 600; }
+.aion:hover { filter: brightness(1.12); }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; text-align: left; }
+.idea { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line-soft); text-align: left; transition: border-color var(--dur), transform var(--dur); }
+.idea:hover { border-color: var(--accent); transform: translateY(-2px); }
+.idea svg { width: 18px; height: 18px; color: var(--accent-2); }
+.idea b { font-size: 12.5px; }
+.idea span { color: var(--muted); font-size: 11.5px; }
+.talk { display: flex; flex-direction: column; gap: 14px; }
+.msg { display: flex; gap: 9px; align-items: flex-start; }
+.msg.me { justify-content: flex-end; }
+.msg .face { width: 26px; height: 26px; border-radius: 9px; }
+.msg .face svg { width: 15px; height: 15px; }
+.from { min-width: 0; }
+.say { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; padding-top: 3px; }
+.me .say { max-width: 85%; padding: 9px 13px; border-radius: 16px 16px 4px 16px; background: var(--accent); color: #fff; }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 7px; }
+.teach { display: flex; flex-direction: column; gap: 7px; margin-top: 8px; padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); }
+.teach span, .teachform label { font-size: 11.5px; color: var(--sub); overflow-wrap: anywhere; }
+.teach textarea, .teachform textarea, .teachform .find { width: 100%; box-sizing: border-box; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; font-size: 12.5px; outline: 0; resize: vertical; }
+.teach textarea:focus, .teachform textarea:focus, .teachform .find:focus { border-color: var(--accent); }
+.teachform { display: flex; flex-direction: column; gap: 6px; }
+.pchat .pcopen span { white-space: normal; }
+.mini { width: 26px; height: 26px; border-radius: 8px; display: flex; align-items: center; justify-content: center; color: var(--muted); }
+.mini:hover { background: var(--hover); color: var(--text); }
+.mini svg { width: 14px; height: 14px; }
+.dots { display: flex; gap: 4px; padding-top: 10px; }
+.dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: dot 1s ease-in-out infinite; }
+.dots i:nth-child(2) { animation-delay: .15s; }
+.dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes dot { 40% { transform: translateY(-5px); opacity: .5; } }
+.composer { flex: none; margin-top: auto; padding: 8px 0 10px; }
+.aibar { display: flex; align-items: flex-end; gap: 8px; padding: 6px 6px 6px 14px; border-radius: 22px; background: var(--field); border: 1px solid var(--line); transition: border-color var(--dur); }
+.aibar:focus-within { border-color: var(--accent); }
+.aibar textarea { flex: 1; min-width: 0; resize: none; border: 0; outline: 0; background: transparent; color: var(--text); font: inherit; line-height: 20px; padding: 6px 0; max-height: 120px; }
+.send { width: 32px; height: 32px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--accent); color: #fff; }
+.send svg { width: 17px; height: 17px; }
+#aistop { background: var(--hover); color: var(--text); }
+.aihead div span i.away { background: var(--accent-2); }
+.aihead .icon svg { width: 17px; height: 17px; }
+.msg.me { flex-direction: column; align-items: flex-end; gap: 3px; }
+.msg.me small { color: var(--muted); font-size: 10.5px; }
+.say.md { white-space: normal; }
+.md p, .md ul, .md ol, .md h4, .md .code { margin: 0 0 8px; }
+.md > :last-child { margin-bottom: 0; }
+.md h4 { font-size: 13.5px; }
+.md ul, .md ol { padding-left: 20px; }
+.md li { margin: 2px 0; }
+.md code, .pick + p code, .card p code { font-family: Consolas, monospace; font-size: .92em; background: var(--hover); border-radius: 5px; padding: 1px 5px; user-select: text; }
+.md .code { position: relative; background: var(--deep); border: 1px solid var(--line-soft); border-radius: 10px; }
+.md .code pre { margin: 0; padding: 10px 12px; overflow-x: auto; white-space: pre; }
+.md .code code { background: none; padding: 0; }
+.md .code .mini { position: absolute; top: 4px; right: 4px; background: var(--raised); }
+.say, .say * { user-select: text; }
+.say.failed { color: var(--amber); }
+.waking { display: block; margin-top: 4px; }
+.did { display: block; margin: 0 0 4px; }
+.usepage + .usepage { margin-left: 6px; }
+.usepage { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 7px 2px; padding: 4px 10px; border-radius: 14px; border: 1px solid var(--line); color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.usepage svg { width: 13px; height: 13px; }
+.usepage.on { border-color: var(--accent); color: var(--text); background: var(--accent-soft); }
+.pick { display: flex; align-items: center; gap: 8px; }
+.model { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.model:first-of-type { margin-top: 10px; }
+.model > div { flex: 1; min-width: 0; }
+.model b { font-size: 13px; overflow-wrap: anywhere; }
+.model em { display: block; width: fit-content; margin: 5px 0 4px; font-style: normal; font-size: 10px; font-weight: 700; line-height: 1.4; padding: 2px 8px; border-radius: 5px; background: var(--accent-soft); color: var(--accent-2); white-space: nowrap; }
+.model span { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.model.off > div { opacity: .45; }
+.model .btn:disabled { opacity: .35; pointer-events: none; }
+.model .prog, .model > p { flex-basis: 100%; margin: 4px 0 0; }
+.model .side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.quiet { font-size: 11.5px; color: var(--muted); text-decoration: underline; padding: 0; }
+.quiet:hover { color: var(--red); }
+.pcbox { margin: 10px 0 0; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 8px; font-size: 11.5px; line-height: 1.55; color: var(--muted); }
+.pcbox b { display: block; color: var(--text); font-size: 12.5px; }
+.pcbox.low b, .pcbox.full b { color: #f5a524; }
+.pick b { font-size: 13.5px; }
+.pick em { font-style: normal; font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 8px; background: var(--accent-soft); color: var(--accent-2); }
+.pick .chip { margin-left: auto; }
+.card p { margin: 7px 0 0; color: var(--sub); font-size: 12px; line-height: 1.5; }
+.card p.muted { color: var(--muted); }
+.two { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.card .find, .card select { margin: 10px 0 0; }
+.composer small { display: block; text-align: center; color: var(--muted); font-size: 10.5px; margin-top: 6px; }
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
+<body>
+<div id="grip" title="Drag to resize"></div>
+<header><h1 id="title"></h1><button class="icon" id="close" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+<main id="main"></main>
+<div id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const I = {
+  tab: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9h18"/></svg>',
+  mask: '<svg viewBox="0 0 24 24"><path d="M3 10c0-2 1-3 3-3h12c2 0 3 1 3 3 0 4-2 7-5 7-2 0-3-2-4-2s-2 2-4 2c-3 0-5-3-5-7z"/><circle cx="8" cy="11" r="1.4"/><circle cx="16" cy="11" r="1.4"/></svg>',
+  bm: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  dl: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>',
+  print: '<svg viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4v-7h16v7h-3M7 14h10v7H7z"/></svg>',
+  code: '<svg viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg>',
+  gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  undo: '<svg viewBox="0 0 24 24"><path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg>',
+  open: '<svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M19 14v6H4V5h6"/></svg>',
+  folder: '<svg viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  minus: '<svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+};
+let S = null, shown = null, painted = '';
+const TITLES = { shields: 'Thoren Shields', downloads: 'Downloads', bookmarks: 'Bookmarks', reading: 'Reading list', settings: 'Settings', ai: 'Thoren AI' };
+/* Thoren AI: what was said stays while the panel's page lives. */
+let AI = [], draft = '', thinking = 0;
+// The question being answered, the model's answer as it grows, and what the panel is showing.
+let reqs = 0, live = null, painting = 0, usePage = false, useThink = false, view = 'chat';
+// What there is to connect to (from the browser), and a key being typed.
+let setup = null, keyDraft = '', keySent = false, offered = false, aiGone = '';
+// The chat that is open, the saved ones, and whether "delete all" was pressed once.
+let chatId = '', chats = null, chatsAsked = false, wiping = false;
+/* Teaching: the answer being corrected, the list of lessons, and what is half typed. */
+let teaching = -1, taught = null, drafts = { fix: '', when: '', say: '' };
+const newChatId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+/* Saves the open chat, when asked to remember chats. */
+function keepChat() {
+  if (!S.settings.ai_memory || !chatId) return;
+  post({ cmd: 'ai-keep', id: chatId, messages: AI.filter((m) => m.text && !m.failed && !m.live).map((m) => ({ me: !!m.me, text: m.text })) });
+  chatsAsked = false; chats = null;
+}
+const line = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
+const AI_ART = {
+  spark: line('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/>'),
+  page: line('<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>'),
+  shield: line('<path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>'),
+  speak: line('<path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 010 7M18.5 5.5a9 9 0 010 13"/>'),
+  key: line('<circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/>'),
+  pen: line('<path d="M4 20l4-1L19 8l-3-3L5 16zM13 8l3 3"/>'),
+  bulb: line('<path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5.9 1.2 1 2.1h5c.1-.9.4-1.6 1-2.1A6 6 0 0012 3z"/>'),
+  send: line('<path d="M12 19V5M6 11l6-6 6 6"/>'),
+  stop: line('<rect x="7" y="7" width="10" height="10" rx="2"/>'),
+  fresh: line('<path d="M12 5v14M5 12h14"/>'),
+  copy: line('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 012-2h9"/>'),
+  past: line('<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>'),
+  bin: line('<path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/>'),
+  cap: line('<path d="M2 9l10-4.5L22 9l-10 4.5z"/><path d="M6 11.500V16c3 2.500 9 2.500 12 0v-4.500"/>'),
+  tune: line('<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>'),
+};
+const AI_IDEAS = [['page', 'Summarize this page', 'The main points in seconds'], ['speak', 'Read this page aloud', 'With a voice on your PC'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why'], ['key', 'Make a strong password', 'Made and copied for you']];
+const AI_SMART = [['page', 'Summarize this page', 'The main points in seconds'], ['bulb', 'Explain this page simply', 'In plain words'], ['pen', 'Help me write a message', 'Say who to and what about'], ['shield', 'Is this site safe?', 'Green, yellow or red, with why']];
+const face = '<span class="face"><img src="/logo.png" alt="" draggable="false"></span>';
+
+/* The answer's Markdown, made into safe HTML: everything is escaped before anything is added. */
+const inline = (t) => t.split(/(`[^`\n]+`)/).map((p, i) => i % 2 ? '<code>' + esc(p.slice(1, -1)) + '</code>' :
+  esc(p).replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*\w])\*([^*\s][^*\n]*?)\*(?![*\w])/g, '$1<i>$2</i>')).join('');
+function blocks(text) {
+  let out = '', list = '', para = [];
+  const endPara = () => { if (para.length) out += '<p>' + para.join('<br>') + '</p>'; para = []; };
+  const endList = () => { if (list) out += '</' + list + '>'; list = ''; };
+  for (const raw of text.split('\n')) {
+    let m;
+    if ((m = raw.match(/^\s*#{1,6}\s+(.*)/))) { endPara(); endList(); out += '<h4>' + inline(m[1]) + '</h4>'; }
+    else if ((m = raw.match(/^\s*(?:([-*•])|(\d+)[.)])\s+(.*)/))) {
+      const kind = m[1] ? 'ul' : 'ol';
+      endPara();
+      if (list !== kind) { endList(); list = kind; out += kind === 'ol' ? '<ol start="' + +m[2] + '">' : '<ul>'; }
+      out += '<li>' + inline(m[3]) + '</li>';
+    } else if (!raw.trim()) { endPara(); endList(); }
+    else { endList(); para.push(inline(raw)); }
+  }
+  endPara(); endList();
+  return out;
+}
+const md = (text) => text.split(/^\s*```/m).map((p, i) => i % 2 ?
+  '<div class="code"><button class="mini" data-aicode title="Copy">' + AI_ART.copy + '</button><pre><code>' + esc(p.replace(/^[^\n]*\n/, '').replace(/\n$/, '')) + '</code></pre></div>' : blocks(p)).join('');
+
+const engine = () => S.settings.ai_engine === 'claude' || S.settings.ai_engine === 'local' ? S.settings.ai_engine : 'basic';
+const gb = (bytes) => (bytes / 1e9).toFixed(1);
+/* How far the download is: words, and a bar when the size is known. */
+const pulled = (p) => p.all ? 'Downloading ' + p.model + ': ' + Math.floor(p.got * 100 / p.all) + '% (' + gb(p.got) + ' of ' + gb(p.all) + ' GB)' : 'Getting ' + p.model + ' ready' + '\u2026';
+/* The models that run on this PC. Whatever is not downloaded yet is grayed out. */
+function freeCard(using) {
+  const told = setup || {}, models = told.models, pull = told.pull, eng = told.engine || {}, have = !!told.running;
+  const bar = (p) => '<div class="prog' + (p.all ? '' : ' unknown') + '"><i style="width:' + (p.all ? Math.floor(p.got * 100 / p.all) : 100) + '%"></i></div>';
+  const pc = told.pc, mineList = have && models ? models : [];
+  const spec = pc ? [pc.processor, pc.graphics && pc.graphics + (pc.graphicsMemory ? ' (' + pc.graphicsMemory + ' GB)' : ''), pc.memory + ' GB memory', pc.free + ' GB free'].filter(Boolean).join(' \u00b7 ') : '';
+  const check = pc ? '<div class="pcbox ' + esc(pc.level) + '"><b>' + esc(pc.verdict) + '</b>' + esc(spec) + '</div>' : '';
+  let top = '';
+  if (!models) top = '<p class="muted">Looking on this PC\u2026</p>';
+  else if (!have && eng.fetch) top = bar(eng.fetch) + '<p class="muted">' + (eng.fetch.all ? 'Getting Thoren Engine: ' + Math.floor(eng.fetch.got * 100 / eng.fetch.all) + '% of ' + esc(eng.size) : 'Unpacking Thoren Engine. This takes a few minutes\u2026') + '. It carries on while Thoren is open.</p><div class="two">' + post1('Stop', 'ai-engine-stop') + '</div>';
+  else if (!have) top = '<p>First <b>Thoren Engine</b>: the program that runs the models on your PC. Thoren downloads it, checks it, and runs it only while you use the AI. It is free and built on Ollama.</p><div class="two">' + post1('Download Thoren Engine' + (eng.size ? ' (' + esc(eng.size) + ')' : ''), 'ai-engine-get', 'primary') + post1('Check again', 'ai-setup') + '</div>';
+  const row = (name, note, gbs, fits) => {
+    const mine = have && models.includes(name), busy = pull && pull.model === name;
+    const use = using === 'local' && S.settings.ai_model === name ? '<span class="chip">In use</span>' : '<button class="btn primary" data-aiuse="local" data-model="' + esc(name) + '">Use</button>';
+    const side = mine ? '<div class="side">' + (aiGone === name ? '<button class="btn" data-airemoveyes="' + esc(name) + '">Remove it</button><button class="quiet" data-airemove="">Keep it</button>' : use + '<button class="quiet" data-airemove="' + esc(name) + '">Remove</button>') + '</div>'
+      : busy ? '<button class="btn" data-aipost="ai-pull-stop">Stop</button>'
+      : !fits ? '<span>Needs more memory</span>'
+      : '<button class="btn" data-aiget="' + esc(name) + '"' + (have && !pull ? '' : ' disabled title="' + (have ? 'One download at a time' : 'Get the engine first') + '"') + '>Download</button>';
+    return '<div class="model' + (mine ? '' : ' off') + '" data-name="' + esc(name) + '"><div><b>' + esc(name) + '</b>' + (name === told.best ? '<em>Best for this PC</em>' : '') +
+      '<span>' + esc(note) + (gbs ? ' \u00b7 ' + esc(gbs) + ' GB' : '') + '</span></div>' + side +
+      (busy ? bar(pull) + '<p class="muted">' + esc(pulled(pull)) + '. You can close this panel; it carries on while Thoren is open.</p>' : '') + '</div>';
+  };
+  const listed = told.catalog || [];
+  const rows = listed.map((m) => row(m.name, m.note, m.gb, m.fits)).join('') +
+    (models || []).filter((n) => !listed.some((m) => m.name === n)).map((n) => row(n, 'Already on this PC', '', true)).join('');
+  // Everything the AI downloaded can be taken off again, named before it is.
+  const gone = mineList.concat(eng.here ? ['Thoren Engine'] : []);
+  const uninstall = !gone.length || pull ? '' : aiGone === '*'
+    ? '<p class="muted">This removes ' + esc(gone.join(', ')) + ' from this PC.' + (mineList.length ? ' Models removed here are also gone for Ollama, if you use it on its own.' : '') + '</p><div class="two"><button class="btn" data-airemoveyes="*">Uninstall</button><button class="btn" data-airemove="">Keep it</button></div>'
+    : '<div class="two"><button class="btn" data-airemove="*">Uninstall AI</button></div>';
+  return '<div class="card"><div class="pick"><b>Free AI on this PC</b><em>Free</em></div><p>Real chat models that run on your own PC. Private, no key and no cost. Pick one; each is a one-time download.</p>' + check + top + rows + uninstall + '</div>';
+}
+const engineName = () => engine() === 'claude' ? 'Claude · with your key' : engine() === 'local' ? (S.settings.ai_model || 'A model') + ' · on this PC' : 'Basic · runs on this PC';
+const scroller = () => $('main').querySelector('.aiscroll') || $('main');
+const head = (title, sub, buttons) => '<div class="aihead">' + face + '<div><b>' + title + '</b><span><i' + (engine() === 'claude' ? ' class="away"' : '') + '></i>' + esc(sub) + '</span></div>' + buttons + '</div>';
+const post1 = (label, cmd, kind) => '<button class="btn ' + (kind || '') + '" data-aipost="' + cmd + '">' + label + '</button>';
+
+function choose() {
+  const using = engine(), have = setup && setup.hasKey;
+  const tag = (name) => using === name ? '<span class="chip">In use</span>' : '';
+  const claude = '<div class="card"><div class="pick"><b>Claude</b><em>Smartest</em>' + tag('claude') + '</div>' +
+    '<p>Anthropic\u2019s model, with your own API key. What you type, your profile name, and pages you ask about, are sent to Anthropic, who charge your account for each question (usually a few cents or less).</p>' +
+    (have ? '<div class="two">' + (using === 'claude' ? '' : '<button class="btn primary" data-aiuse="claude">Use Claude</button>') + post1('Remove key', 'ai-forget-key') + '</div>' :
+      '<input class="find" id="aikey" type="password" autocomplete="off" spellcheck="false" maxlength="300" placeholder="Paste your key (sk-ant-\u2026)" value="' + esc(keyDraft) + '"><div class="two"><button class="btn" id="aisave">Save key</button>' + post1('Get a key', 'ai-key-page') + '</div>' +
+      '<p class="muted">The key is encrypted by Windows and kept on this PC.</p>') + '</div>';
+  const blocked = setup && setup.blocked;
+  return '<div class="aiwrap">' + head('Thoren AI', 'Choose what answers', '<button class="btn" data-aiview="chat">Back</button>') + '<div class="aiscroll">' + (blocked ? '<div class="card"><p>Bigger AI models are blocked in AI Controls.</p></div>' : freeCard(using) + claude) +
+    '<div class="card"><div class="pick"><b>Basic helper</b>' + tag('basic') + '</div><p>No model: short commands and page tools only.</p>' + (using === 'basic' ? '' : '<div class="two"><button class="btn" data-aiuse="basic">Use basic</button></div>') + '</div></div></div>';
+}
+
+const when = (at) => {
+  const d = new Date(at * 1000), now = new Date();
+  return d.toDateString() === now.toDateString() ? d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+};
+const chatRow = (c) => '<div class="pchat"><button class="pcopen" data-aichat="' + esc(c.id) + '"><b>' + esc(c.title) + '</b><span>' + when(c.at) + ' \u00b7 ' + c.count + ' messages</span></button><button class="icon" data-aichatdel="' + esc(c.id) + '" title="Delete this chat">' + AI_ART.bin + '</button></div>';
+function wantChats() {
+  if (chats === null && !chatsAsked) { chatsAsked = true; post({ cmd: 'ai-chats' }); }
+}
+/* The question an answer was given to. */
+const askedBefore = (i) => { for (let j = i - 1; j >= 0; j--) if (AI[j].me) return AI[j].text; return ''; };
+/* What has been taught: add to it, or take things out. */
+function lessonsView() {
+  if (taught === null) post({ cmd: 'ai-taught' });
+  const list = taught === null ? '<p class="muted">Looking\u2026</p>' : taught.length ? taught.map((l) => '<div class="pchat"><div class="pcopen"><b>' + esc(l.when) + '</b><span>' + esc(l.say) + '</span></div><button class="icon" data-aiunteach="' + esc(l.when) + '" title="Forget this">' + AI_ART.bin + '</button></div>').join('') : '<p class="muted">Nothing yet. Teach it below, or press the pencil under any answer.</p>';
+  const form = '<div class="card teachform"><label for="teachWhen">When I say</label><input class="find" id="teachWhen" maxlength="200" value="' + esc(drafts.when) + '" placeholder="what is my cat called"><label for="teachSay">Answer</label><textarea id="teachSay" rows="2" maxlength="1000" placeholder="Miso">' + esc(drafts.say) + '</textarea><div class="two"><button class="btn primary" data-aiteachadd>Teach</button></div></div>';
+  return '<div class="aiwrap">' + head('What you taught it', 'Kept on this PC, in your profile', '<button class="btn" data-aiview="chat">Back</button>') + '<div class="aiscroll">' + form + list + '</div></div>';
+}
+/* The past chats. */
+function pastChats() {
+  wantChats();
+  const list = chats === null ? '<p class="muted">Looking\u2026</p>' : chats.length ? chats.map(chatRow).join('') : '<p class="muted">No saved chats yet.</p>';
+  const wipe = chats && chats.length ? '<div class="two"><button class="btn" data-aiwipe>' + (wiping ? 'Press again to delete all' : 'Delete all') + '</button></div>' : '';
+  return '<div class="aiwrap">' + head('Past chats', S.settings.ai_memory ? 'Kept on this PC' : 'Not remembering new chats', '<button class="btn" data-aiview="chat">Back</button>') + '<div class="aiscroll">' + list + wipe +
+    '<div class="two"><button class="quiet' + (S.settings.ai_memory ? ' on' : '') + '" data-set="ai_memory">' + (S.settings.ai_memory ? 'Stop remembering chats' : 'Remember chats again') + '</button></div></div></div>';
+}
+function ai() {  // Off until asked for: the panel says what it is and has the switch.
+  if (!S.settings.thoren_ai) {
+    return '<div class="aiwrap"><div class="aihello">' + face + '<h2>Thoren AI is off</h2><p>A helper in this panel. It can summarize pages, read them aloud, say if a site is safe and run browser actions. Add the free AI that runs on your PC, or Claude, to chat with it about anything.</p>' +
+      '<button class="aion" data-set="thoren_ai">Turn on Thoren AI</button><p>You can turn it off again in Settings, Privacy.</p></div></div>';
+  }
+  if (view === 'choose') return choose();
+  if (view === 'chats') return pastChats();
+  if (view === 'taught') return lessonsView();
+  const smart = engine() !== 'basic';
+  const top = head('Thoren AI', setup && setup.pull ? pulled(setup.pull) : engineName(), '<button class="icon" data-aiview="taught" title="What you taught it">' + AI_ART.cap + '</button><button class="icon" data-aiview="chats" title="Past chats">' + AI_ART.past + '</button><button class="icon" data-aiview="choose" title="Choose what answers">' + AI_ART.tune + '</button>' + (AI.length ? '<button class="icon" data-ainew title="New chat">' + AI_ART.fresh + '</button>' : ''));
+  // Above the ideas: your latest chats, or the offer to remember them.
+  let memory = '';
+  if (!AI.length) {
+    if (!S.settings.ai_memory) memory = '<div class="two"><button class="quiet" data-set="ai_memory">Remember our chats on this PC</button></div>';
+    else { wantChats(); if (chats && chats.length) memory = '<h4 class="pchats">Go back to a chat</h4>' + chats.slice(0, 3).map(chatRow).join(''); }
+  }
+  const empty = '<div class="aihello">' + face + '<h2>How can I help' + (S.profile && !/^Person \d+$/.test(S.profile.name) ? ', ' + esc(S.profile.name) : '') + '?</h2><p>' + (engine() === 'claude' ? 'Ask anything. Your questions are answered by Claude.' : engine() === 'local' ? 'Ask anything. It is answered on this PC.' : 'Ask in your own words. What you type stays on this PC.') + '</p>' +
+    (smart || (setup && setup.blocked) ? '' : '<button class="aion" data-aiview="choose">Set up the free AI</button>') + memory + '<div class="ideas">' +
+    (smart ? AI_SMART : AI_IDEAS).map(([art, ask, note]) => '<button class="idea" data-ai="' + ask + '">' + AI_ART[art] + '<b>' + ask + '</b><span>' + note + '</span></button>').join('') + '</div></div>';
+  const talk = AI.map((m, i) => m.me ? '<div class="msg me"><div class="say">' + esc(m.text) + '</div>' + (m.page ? '<small>with the page on ' + esc(m.page) + '</small>' : '') + '</div>' :
+    '<div class="msg">' + face + '<div class="from"><div class="say md' + (m.failed ? ' failed' : '') + '" data-msg="' + i + '">' + (m.steps || []).map((s) => '<small class="muted did">' + esc(s) + '</small>').join('') + (m.live && !m.text ? '<span class="dots"><i></i><i></i><i></i></span>' + (m.thinking || m.waking ? '<small class="muted waking">' + (m.thinking ? 'Thinking' : 'Starting the model on your PC') + '\u2026</small>' : '') : md(m.text)) + '</div>' + (m.live ? '' : '<div class="acts">' +
+    (m.offer || []).map((o) => '<button class="btn" data-ai="' + esc(o.ask) + '">' + esc(o.label) + '</button>').join('') +
+    '<button class="mini" data-aicopy="' + i + '" title="Copy">' + AI_ART.copy + '</button>' +
+    (askedBefore(i) ? '<button class="mini" data-aiteach="' + i + '" title="Teach: what should it have said?">' + AI_ART.pen + '</button>' : '') + '</div>' +
+    (teaching === i ? '<div class="teach"><span>When you ask \u201c' + esc(askedBefore(i)) + '\u201d, the answer should be:</span><textarea id="teachFix" rows="2" maxlength="1000" spellcheck="true">' + esc(drafts.fix) + '</textarea><div class="two"><button class="btn primary" data-aiteachsave="' + i + '">Teach</button><button class="quiet" data-aiteach="-1">Cancel</button></div></div>' : '')) + '</div></div>').join('');
+  const dots = thinking ? '<div class="msg">' + face + '<div class="say dots"><i></i><i></i><i></i></div></div>' : '';
+  const note = engine() === 'claude' ? 'Sent to Anthropic. Claude can be wrong.' : engine() === 'local' ? 'Answered on this PC. It can be wrong.' : 'A small helper, not a chat model. It can be wrong.';
+  return '<div class="aiwrap">' + top + '<div class="aiscroll">' + (AI.length ? '<div class="talk">' + talk + dots + '</div>' : empty) + '</div>' +
+    '<div class="composer">' + (smart ? '<button class="usepage' + (usePage ? ' on' : '') + '" data-aipage title="Send this page’s text along with your question">' + AI_ART.page + (usePage ? 'Using this page' : 'Use this page') + '</button>' + (engine() === 'local' ? '<button class="usepage' + (useThink ? ' on' : '') + '" data-aithink title="Careful and much slower: it can take a minute or two">' + (useThink ? 'Thinking harder' : 'Think harder') + '</button>' : '') : '') +
+    '<div class="aibar"><textarea id="aiq" rows="1" placeholder="Message Thoren AI" spellcheck="false" maxlength="' + (smart ? 8000 : 500) + '">' + esc(draft) + '</textarea>' +
+    (live ? '<button id="aistop" class="send" title="Stop">' + AI_ART.stop + '</button>' : '<button id="aisend" class="send" title="Send">' + AI_ART.send + '</button>') + '</div><small>' + note + '</small></div></div>';
+}
+/* Ends the answer being written, keeping what has arrived. */
+function endLive(note, failed) {
+  if (!live) return;
+  const m = live.msg;
+  live = null;
+  m.live = false;
+  if (note) { if (m.text) m.text += '\n\n' + note; else { m.text = note; m.failed = !!failed; } }
+  else if (!m.text && !m.steps) AI.splice(AI.indexOf(m), 1);
+}
+function aiAsk(text) {
+  text = text.trim();
+  if (!text) return;
+  endLive();
+  const history = AI.filter((m) => m.text && !m.failed).slice(-60).map((m) => ({ me: m.me, text: m.text }));
+  if (!chatId) chatId = newChatId();
+  AI.push({ me: true, text });
+  if (AI.length > 60) AI.splice(0, AI.length - 60);
+  draft = '';
+  clearTimeout(thinking);
+  // No answer at all (the page never gave its words): the dots do not spin for ever.
+  thinking = setTimeout(() => { thinking = 0; render(); }, 8000);
+  render();
+  scroller().scrollTop = scroller().scrollHeight;
+  post({ cmd: 'ai-ask', text, history, req: ++reqs, page: usePage, think: useThink, chat: chatId });
+}
+/* A model is answering: its words are added as they arrive. */
+window.aiStart = (req, host) => {
+  if (req !== reqs) return;
+  clearTimeout(thinking);
+  thinking = 0;
+  if (host) {
+    usePage = true;
+    const asked = [...AI].reverse().find((m) => m.me);
+    if (asked) asked.page = host;
+  }
+  const msg = { me: false, text: '', live: true };
+  AI.push(msg);
+  live = { req, msg };
+  render();
+  // A model that has been resting takes a few seconds to load: say so instead of only dots.
+  if (engine() === 'local') setTimeout(() => {
+    if (live && live.req === req && !live.msg.text) { msg.waking = true; render(); }
+  }, 3000);
+};
+/* What the model did in the browser. */
+window.aiStep = (req, what) => {
+  if (!live || live.req !== req) return;
+  (live.msg.steps = live.msg.steps || []).push(what);
+  render();
+  $('main').scrollTop = $('main').scrollHeight;
+};
+window.aiThinking = (req) => {
+  if (!live || live.req !== req || live.msg.text) return;
+  live.msg.thinking = true;
+  render();
+};
+window.aiDelta = (req, text) => {
+  if (!live || live.req !== req) return;
+  live.msg.text += text;
+  if (!painting) painting = setTimeout(() => {
+    painting = 0;
+    const box = live && document.querySelector('[data-msg="' + AI.indexOf(live.msg) + '"]');
+    if (!box) return;
+    const main = scroller(), near = main.scrollHeight - main.scrollTop - main.clientHeight < 90;
+    box.innerHTML = md(live.msg.text);
+    if (near) main.scrollTop = main.scrollHeight;
+    painted = ai();
+  }, 60);
+};
+window.aiEnd = (req, why) => {
+  if (!live || live.req !== req) return;
+  endLive(why, true);
+  render();
+  keepChat();
+};
+window.aiChats = (list) => { chats = list; chatsAsked = true; render(); };
+window.aiTaught = (list) => { taught = list; render(); };
+window.aiOpened = (chat) => {
+  post({ cmd: 'ai-stop' }); live = null; clearTimeout(thinking); thinking = 0;
+  AI = chat.messages.map((m) => ({ me: m.me, text: m.text }));
+  chatId = chat.id; draft = ''; usePage = false; view = 'chat';
+  render();
+  scroller().scrollTop = scroller().scrollHeight;
+};
+/* "Get the smarter AI": the list of models, once the reply has been seen. */
+window.aiChoose = () => setTimeout(() => { view = 'choose'; post({ cmd: 'ai-setup' }); render(); scroller().scrollTop = 0; }, 900);
+window.aiSetup = (told) => {
+  setup = Object.assign({}, setup, told);
+  if (keySent && told.hasKey) { keySent = false; view = 'chat'; toast('Claude connected'); }
+  // The first time the panel is opened, it starts with the choice.
+  if (told.ask && !offered && !AI.length && S && S.settings.thoren_ai) { offered = true; view = 'choose'; }
+  render();
+};
+function saveKey() {
+  const key = keyDraft.trim();
+  if (!key) return;
+  keyDraft = '';
+  keySent = true;
+  post({ cmd: 'ai-key', key });
+  render();
+}
+/* The panel's buttons. */
+function aiClick(q) {
+  let el;
+  if ((el = q('[data-ai]'))) aiAsk(el.dataset.ai);
+  else if ((el = q('[data-aichatdel]'))) post({ cmd: 'ai-chat-delete', id: el.dataset.aichatdel });
+  else if ((el = q('[data-aichat]'))) post({ cmd: 'ai-chat', id: el.dataset.aichat });
+  else if (q('[data-aiwipe]')) { if (wiping) post({ cmd: 'ai-chats-clear' }); wiping = !wiping; render(); }
+  else if (q('[data-ainew]')) { post({ cmd: 'ai-stop' }); chatId = ''; live = null; AI = []; teaching = -1; draft = ''; usePage = false; clearTimeout(thinking); thinking = 0; render(); }
+  else if ((el = q('[data-aiteachsave]'))) {
+    const i = +el.dataset.aiteachsave, words = ($('teachFix') || {}).value || '';
+    if (words.trim()) { post({ cmd: 'ai-teach', when: askedBefore(i), say: words }); teaching = -1; drafts.fix = ''; render(); }
+  }
+  else if ((el = q('[data-aiteach]'))) { teaching = +el.dataset.aiteach; drafts.fix = ''; render(); const box = $('teachFix'); if (box) { box.focus({ preventScroll: true }); box.scrollIntoView({ block: 'nearest' }); } }
+  else if (q('[data-aiteachadd]')) {
+    if (drafts.when.trim() && drafts.say.trim()) { post({ cmd: 'ai-teach', when: drafts.when, say: drafts.say }); drafts.when = drafts.say = ''; render(); }
+  }
+  else if ((el = q('[data-aiunteach]'))) post({ cmd: 'ai-unteach', when: el.dataset.aiunteach });
+  else if ((el = q('[data-aiview]'))) { view = el.dataset.aiview; teaching = -1; if (view === 'taught') taught = null; if (view === 'chats') { chats = null; chatsAsked = false; wiping = false; } if (view === 'choose') post({ cmd: 'ai-setup' }); render(); scroller().scrollTop = 0; }
+  else if ((el = q('[data-aiuse]'))) { endLive(); post({ cmd: 'ai-engine', engine: el.dataset.aiuse, model: el.dataset.model || '' }); view = 'chat'; render(); }
+  else if ((el = q('[data-aipost]'))) { if (el.dataset.aipost === 'ai-forget-key') { post({ cmd: 'ai-stop' }); endLive(); } post({ cmd: el.dataset.aipost }); }
+  else if (q('[data-aipage]')) { usePage = !usePage; render(); }
+  else if (q('[data-aithink]')) { useThink = !useThink; render(); }
+  else if ((el = q('[data-aiget]'))) post({ cmd: 'ai-pull', model: el.dataset.aiget });
+  else if ((el = q('[data-airemoveyes]'))) { endLive(); post(el.dataset.airemoveyes === '*' ? { cmd: 'ai-remove-all' } : { cmd: 'ai-remove', model: el.dataset.airemoveyes }); aiGone = ''; render(); }
+  else if ((el = q('[data-airemove]'))) { aiGone = el.dataset.airemove; render(); }
+  else if (q('#aisave')) saveKey();
+  else if ((el = q('[data-aicopy]'))) { const m = AI[+el.dataset.aicopy]; if (m && navigator.clipboard) navigator.clipboard.writeText(m.text).then(() => toast('Copied'), () => {}); }
+  else if ((el = q('[data-aicode]'))) { const c = el.parentNode.querySelector('code'); if (c && navigator.clipboard) navigator.clipboard.writeText(c.textContent).then(() => toast('Copied'), () => {}); }
+  else if (q('#aisend')) aiAsk($('aiq').value);
+  else if (q('#aistop')) { post({ cmd: 'ai-stop' }); endLive('(Stopped)'); render(); }
+  else return false;
+  return true;
+}
+/* A ready-made answer from the browser itself: a short pause, then its words appear one by one. */
+window.aiReply = (text, offer) => setTimeout(() => {
+  clearTimeout(thinking);
+  thinking = 0;
+  AI.push({ me: false, text, offer });
+  render();
+  keepChat();
+  const box = document.querySelector('[data-msg="' + (AI.length - 1) + '"]');
+  if (!box) return;
+  const words = text.split(/(\s+)/), step = Math.max(1, Math.ceil(words.length / 60));
+  let n = 0;
+  box.innerHTML = '';
+  const more = () => {
+    if (!box.isConnected) return;
+    n += step;
+    box.innerHTML = md(words.slice(0, n).join(''));
+    scroller().scrollTop = scroller().scrollHeight;
+    if (n < words.length) setTimeout(more, 24);
+  };
+  more();
+}, 380);
+const sw = (key, on) => '<div class="sw' + (on ? ' on' : '') + '" data-set="' + key + '"></div>';
+const setting = (key, title, text) => '<div class="row"><div class="t"><b>' + title + '</b><span>' + text + '</span></div>' + sw(key, S.settings[key]) + '</div>';
+
+/* Trusting a site stops blocking on it. Only shown by browsers that offer it. */
+function trustButtons(sh) {
+  if (sh.trust === undefined) return '';
+  const button = (how, label) => '<button class="btn" data-trust="' + how + '">' + label + '</button>';
+  const row = sh.trust === 'always' ? button('no', 'Stop trusting') : sh.trust === 'once' ? button('no', 'Stop trusting') + button('always', 'Always trust') : button('once', 'Trust once') + button('always', 'Always trust');
+  const note = sh.trust === 'once' ? 'Shields come back when you leave this site.' : sh.trust === 'always' ? 'Remembered. Stop any time here or in Settings.' : 'Stops blocking here. "Once" lasts until you leave.';
+  return '<div style="display:flex;gap:8px;margin-top:12px">' + row + '</div><div class="muted" style="margin-top:6px">' + note + ' Dangerous-site warnings stay on.</div>';
+}
+// Switching protection off is asked about first: what was pressed waits here for the answer.
+let asking = null;
+const warning = (sh) => '<div style="margin-top:12px;padding:12px;border-radius:10px;border:1px solid var(--amber);background:#f5a52417" role="alertdialog">' +
+  '<b style="color:var(--amber)">\u26A0 Turn protection off on ' + esc(sh.host) + '?</b>' +
+  '<div class="muted" style="margin:6px 0 10px">Ads, trackers and fingerprinting scripts will be allowed to load here, so the site can follow what you do. Only do this for a site you trust, or to fix a page that breaks.</div>' +
+  '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" data-warn="keep">Keep it on</button><button class="btn danger" data-warn="off">Turn off</button></div></div>';
+function shields() {
+  const sh = S.shields;
+  if (asking && (asking.host !== sh.host || !sh.on)) asking = null;
+  let h = '';
+  if (sh.webPage) {
+    h += '<div class="card hero"><div class="site"><div class="h">' + esc(sh.host) + '</div>' +
+      '<div class="sw' + (sh.on ? ' on' : '') + '" id="siteSw" title="Shields for this site"></div></div>' +
+      '<div style="margin-top:6px">' + (sh.on ? '<span class="state"><i></i>Shields up</span>' : '<span class="state off"><i></i>' + (sh.trust === 'once' ? 'Trusted until you leave' : sh.trust === 'always' ? 'Always trusted' : 'Shields down for this site') + '</span>') + '</div>' +
+      (asking ? warning(sh) : trustButtons(sh)) +
+      '<div style="margin-top:14px" class="big">' + sh.blocked + '</div><div class="sub">ads, trackers and fingerprinting scripts blocked on this page</div>' +
+      (sh.hosts.length ? '<div class="list">' + sh.hosts.map((x) => '<div>' + esc(x) + '</div>').join('') + '</div>' : '') + '</div>';
+    if (sh.adsOk !== undefined) h += '<div class="card"><div class="row" style="padding-top:0;padding-bottom:0"><div class="t"><b>Allow ads on this site</b><span>' + (sh.adsOk ? 'Its ads show, so it can earn money. Pop-up and dangerous-site protection stays on' : 'Turn on to support a site or fix a page that breaks. Reloads the page') + '</span></div>' +
+      '<div class="sw' + (sh.adsOk ? ' on' : '') + '" id="adsSw" title="Allow ads on this site"></div></div></div>';
+    h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block redirects on this site</b><span>' + (S.redirectGuard ? 'Nothing leaves this site without asking you' : 'Only advertising redirects are stopped') + '</span></div>' +
+      '<div class="sw' + (S.redirectGuard ? ' on' : '') + '" id="redirSw"></div></div>' +
+      '<div class="muted">Stopped on this page: ' + S.redirects + ' redirects, ' + S.traps + ' invisible click traps</div></div>';
+    if (sh.noScripts !== undefined) h += '<div class="card"><div class="row" style="padding-top:0"><div class="t"><b>Block scripts on this site</b><span>Safest, but pages may stop working. The page reloads</span></div>' +
+      '<div class="sw' + (sh.noScripts ? ' on' : '') + '" id="jsSw"></div></div>' +
+      '<div class="row" style="padding-bottom:0"><div class="t"><b>Forget me when I close this site</b><span>Deletes its cookies and saved data, so you are signed out</span></div>' +
+      '<div class="sw' + (sh.forget ? ' on' : '') + '" id="forgetSw"></div></div></div>';
+    if (!S.settings.block_ads) h += '<div class="card sub">Ad and tracker blocking is turned off in Settings.</div>';
+  } else {
+    h += '<div class="card hero"><div style="display:flex;align-items:center;gap:12px"><img src="/logo.png" alt="" style="width:40px;height:40px;flex:none"><div class="sub">Shields work on every website you visit.</div></div><div style="margin-top:12px" class="big">' + sh.allTime + '</div><div class="sub">ads and trackers blocked in total, since you started using Thoren</div><div class="sub" style="margin-top:4px">' + sh.total + ' of them this time you opened it</div></div>';
+  }
+  h += '<div class="card">' +
+    setting('copy_guard', 'Copy Guard', 'Stops pages from copying commands for you to paste') +
+    (S.win ? setting('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes') : '') +
+    setting('popup_guard', 'Block pop-up ads', 'Other sites open only for links you click, or to sign in or pay') +
+    setting('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising') +
+    setting('overlay_guard', 'Remove click traps', 'Deletes invisible layers that turn any click into an ad') +
+    setting('block_ads', 'Block ads and trackers', sh.listSize + ' rules, hidden ad boxes and skipped YouTube ads') +
+    setting('https_only', 'Upgrade to HTTPS', 'Opens the secure version of every site; asks before using an insecure one') +
+    setting('fingerprint', 'Block fingerprinting', 'Adds noise to canvas, audio and graphics details trackers use to identify you') +
+    setting('site_watch', 'Thoren Site Watch', 'Warns before phishing, scam and malware sites (' + S.threats + ' known dangerous sites)') + '</div>' +
+    '<div class="card"><div class="stat"><div><b>' + sh.total + '</b><span>blocked this time</span></div><div><b>' + sh.allTime + '</b><span>blocked in total</span></div><div><b>On</b><span>Global Privacy Control</span></div></div>' +
+    '<div class="muted" style="margin-top:10px">WebRTC cannot reveal your local IP address, link-tracking pings are off and Thoren checks every download.</div></div>';
+  return h;
+}
+const size = (n) => n < 1024 ? n + ' B' : n < 1048576 ? Math.round(n / 1024) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB';
+const left = (s) => s < 60 ? Math.ceil(s) + ' s left' : s < 3600 ? Math.ceil(s / 60) + ' min left' : (s / 3600).toFixed(1) + ' h left';
+/* A file is a sheet of paper with its type on a label; the label's colour says what sort it is. */
+const KINDS = [
+  ['png jpg jpeg gif webp svg bmp ico heic avif tif tiff', '#0f766e'],
+  ['mp4 mkv webm mov avi wmv m4v', '#9d174d'],
+  ['mp3 wav ogg flac m4a aac opus', '#a16207'],
+  ['pdf', '#b91c1c'],
+  ['doc docx odt rtf txt md epub', '#1d4ed8'],
+  ['xls xlsx ods csv', '#15803d'],
+  ['ppt pptx odp', '#c2410c'],
+  ['zip rar 7z gz tar xz bz2 cab', '#854d0e'],
+  ['exe msi msix msixbundle appx appxbundle apk jar scr com', '#334155'],
+  ['bat cmd ps1 vbs js py sh html htm css json xml reg', '#4338ca'],
+  ['iso img vhd vhdx dmg', '#6d28d9'],
+];
+const extension = (name) => (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
+function fileIcon(ext) {
+  const colour = (KINDS.find(([list]) => list.split(' ').includes(ext)) || ['', '#64748b'])[1];
+  const label = esc(ext.slice(0, 4).toUpperCase() || 'FILE');
+  return '<div class="ext" title="' + esc(ext ? ext.toUpperCase() + ' file' : 'File') + '"><svg viewBox="0 0 34 40" aria-hidden="true"><path class="page" d="M6 1.500h17l8.500 8.500v27a1.500 1.500 0 0 1-1.500 1.500H6a1.500 1.500 0 0 1-1.500-1.500V3A1.500 1.500 0 0 1 6 1.500z"/><path class="fold" d="M23 1.500V10h8.500"/>' +
+    '<rect class="label" x="0.500" y="21" width="27" height="12" rx="1.500" fill="' + colour + '"/><text x="14" y="30">' + label + '</text></svg></div>';
+}
+const percent = (d) => d.total ? Math.min(100, Math.floor(d.got * 100 / d.total)) : 0;
+function status(d) {
+  if (d.state === 'downloading') {
+    const parts = [];
+    if (d.paused) parts.push('Paused');
+    if (d.total) parts.push(percent(d) + '%', size(d.got) + ' of ' + size(d.total));
+    else parts.push(d.got ? size(d.got) : 'Downloading from ' + d.host);
+    if (d.speed > 0 && !d.paused) {
+      parts.push(size(d.speed) + '/s');
+      if (d.total > d.got) parts.push(left((d.total - d.got) / d.speed));
+    }
+    return parts.join(' \u00b7 ');
+  }
+  if (d.state === 'scanning') return '100% \u00b7 Checking for malware';
+  if (d.state === 'failed') return 'Failed or blocked';
+  if (d.state === 'blocked') return 'Blocked: dangerous file';
+  if (d.state === 'warning') return 'Be careful with this file';
+  return ['Checked and ready', d.got ? size(d.got) : '', d.host].filter(Boolean).join(' \u00b7 ');
+}
+const bar = (d) => d.state === 'scanning' ? ['check', 100] : d.state !== 'downloading' ? null : [d.paused ? 'paused' : d.total ? '' : 'unknown', d.total ? percent(d) : 100];
+// Everything that decides which cards and buttons there are. Numbers moving does not count.
+const shape = () => S.downloads.map((d) => [d.path, d.state, d.paused, d.note, !!d.total].join('|')).join('\n');
+let drawn = '';
+function downloads() {
+  if (!S.downloads.length) return '<div class="empty">' + I.dl + '<div>No downloads yet.</div><div class="muted" style="margin-top:6px">Every file you download is checked by Thoren and Microsoft Defender.</div></div>';
+  const act = (label, attr, path, icon, kind) => '<button class="act ' + (kind || '') + '" ' + attr + '="' + esc(path) + '">' + (icon || '') + label + '</button>';
+  const going = S.downloads.filter((d) => d.state === 'downloading').length;
+  return '<div class="sum"><span>' + (going ? going + ' downloading \u00b7 ' : '') + S.downloads.length + ' in the list</span><button class="act" id="clearDl">Clear list</button></div>' +
+    S.downloads.map((d, i) => {
+      const ext = extension(d.name), b = bar(d), ready = d.state === 'done' || d.state === 'warning';
+      let acts = '';
+      if (d.state === 'downloading' && S.win) acts += (d.paused ? act('Resume', 'data-resume', d.path, '', 'primary') : act('Pause', 'data-pause', d.path)) + act('Cancel', 'data-cancel', d.path, '', 'danger');
+      const installs = /\.(exe|msi|msix|msixbundle|appx|appxbundle)$/i.test(d.name);
+      if (ready) acts += act(installs ? 'Install' : 'Open', 'data-open', d.path, installs ? I.dl : I.open, 'primary') + act('Folder', 'data-show', d.path, I.folder);
+      if (d.state === 'warning') acts += act('Delete file', 'data-del', d.path, I.trash, 'danger');
+      if (S.win && d.state !== 'downloading' && d.state !== 'scanning') acts += act('Remove', 'data-gone', d.path, I.x);
+      return '<div class="dl' + (d.state === 'blocked' || d.state === 'failed' ? ' bad' : '') + '" data-i="' + i + '"><div class="top">' + fileIcon(ext) +
+        '<div class="t"' + (d.state === 'done' ? ' data-open="' + esc(d.path) + '" style="cursor:pointer"' : '') + '><b title="' + esc(d.name) + (d.state === 'done' ? ' (click to open)' : '') + '">' + esc(d.name) + '</b><span class="st">' + esc(status(d)) + '</span></div></div>' +
+        (b ? '<div class="prog ' + b[0] + '" role="progressbar" aria-valuenow="' + b[1] + '"><i style="width:' + b[1] + '%"></i></div>' : '') +
+        (d.note ? '<div class="why' + (d.state === 'blocked' ? ' bad' : '') + '">' + esc(d.note) + '</div>' : '') +
+        (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div>';
+    }).join('') +
+    '<div class="muted" style="margin-top:12px">A blocked file is deleted, so it cannot be opened by accident.</div>';
+}
+// Moves the bars of the cards already on screen, so a button being pressed is not replaced.
+function advance() {
+  S.downloads.forEach((d, i) => {
+    const card = $('main').querySelector('.dl[data-i="' + i + '"]');
+    if (!card) return;
+    card.querySelector('.st').textContent = status(d);
+    const b = bar(d), fill = card.querySelector('.prog i');
+    if (b && fill) { fill.style.width = b[1] + '%'; fill.parentNode.setAttribute('aria-valuenow', b[1]); }
+  });
+}
+let wanted = '';
+const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const site = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+function bookmarkRows() {
+  const words = wanted.toLowerCase();
+  const found = S.settings.bookmarks.filter((x) => !words || (x.title + ' ' + x.url).toLowerCase().includes(words));
+  return found.map((x) => '<div class="bm" data-url="' + esc(x.url) + '" title="' + esc(x.url) + '"><div class="letter" style="--h:' + hue(site(x.url)) + '">' + esc((x.title || site(x.url) || '?').charAt(0).toUpperCase()) + '</div>' +
+    '<div class="t"><b>' + esc(x.title || site(x.url)) + '</b><span>' + esc(site(x.url)) + '</span></div>' +
+    '<button class="icon" title="Open in a new tab" data-new="' + esc(x.url) + '">' + I.plus + '</button>' +
+    '<button class="icon" title="Remove" data-rm="' + esc(x.url) + '">' + I.trash + '</button></div>').join('') || '<div class="empty">Nothing matches.</div>';
+}
+// "Bookmarks | Reading list" at the top of both. Only the Windows browser has a reading list.
+function pick() {
+  if (!S.win) return '';
+  const waiting = (S.settings.reading || []).length;
+  const b = (name, label) => '<button class="' + (S.drawer === name ? 'on' : '') + '" data-list="' + name + '">' + label + '</button>';
+  return '<div class="seg">' + b('bookmarks', 'Bookmarks') + b('reading', 'Reading list' + (waiting ? '<i>' + waiting + '</i>' : '')) + '</div>';
+}
+function readingRow(x, done) {
+  return '<div class="bm' + (done ? ' done' : '') + '" data-later="' + esc(x.url) + '" title="' + esc(x.url) + '"><div class="letter" style="--h:' + hue(site(x.url)) + '">' + esc((x.title || site(x.url) || '?').charAt(0).toUpperCase()) + '</div>' +
+    '<div class="t"><b>' + esc(x.title || site(x.url)) + '</b><span>' + esc(site(x.url)) + '</span></div>' +
+    (done ? '<button class="icon" title="Mark as unread" data-unread="' + esc(x.url) + '">' + I.undo + '</button>' : '<button class="icon" title="Mark as read" data-read="' + esc(x.url) + '">' + I.check + '</button>') +
+    '<button class="icon" title="Remove" data-unlater="' + esc(x.url) + '">' + I.x + '</button></div>';
+}
+function reading() {
+  const waiting = S.settings.reading || [], done = S.settings.read || [];
+  const tab = (S.tabs || []).find((t) => t.id === S.active);
+  const can = tab && !tab.internal && /^https?:/.test(tab.url) && !waiting.some((x) => x.url.replace(/\/+$/, '') === tab.url.replace(/\/+$/, ''));
+  let h = pick() + (can ? '<button class="btn primary wide" data-addlater="1">' + I.plus + 'Add the page you are on</button>' : '');
+  if (!waiting.length && !done.length) return h + '<div class="empty">' + I.bm + '<div>Nothing to read yet.</div><div class="muted" style="margin-top:6px">Save a page for later here, from the star in the address bar, or by right-clicking a link.</div></div>';
+  if (waiting.length) h += '<div class="head">Unread</div>' + waiting.map((x) => readingRow(x, false)).join('');
+  if (done.length) h += '<div class="head">Read</div>' + done.map((x) => readingRow(x, true)).join('');
+  return h;
+}
+function bookmarks() {
+  const b = S.settings.bookmarks;
+  if (!b.length) return pick() + '<div class="empty">' + I.bm + '<div>No bookmarks yet.</div><div class="muted" style="margin-top:6px">Press Ctrl+D or the star in the address bar to save a page.</div></div>';
+  return pick() + '<input class="find" id="bmq" placeholder="Search ' + b.length + (b.length === 1 ? ' bookmark' : ' bookmarks') + '" spellcheck="false" autocomplete="off" value="' + esc(wanted) + '"><div id="bml">' + bookmarkRows() + '</div>' +
+    '<div class="card" style="margin-top:12px">' + setting('show_bookmarks_bar', 'Show bookmarks bar', 'Bookmarks under the address bar') + '</div>';
+}
+function settings() {
+  return '<div class="card"><div class="muted" style="margin-bottom:8px">Search engine</div><select id="engine">' +
+    S.engines.map((e) => '<option value="' + e.id + '"' + (e.id === S.settings.search ? ' selected' : '') + '>' + esc(e.name) + '</option>').join('') + '</select>' +
+    '<div class="muted" style="margin-top:8px">DuckDuckGo, Brave Search and Startpage do not build a profile of you.</div></div>' +
+    '<div class="card">' +
+    setting('block_ads', 'Block ads and trackers', 'Network-level blocking on every site') +
+    setting('https_only', 'HTTPS-only mode', 'Upgrade every connection to HTTPS') +
+    setting('fingerprint', 'Fingerprinting protection', 'Applies to tabs opened after the change') +
+    setting('site_watch', 'Thoren Site Watch', 'Warning page before dangerous sites') + '</div>' +
+    '<div class="card">' +
+    setting('save_passwords', 'Offer to save passwords', S.win ? 'Asks first. Encrypted on this PC' : 'Off by default: a password manager is safer') +
+    setting('clear_on_exit', 'Clear data when closing', 'Delete cookies, cache and site data every time you close the browser') +
+    setting('show_bookmarks_bar', 'Show bookmarks bar', 'Bookmarks under the address bar') +
+    '<div class="row"><div class="t"><b>Clear browsing data</b><span>Cookies, cache, site storage and saved logins for all sites</span></div><button class="btn danger" id="clearData">Clear</button></div></div>' +
+    '<div class="card"><div class="row" style="padding-top:0"><img src="/logo.png" style="width:36px;height:36px"><div class="t"><b>Thoren Browser ' + esc(S.version) + '</b><span>The wolf never sleeps. No telemetry is sent.</span></div></div>' +
+    '<div class="muted">Pages are drawn by Thoren\'s own copy of Chromium. Its security fixes come with new versions of Thoren.</div></div>';
+}
+function render() {
+  if (!S || !S.drawer) return;
+  // On the left of the window, the edge to drag is its right one.
+  document.body.classList.toggle('left', !!S.settings.drawer_left);
+  $('title').textContent = TITLES[S.drawer] || '';
+  if (S.drawer === 'shields') $('title').insertAdjacentHTML('afterbegin', '<img src="/logo.png" alt="" draggable="false">');
+  const f = { shields, downloads, bookmarks, reading, settings, ai }[S.drawer];
+  const html = f ? f() : '';
+  // Rebuilding an unchanged panel would swallow a click in progress and close an open list.
+  if (shown === S.drawer && html === painted) return;
+  if (shown === 'downloads' && S.drawer === 'downloads' && drawn === shape()) { painted = html; advance(); return; }
+  drawn = S.drawer === 'downloads' ? shape() : '';
+  const same = shown === S.drawer, list = () => $('main').querySelector('.list');
+  const atEnd = !same || scroller().scrollHeight - scroller().scrollTop - scroller().clientHeight < 90, typing = document.activeElement && document.activeElement.id;
+  const scroll = same ? scroller().scrollTop : 0, inner = same && list() ? list().scrollTop : 0;
+  const was = shown;
+  shown = S.drawer; painted = html;
+  $('main').classList.toggle('chat', shown === 'ai');
+  $('main').innerHTML = html;
+  // The side panel just opened: its cards arrive one after another. Switching from one panel to
+  // another shows the next one at once.
+  const opening = window.opened || was === null;
+  window.opened = false;
+  if (!same && opening) [...$('main').children].forEach((el, i) => { el.style.animation = 'fadeUp .28s var(--ease) ' + Math.min(i, 6) * 30 + 'ms backwards'; });
+  scroller().scrollTop = scroll;
+  if (list()) list().scrollTop = inner;
+  if (shown === 'ai') {
+    if (setup === null) { setup = {}; post({ cmd: 'ai-setup' }); }
+    if (view === 'chat') scroller().scrollTop = AI.length ? (atEnd ? scroller().scrollHeight : scroll) : 0;
+    const q = $(['aikey', 'teachFix', 'teachWhen', 'teachSay'].includes(typing) ? typing : 'aiq');
+    if (q) { if (q.id === 'aiq') grow(q); q.focus({ preventScroll: true }); q.setSelectionRange(q.value.length, q.value.length); }
+  }
+}
+window.__state = (s) => { S = s; render(); };
+window.toast = (t) => { const e = $('toast'); e.textContent = t; e.classList.add('show'); setTimeout(() => e.classList.remove('show'), 2600); };
+$('close').onclick = () => post({ cmd: 'close' });
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest(s);
+  let el;
+  if ((el = q('[data-set]'))) post({ cmd: 'set', key: el.dataset.set, value: !el.classList.contains('on') });
+  else if ((el = q('[data-warn]'))) { if (el.dataset.warn === 'off' && asking && e.isTrusted) post(asking.message); asking = null; render(); }
+  else if ((el = q('#siteSw'))) {
+    if (!el.classList.contains('on')) post({ cmd: 'site-shields', value: true });
+    else { asking = { host: S.shields.host, message: { cmd: 'site-shields', value: false } }; render(); }
+  } else if ((el = q('[data-trust]'))) {
+    const message = { cmd: 'site-trust', value: el.dataset.trust };
+    if (el.dataset.trust === 'no' || !S.shields.on) post(message);
+    else { asking = { host: S.shields.host, message }; render(); }
+  }
+  else if ((el = q('#adsSw'))) post({ cmd: 'site-ads', value: !el.classList.contains('on') });
+  else if ((el = q('#jsSw'))) post({ cmd: 'site-scripts', value: !el.classList.contains('on') });
+  else if ((el = q('#forgetSw'))) post({ cmd: 'site-forget', value: !el.classList.contains('on') });
+  else if ((el = q('#redirSw'))) post({ cmd: 'site-redirects', value: !el.classList.contains('on') });
+  else if ((el = q('[data-cmd]'))) post({ cmd: el.dataset.cmd });
+  else if ((el = q('[data-list]'))) { if (el.dataset.list !== S.drawer) post({ cmd: 'drawer', name: el.dataset.list }); }
+  else if (q('[data-addlater]')) post({ cmd: 'reading-add' });
+  else if ((el = q('[data-read]'))) post({ cmd: 'reading-read', url: el.dataset.read });
+  else if ((el = q('[data-unread]'))) post({ cmd: 'reading-unread', url: el.dataset.unread });
+  else if ((el = q('[data-unlater]'))) post({ cmd: 'reading-remove', url: el.dataset.unlater });
+  else if ((el = q('[data-later]'))) post({ cmd: 'reading-open', url: el.dataset.later });
+  else if ((el = q('[data-drawer]'))) post({ cmd: 'drawer', name: el.dataset.drawer });
+  else if ((el = q('[data-zoom]'))) post({ cmd: 'zoom', delta: +el.dataset.zoom });
+  else if ((el = q('[data-open]'))) post({ cmd: 'open-file', path: el.dataset.open });
+  else if ((el = q('[data-show]'))) post({ cmd: 'show-file', path: el.dataset.show });
+  else if ((el = q('[data-del]'))) post({ cmd: 'delete-file', path: el.dataset.del });
+  else if ((el = q('[data-pause]'))) post({ cmd: 'pause-download', path: el.dataset.pause });
+  else if ((el = q('[data-resume]'))) post({ cmd: 'resume-download', path: el.dataset.resume });
+  else if ((el = q('[data-cancel]'))) post({ cmd: 'cancel-download', path: el.dataset.cancel });
+  else if ((el = q('[data-gone]'))) post({ cmd: 'remove-download', path: el.dataset.gone });
+  else if ((el = q('[data-new]'))) post({ cmd: 'openurl', url: el.dataset.new, newtab: true });
+  else if ((el = q('[data-rm]'))) post({ cmd: 'remove-bookmark', url: el.dataset.rm });
+  else if ((el = q('[data-url]'))) post({ cmd: 'openurl', url: el.dataset.url });
+  else if (q('#clearDl')) post({ cmd: 'clear-downloads' });
+  else if (q('#clearData')) post({ cmd: 'clear-data' });
+  else aiClick(q);
+});
+const grow = (q) => { q.style.height = 'auto'; q.style.height = Math.min(120, q.scrollHeight) + 'px'; };
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'aiq') { e.preventDefault(); aiAsk(e.target.value); } });
+// Typing means a question is coming: a model on this PC can start loading meanwhile.
+let warmed = 0;
+const warm = (words) => { if (engine() === 'local' && words.trim() && Date.now() - warmed > 60000) { warmed = Date.now(); post({ cmd: 'ai-warm' }); } };
+document.addEventListener('input', (e) => { if (e.target.id === 'aiq') { draft = e.target.value; grow(e.target); warm(draft); } else if (e.target.id === 'aikey') keyDraft = e.target.value; else if (e.target.id === 'teachFix') drafts.fix = e.target.value; else if (e.target.id === 'teachWhen') drafts.when = e.target.value; else if (e.target.id === 'teachSay') drafts.say = e.target.value; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'aikey') saveKey(); });
+document.addEventListener('input', (e) => { if (e.target.id === 'bmq') { wanted = e.target.value; $('bml').innerHTML = bookmarkRows(); painted = bookmarks(); } });
+document.addEventListener('change', (e) => { if (e.target.id === 'engine') post({ cmd: 'engine', engine: e.target.value }); });
+// Any press here closes an open menu.
+document.addEventListener('pointerdown', () => post({ cmd: 'press' }), true);
+document.addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const b = e.target.closest('[data-url]');
+  if (b) post({ cmd: 'ctx', kind: 'bookmark', url: b.dataset.url, x: e.clientX, y: e.clientY });
+});
+(() => {
+  const g = $('grip'); let sx = 0, sw0 = 0, last = 0;
+  g.addEventListener('pointerdown', (e) => { g.setPointerCapture(e.pointerId); g.classList.add('on'); sx = e.screenX; sw0 = window.innerWidth; e.preventDefault(); });
+  g.addEventListener('pointermove', (e) => {
+    if (!g.classList.contains('on')) return;
+    const now = performance.now(); if (now - last < 24) return; last = now;
+    post({ cmd: 'drawer-width', w: wide(e) });
+  });
+  const wide = (e) => Math.round(sw0 + (document.body.classList.contains('left') ? e.screenX - sx : sx - e.screenX));
+  const end = (e) => { if (!g.classList.contains('on')) return; g.classList.remove('on'); post({ cmd: 'drawer-width', w: wide(e) }); post({ cmd: 'drawer-width-done' }); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+})();
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') post({ cmd: 'close' }); });
+post({ cmd: 'ready' });
+</script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.sw');</script>
+</body></html>

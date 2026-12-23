@@ -1,0 +1,15 @@
+/target
+/dist
+private.xml
+private.key
+.claude/
+/android/build
+/android/native/target
+*.keystore
+*.jks
+/linux/target
+
+# The engine download and the build tools (fetched once, not part of the source)
+/cef
+/cef-codecs
+/tools

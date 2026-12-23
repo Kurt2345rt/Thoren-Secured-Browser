@@ -1,0 +1,44 @@
+[package]
+name = "thoren-engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Thoren's own Chromium engine (CEF), with the small web-view interface the browser already uses.
+[dependencies]
+cef = "=158.1.1"
+dpi = "0.1"
+http = "1"
+raw-window-handle = "0.6"
+serde_json = "1"
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectComposition",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_UI_Controls",
+    "Win32_System_Com",
+    "Win32_System_Environment",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+# Only for the small program that shows the engine working on its own.
+tao = { version = "0.38", optional = true }
+
+[features]
+demo = ["dep:tao"]
+
+[[bin]]
+name = "engine-demo"
+path = "demo/main.rs"
+required-features = ["demo"]

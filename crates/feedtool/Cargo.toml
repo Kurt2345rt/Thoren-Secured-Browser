@@ -1,0 +1,26 @@
+[package]
+name = "feedtool"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Creates the signing key and signs Thoren signature feeds"
+
+[[bin]]
+name = "FeedTool"
+path = "src/main.rs"
+
+[dependencies]
+thoren-core = { path = "../thoren-core" }
+rsa.workspace = true
+sha2.workspace = true
+base64.workspace = true
+rand.workspace = true
+anyhow.workspace = true
+hmac.workspace = true
+aes.workspace = true
+cbc.workspace = true
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_Security_Credentials"] }

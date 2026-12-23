@@ -1,0 +1,2 @@
+# Keep the engine patch byte for byte, or git apply can refuse it.
+patches/*.patch -text

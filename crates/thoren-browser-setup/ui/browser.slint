@@ -1,0 +1,644 @@
+// Thoren Browser setup and uninstall: a frameless window with the steps down the left side and one
+// page at a time on the right. Calm on purpose: pages fade in, nothing else moves unless it is
+// reporting progress. Icons come from Windows' own icon font (the small renderer draws no paths).
+
+import { ScrollView, LineEdit } from "std-widgets.slint";
+import { WizardState, WizStep } from "wizards.slint";
+export { WizardState, WizStep }
+
+// What only the setup needs.
+export global Legal {
+    in property <string> terms;
+    in property <string> privacy;
+    in-out property <bool> accepted;
+    in-out property <int> page;
+}
+
+// The window has no frame of Windows' own, so it moves and minimises through these.
+export global Frame {
+    callback drag(length, length);
+    callback minimize();
+}
+
+global Look {
+    out property <color> bg: #17191e;
+    out property <color> side: #111317;
+    out property <color> card: #1f2229;
+    out property <color> field: #101216;
+    out property <color> line: #2a2e37;
+    out property <color> text: #eef0f4;
+    out property <color> sub: #b4bac5;
+    out property <color> muted: #838a96;
+    out property <color> gold: #f0ab2b;
+    out property <color> gold-hi: #ffbe48;
+    out property <color> gold-low: #d6951b;
+    out property <color> on-gold: #1a1405;
+    out property <color> red: #e5484d;
+    out property <color> green: #3fb27f;
+}
+
+component Glyph inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// Press and move: the window follows.
+component Grip inherits TouchArea {
+    moved => {
+        if (self.pressed) { Frame.drag(self.mouse-x - self.pressed-x, self.mouse-y - self.pressed-y); }
+    }
+}
+
+component Button inherits Rectangle {
+    in property <string> text;
+    // "primary", "danger" or "plain"
+    in property <string> kind: "plain";
+    in property <bool> on: true;
+    callback clicked();
+    height: 32px;
+    min-width: max(96px, label.preferred-width + 32px);
+    horizontal-stretch: 0;
+    border-radius: 4px;
+    background: !on ? #23262d
+        : kind == "primary" ? (touch.pressed ? Look.gold-low : touch.has-hover ? Look.gold-hi : Look.gold)
+        : kind == "danger" ? (touch.pressed ? #c23a3f : touch.has-hover ? #f0636a : Look.red)
+        : touch.pressed ? #23262d : touch.has-hover ? #313540 : #292c35;
+    border-width: kind == "plain" || !on ? 1px : 0px;
+    border-color: #3a3f4a;
+    animate background { duration: 120ms; }
+    label := Text {
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: !root.on ? Look.muted : root.kind == "primary" ? Look.on-gold : root.kind == "danger" ? #ffffff : Look.text;
+        font-weight: root.kind == "plain" ? 400 : 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    // Where the keyboard is.
+    Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 6px;
+        border-width: keys.has-focus ? 1.5px : 0px;
+        border-color: Look.gold-hi;
+    }
+    keys := FocusScope {
+        enabled: root.on;
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { enabled: root.on; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { if (root.on) { root.clicked(); } }
+}
+
+component WindowButton inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> closes;
+    in property <string> name;
+    callback clicked();
+    width: 46px;
+    height: 32px;
+    background: touch.has-hover ? (closes ? #c42b1c : #2a2e37) : transparent;
+    Glyph { width: 100%; height: 100%; text: root.glyph; color: touch.has-hover && root.closes ? #ffffff : Look.sub; font-size: 10px; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-action-default => { root.clicked(); }
+}
+
+// A tick box, or a round one for "one of these".
+component Check inherits Rectangle {
+    in property <bool> checked;
+    in property <bool> round;
+    in property <string> text;
+    in property <string> note;
+    callback clicked();
+    height: note != "" ? 42px : 24px;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    Rectangle {
+        x: 0;
+        y: 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: root.round ? 9px : 3px;
+        border-width: keys.has-focus ? 2px : 1px;
+        border-color: keys.has-focus ? Look.gold-hi : root.checked ? Look.gold : touch.has-hover ? #7a818d : #5a616e;
+        background: root.checked && !root.round ? Look.gold : Look.field;
+        animate background { duration: 120ms; }
+        if root.checked && !root.round : Glyph { width: 100%; height: 100%; text: "\u{E73E}"; color: Look.on-gold; font-size: 11px; }
+        if root.checked && root.round : Rectangle {
+            width: 8px;
+            height: 8px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 4px;
+            background: Look.gold;
+        }
+    }
+    Text { x: 30px; y: 2px; width: parent.width - 30px; height: 20px; text: root.text; color: Look.text; vertical-alignment: center; overflow: elide; }
+    if root.note != "" : Text { x: 30px; y: 23px; width: parent.width - 30px; text: root.note; color: Look.muted; font-size: 12px; overflow: elide; }
+    accessible-role: checkbox;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.clicked(); }
+}
+
+// An icon, a few words and a line under them.
+component Point inherits Rectangle {
+    in property <string> glyph;
+    in property <string> head;
+    in property <string> text;
+    height: 40px;
+    Rectangle {
+        x: 0;
+        y: 3px;
+        width: 34px;
+        height: 34px;
+        border-radius: 6px;
+        background: Look.card;
+        Glyph { width: 100%; height: 100%; text: root.glyph; color: Look.gold; font-size: 16px; }
+    }
+    Text { x: 48px; y: 2px; width: parent.width - 48px; text: root.head; color: Look.text; font-weight: 600; overflow: elide; }
+    Text { x: 48px; y: 21px; width: parent.width - 48px; text: root.text; color: Look.muted; font-size: 12px; overflow: elide; }
+}
+
+component Title inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: 6px;
+    vertical-stretch: 0;
+    Text { text: root.title; color: Look.text; font-size: 21px; font-weight: 600; overflow: elide; }
+    if root.text != "" : Text { text: root.text; color: Look.sub; wrap: word-wrap; }
+}
+
+// Words under an underline that shows which of two pages is open.
+component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    width: label.preferred-width + 4px;
+    height: 28px;
+    label := Text { x: 2px; height: 100%; text: root.text; color: root.active ? Look.text : touch.has-hover ? Look.sub : Look.muted; font-weight: root.active ? 600 : 400; vertical-alignment: center; }
+    Rectangle { y: parent.height - 2px; height: 2px; background: keys.has-focus ? Look.gold-hi : root.active ? Look.gold : transparent; }
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return || e.text == " ") { root.clicked(); return accept; }
+            reject
+        }
+        touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+}
+
+component Meter inherits Rectangle {
+    in property <float> value;
+    height: 6px;
+    border-radius: 3px;
+    background: #2a2e37;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        height: 100%;
+        border-radius: 3px;
+        background: Look.gold;
+        animate width { duration: 250ms; easing: ease-out; }
+    }
+    accessible-role: progress-indicator;
+    accessible-value: round(root.value * 100);
+}
+
+// One line per step: ticked, in progress or still to come.
+component Steps inherits VerticalLayout {
+    spacing: 2px;
+    for s in WizardState.steps : Rectangle {
+        height: 24px;
+        if s.state == 2 : Glyph { x: 0; width: 16px; height: 100%; text: "\u{E73E}"; color: Look.green; font-size: 12px; }
+        if s.state == 3 : Glyph { x: 0; width: 16px; height: 100%; text: "\u{E7BA}"; color: Look.red; font-size: 12px; }
+        if s.state == 1 : Rectangle { x: 4px; y: (parent.height - self.height) / 2; width: 8px; height: 8px; border-radius: 4px; background: Look.gold; }
+        if s.state == 0 : Rectangle { x: 6px; y: (parent.height - self.height) / 2; width: 4px; height: 4px; border-radius: 2px; background: #4a505c; }
+        Text { x: 28px; height: 100%; text: s.text; color: s.state == 0 ? Look.muted : Look.text; vertical-alignment: center; }
+    }
+}
+
+// The circle at the end: ticked, or a warning.
+component Outcome inherits Rectangle {
+    in property <bool> ok: true;
+    width: 52px;
+    height: 52px;
+    border-radius: 26px;
+    background: (ok ? Look.green : Look.red).with-alpha(0.16);
+    Glyph { width: 100%; height: 100%; text: root.ok ? "\u{E73E}" : "\u{E7BA}"; color: root.ok ? Look.green : Look.red; font-size: 22px; }
+}
+
+// The left side: the logo and where you are among the steps.
+component Side inherits Rectangle {
+    in property <[string]> steps;
+    in property <int> current;
+    in property <bool> finished;
+    in property <string> kind;
+    width: 212px;
+    background: Look.side;
+    Grip { }
+    Rectangle { x: parent.width - 1px; width: 1px; height: 100%; background: Look.line; }
+    Image { x: 22px; y: 24px; width: 40px; height: 40px; source: @image-url("../../../assets/logo.png"); }
+    Text { x: 72px; y: 26px; text: "Thoren Browser"; color: Look.text; font-size: 14px; font-weight: 600; }
+    Text { x: 72px; y: 45px; text: root.kind; color: Look.muted; font-size: 12px; }
+    for label[i] in root.steps : row := Rectangle {
+        x: 24px;
+        y: 104px + i * 36px;
+        width: root.width - 32px;
+        height: 28px;
+        property <bool> done: i < root.current || root.finished;
+        property <bool> here: i == root.current && !root.finished;
+        Rectangle {
+            x: 0;
+            y: 4px;
+            width: 20px;
+            height: 20px;
+            border-radius: 10px;
+            background: row.done ? Look.gold : transparent;
+            border-width: row.done ? 0px : 1.5px;
+            border-color: row.here ? Look.gold : #454b56;
+            if row.done : Glyph { width: 100%; height: 100%; text: "\u{E73E}"; color: Look.on-gold; font-size: 10px; }
+            if !row.done : Text { width: 100%; height: 100%; text: i + 1; color: row.here ? Look.gold-hi : Look.muted; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+        }
+        Text { x: 32px; height: 100%; text: label; color: row.here ? Look.text : row.done ? Look.sub : Look.muted; font-weight: row.here ? 600 : 400; vertical-alignment: center; }
+    }
+    Text { x: 24px; y: parent.height - 32px; text: "Version " + WizardState.version; color: Look.muted; font-size: 11.5px; }
+}
+
+// One page. It fades in once it has been drawn in place.
+component Page inherits Rectangle {
+    in property <int> index;
+    in property <int> current;
+    private property <bool> lit;
+    visible: index == current;
+    opacity: lit && index == current ? 1 : 0;
+    animate opacity { duration: 180ms; easing: ease-out; }
+    Timer { interval: 30ms; running: !root.lit && root.current == root.index; triggered => { root.lit = true; } }
+    changed current => { if (root.current != root.index) { root.lit = false; } }
+}
+
+export component BrowserSetupWindow inherits Window {
+    title: "Thoren Browser Setup";
+    icon: @image-url("../../../assets/logo.png");
+    width: 760px;
+    height: 500px;
+    no-frame: true;
+    background: Look.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    forward-focus: window-keys;
+
+    // What Enter does on this page.
+    function go() {
+        if (WizardState.step == 0) { WizardState.step = 1; }
+        else if (WizardState.step == 1 && Legal.accepted) { WizardState.step = 2; }
+        else if (WizardState.step == 2 && WizardState.dir-error == "") { WizardState.install(); }
+        else if (WizardState.step == 4) { WizardState.finish(); }
+    }
+    function leave() {
+        if (WizardState.step == 4) { WizardState.finish(); }
+        else if (WizardState.step != 3) { WizardState.cancel(); }
+    }
+
+    window-keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Return) { root.go(); return accept; }
+            if (e.text == Key.Escape) { root.leave(); return accept; }
+            reject
+        }
+
+        Side {
+            x: 0;
+            height: root.height;
+            steps: ["Welcome", "Terms", "Location", "Install", "Finish"];
+            current: WizardState.step;
+            finished: WizardState.step == 4 && WizardState.error == "";
+            kind: WizardState.upgrade ? "Update" : "Setup";
+        }
+
+        Rectangle {
+            x: 212px;
+            width: root.width - 212px;
+            height: root.height;
+
+            Grip { y: 0; height: 40px; }
+            WindowButton { x: parent.width - 92px; y: 0; glyph: "\u{E921}"; name: "Minimise"; clicked => { Frame.minimize(); } }
+            WindowButton { x: parent.width - 46px; y: 0; glyph: "\u{E8BB}"; name: "Close"; closes: true; visible: WizardState.step != 3; clicked => { root.leave(); } }
+
+            Rectangle {
+                y: 40px;
+                height: parent.height - 40px - 64px;
+                clip: true;
+
+                Page {
+                    index: 0;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 16px;
+                        alignment: start;
+                        Title {
+                            title: WizardState.upgrade ? "Update Thoren Browser" : "Install Thoren Browser";
+                            text: WizardState.upgrade ? "Your bookmarks, history, passwords and settings stay as they are." : "A private, secure browser for Windows.";
+                        }
+                        VerticalLayout {
+                            spacing: 10px;
+                            Point { glyph: "\u{EA18}"; head: "Blocks ads and trackers"; text: "Fewer companies follow you, and pages load faster."; }
+                            Point { glyph: "\u{E7BA}"; head: "Warns about dangerous sites"; text: "Known scam and phishing pages are stopped before they open."; }
+                            Point { glyph: "\u{E72E}"; head: "Private by default"; text: "No account and no telemetry. Private windows keep nothing."; }
+                        }
+                        Text { text: "Installs for your Windows account only, with no administrator password. Free software under the GNU GPL version 3."; color: Look.muted; font-size: 12px; wrap: word-wrap; }
+                        if WizardState.running : Rectangle {
+                            height: 46px;
+                            border-radius: 4px;
+                            background: Look.card;
+                            Glyph { x: 12px; width: 20px; height: 100%; text: "\u{E946}"; color: Look.gold; font-size: 14px; }
+                            Text { x: 44px; width: parent.width - 52px; height: 100%; text: "Thoren Browser is open. Setup will close it, and it offers your tabs back next time."; color: Look.sub; font-size: 12px; wrap: word-wrap; vertical-alignment: center; }
+                        }
+                    }
+                }
+
+                Page {
+                    index: 1;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 12px;
+                        alignment: start;
+                        Title { title: "Terms and privacy"; text: "Read both, then accept to continue."; }
+                        HorizontalLayout {
+                            spacing: 20px;
+                            alignment: start;
+                            Tab { text: "Terms of Use"; active: Legal.page == 0; clicked => { Legal.page = 0; view.content-y = 0; } }
+                            Tab { text: "Privacy Policy"; active: Legal.page == 1; clicked => { Legal.page = 1; view.content-y = 0; } }
+                        }
+                        Rectangle {
+                            height: 200px;
+                            background: Look.field;
+                            border-radius: 4px;
+                            border-width: 1px;
+                            border-color: Look.line;
+                            view := ScrollView {
+                                x: 1px;
+                                y: 1px;
+                                width: parent.width - 2px;
+                                height: parent.height - 2px;
+                                content-width: self.visible-width;
+                                content-height: words.preferred-height;
+                                words := VerticalLayout {
+                                    width: view.visible-width;
+                                    padding: 14px;
+                                    Text { text: Legal.page == 0 ? Legal.terms : Legal.privacy; color: Look.sub; font-size: 12px; wrap: word-wrap; }
+                                }
+                            }
+                        }
+                        Check { text: "I accept the Terms of Use and have read the Privacy Policy"; checked: Legal.accepted; clicked => { Legal.accepted = !Legal.accepted; } }
+                    }
+                }
+
+                Page {
+                    index: 2;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 8px;
+                        alignment: start;
+                        Title { title: WizardState.upgrade ? "Where it is installed" : "Choose where to install"; text: "The usual folder is right for most people."; }
+                        Rectangle { height: 8px; }
+                        Text { text: "Folder"; color: Look.muted; font-size: 12px; }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            LineEdit { horizontal-stretch: 1; text <=> WizardState.install-dir; edited(t) => { WizardState.validate(t); } accessible-label: "Folder"; }
+                            Button { text: "Browse..."; clicked => { WizardState.browse(); } }
+                        }
+                        Text { text: WizardState.dir-error != "" ? WizardState.dir-error : WizardState.space; color: WizardState.dir-error != "" ? Look.red : Look.muted; font-size: 12px; wrap: word-wrap; }
+                        Rectangle { height: 12px; }
+                        Check { text: "Add a shortcut to the desktop"; note: "A Start menu shortcut is always added."; checked: WizardState.desktop; clicked => { WizardState.desktop = !WizardState.desktop; } }
+                    }
+                }
+
+                Page {
+                    index: 3;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 16px;
+                        alignment: start;
+                        Title { title: WizardState.upgrade ? "Updating Thoren Browser" : "Installing Thoren Browser"; text: "Keep this window open. It takes less than a minute."; }
+                        VerticalLayout {
+                            spacing: 8px;
+                            HorizontalLayout {
+                                Text { text: WizardState.progress-text; color: Look.text; horizontal-stretch: 1; overflow: elide; }
+                                Text { text: round(WizardState.progress * 100) + "%"; color: Look.sub; }
+                            }
+                            Meter { value: WizardState.progress; }
+                        }
+                        Steps { }
+                    }
+                }
+
+                Page {
+                    index: 4;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 14px;
+                        alignment: start;
+                        Outcome { ok: WizardState.error == ""; }
+                        Title {
+                            title: WizardState.error != "" ? "Setup could not finish" : WizardState.upgrade ? "Thoren Browser is up to date" : "Thoren Browser is installed";
+                            text: WizardState.error == "" ? "Installed in " + WizardState.install-path : WizardState.error;
+                        }
+                        for n in WizardState.notes : Text { text: n; color: Look.gold-hi; font-size: 12px; wrap: word-wrap; }
+                        if WizardState.error == "" : Check { text: "Open Thoren Browser now"; checked: WizardState.launch; clicked => { WizardState.launch = !WizardState.launch; } }
+                        if WizardState.error == "" : Text { text: "To make it your main browser, pick it in Windows Settings, Default apps."; color: Look.muted; font-size: 12px; wrap: word-wrap; }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 64px;
+                height: 64px;
+                Rectangle { y: 0; height: 1px; background: Look.line; }
+                HorizontalLayout {
+                    padding-right: 24px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    alignment: end;
+                    if WizardState.step == 1 || WizardState.step == 2 : Button { text: "Back"; clicked => { WizardState.step -= 1; } }
+                    if WizardState.step == 0 : Button { text: "Next"; kind: "primary"; clicked => { root.go(); } }
+                    if WizardState.step == 1 : Button { text: "Next"; kind: "primary"; on: Legal.accepted; clicked => { root.go(); } }
+                    if WizardState.step == 2 : Button { text: WizardState.upgrade ? "Update" : "Install"; kind: "primary"; on: WizardState.dir-error == ""; clicked => { root.go(); } }
+                    if WizardState.step < 3 : Button { text: "Cancel"; clicked => { WizardState.cancel(); } }
+                    if WizardState.step == 4 : Button { text: "Finish"; kind: "primary"; clicked => { WizardState.finish(); } }
+                }
+            }
+        }
+    }
+}
+
+export component BrowserUninstallWindow inherits Window {
+    title: "Uninstall Thoren Browser";
+    icon: @image-url("../../../assets/logo.png");
+    width: 760px;
+    height: 500px;
+    no-frame: true;
+    background: Look.bg;
+    default-font-family: "Segoe UI";
+    default-font-size: 13px;
+    forward-focus: window-keys;
+
+    function leave() {
+        if (WizardState.step == 3) { WizardState.finish(); }
+        else if (WizardState.step != 2) { WizardState.cancel(); }
+    }
+
+    window-keys := FocusScope {
+        key-pressed(e) => {
+            // Enter never removes anything by itself: that takes a press on the button.
+            if (e.text == Key.Return && WizardState.step == 0) { WizardState.step = 1; return accept; }
+            if (e.text == Key.Return && WizardState.step == 3) { WizardState.finish(); return accept; }
+            if (e.text == Key.Escape) { root.leave(); return accept; }
+            reject
+        }
+
+        Side {
+            x: 0;
+            height: root.height;
+            steps: ["Remove", "Your data", "Removing", "Done"];
+            current: WizardState.step;
+            finished: WizardState.step == 3;
+            kind: "Uninstall";
+        }
+
+        Rectangle {
+            x: 212px;
+            width: root.width - 212px;
+            height: root.height;
+
+            Grip { y: 0; height: 40px; }
+            WindowButton { x: parent.width - 92px; y: 0; glyph: "\u{E921}"; name: "Minimise"; clicked => { Frame.minimize(); } }
+            WindowButton { x: parent.width - 46px; y: 0; glyph: "\u{E8BB}"; name: "Close"; closes: true; visible: WizardState.step != 2; clicked => { root.leave(); } }
+
+            Rectangle {
+                y: 40px;
+                height: parent.height - 40px - 64px;
+                clip: true;
+
+                Page {
+                    index: 0;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 16px;
+                        alignment: start;
+                        Title { title: "Remove Thoren Browser?"; text: "Open Thoren windows will be closed."; }
+                        VerticalLayout {
+                            spacing: 10px;
+                            Point { glyph: "\u{ED25}"; head: "Program files"; text: "The browser and its uninstaller are deleted."; }
+                            Point { glyph: "\u{E71B}"; head: "Shortcuts"; text: "The Start menu and desktop shortcuts are removed."; }
+                            Point { glyph: "\u{E713}"; head: "Windows settings"; text: "Thoren leaves the list of installed apps."; }
+                        }
+                        Text { text: "Saved: " + WizardState.bookmarks + " bookmarks, " + WizardState.history + " history entries, " + WizardState.sites + " quick access sites. Next you choose whether to keep them."; color: Look.muted; font-size: 12px; wrap: word-wrap; }
+                    }
+                }
+
+                Page {
+                    index: 1;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 16px;
+                        alignment: start;
+                        Title { title: "Your data"; text: "Bookmarks, history, settings, cookies and saved passwords."; }
+                        Check { round: true; checked: WizardState.keep-data; text: "Keep my data"; note: "A later install picks up where you left off."; clicked => { WizardState.keep-data = true; } }
+                        Check { round: true; checked: !WizardState.keep-data; text: "Delete everything"; note: "This cannot be undone. Export anything you want to keep first."; clicked => { WizardState.keep-data = false; } }
+                        if !WizardState.keep-data : Rectangle {
+                            height: 36px;
+                            border-radius: 4px;
+                            background: Look.red.with-alpha(0.12);
+                            Glyph { x: 12px; width: 20px; height: 100%; text: "\u{E7BA}"; color: Look.red; font-size: 14px; }
+                            Text { x: 44px; height: 100%; text: "Your data is deleted when you press Uninstall."; color: Look.text; font-size: 12px; vertical-alignment: center; }
+                        }
+                    }
+                }
+
+                Page {
+                    index: 2;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 16px;
+                        alignment: start;
+                        Title { title: "Removing Thoren Browser"; text: "This takes a few seconds."; }
+                        Meter { value: WizardState.progress; }
+                        Steps { }
+                    }
+                }
+
+                Page {
+                    index: 3;
+                    current: WizardState.step;
+                    VerticalLayout {
+                        padding-left: 32px;
+                        padding-right: 32px;
+                        spacing: 14px;
+                        alignment: start;
+                        Outcome { ok: WizardState.notes.length == 0; }
+                        Title {
+                            title: WizardState.notes.length == 0 ? "Thoren Browser was removed" : "Removed, with notes";
+                            text: WizardState.keep-data ? "Your bookmarks, history and settings were kept." : "Your browser data was deleted.";
+                        }
+                        for n in WizardState.notes : Text { text: n; color: Look.gold-hi; font-size: 12px; wrap: word-wrap; }
+                        Text { text: "Thank you for trying Thoren."; color: Look.muted; font-size: 12px; }
+                    }
+                }
+            }
+
+            Rectangle {
+                y: parent.height - 64px;
+                height: 64px;
+                Rectangle { y: 0; height: 1px; background: Look.line; }
+                HorizontalLayout {
+                    padding-right: 24px;
+                    padding-top: 16px;
+                    padding-bottom: 16px;
+                    spacing: 8px;
+                    alignment: end;
+                    if WizardState.step == 1 : Button { text: "Back"; clicked => { WizardState.step -= 1; } }
+                    if WizardState.step == 0 : Button { text: "Next"; kind: "primary"; clicked => { WizardState.step = 1; } }
+                    if WizardState.step == 1 : Button { text: "Uninstall"; kind: "danger"; clicked => { WizardState.uninstall(); } }
+                    if WizardState.step < 2 : Button { text: "Cancel"; clicked => { WizardState.cancel(); } }
+                    if WizardState.step == 3 : Button { text: "Close"; kind: "primary"; clicked => { WizardState.finish(); } }
+                }
+            }
+        }
+    }
+}

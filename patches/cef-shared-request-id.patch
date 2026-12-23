@@ -1,0 +1,32 @@
+diff --git a/libcef/browser/net_service/proxy_url_loader_factory.cc b/libcef/browser/net_service/proxy_url_loader_factory.cc
+index 13386d45d..e34bc101d 100644
+--- a/libcef/browser/net_service/proxy_url_loader_factory.cc
++++ b/libcef/browser/net_service/proxy_url_loader_factory.cc
+@@ -1579,6 +1579,13 @@ void ProxyURLLoaderFactory::CreateLoaderAndStart(
+         target_factory_clone.InitWithNewPipeAndPassReceiver());
+   }
+ 
++  // Thoren: Chromium's own requests can share an id (downloads and prefetches all send 0).
++  // requests_ is keyed by id, so a second one under a taken id was deleted as it was inserted,
++  // and then used: the browser crashed. It gets an id of its own instead.
++  while (requests_.count(request_id)) {
++    request_id = spare_id_--;
++  }
++
+   InterceptedRequest* req = new InterceptedRequest(
+       this, request_id, options, request, traffic_annotation,
+       std::move(receiver), std::move(client), std::move(target_factory_clone));
+diff --git a/libcef/browser/net_service/proxy_url_loader_factory.h b/libcef/browser/net_service/proxy_url_loader_factory.h
+index 165b26adb..73a0ac324 100644
+--- a/libcef/browser/net_service/proxy_url_loader_factory.h
++++ b/libcef/browser/net_service/proxy_url_loader_factory.h
+@@ -240,6 +240,9 @@ class ProxyURLLoaderFactory
+   // Map of request ID to request object.
+   std::map<int32_t, std::unique_ptr<InterceptedRequest>> requests_;
+ 
++  // Thoren: ids for requests that arrive under one already in use (see CreateLoaderAndStart).
++  int32_t spare_id_ = -(1 << 30);
++
+   base::WeakPtrFactory<ProxyURLLoaderFactory> weak_factory_;
+ };
+ 

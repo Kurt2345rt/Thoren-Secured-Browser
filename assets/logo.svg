@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 14 488 488" width="512" height="512">
+ <!-- The Thoren wolf: flat pieces, lit on the left and shaded on the right. Nothing behind it. -->
+ <g fill="#ffd23f">
+  <path d="M58 22L180 110L112 160L80 206Z"/>
+  <path d="M92 82L150 122L100 158Z" fill="#ffbf26"/>
+  <path d="M194 110L256 94V196L238 210L128 164Z" fill="#ffe681"/>
+  <path d="M116 176L230 226L218 272L172 240L96 214Z"/>
+  <path d="M138 250L204 278L168 288Z" fill="#ffe681"/>
+  <path d="M84 222L130 262L196 300L150 316L46 318L88 284Z" fill="#ffbf26"/>
+  <path d="M66 336L158 330L218 306L226 396L170 428L126 380Z"/>
+  <path d="M256 212L240 226L228 300L238 404L256 414Z" fill="#ffe681"/>
+  <path d="M226 422L256 430V462L234 448Z" fill="#ffbf26"/>
+  <path d="M180 438L222 428L228 456L256 474V494Z"/>
+ </g>
+ <g fill="#f0a51a" transform="translate(512 0) scale(-1 1)">
+  <path d="M58 22L180 110L112 160L80 206Z"/>
+  <path d="M92 82L150 122L100 158Z" fill="#dd8c0b"/>
+  <path d="M194 110L256 94V196L238 210L128 164Z" fill="#ffc531"/>
+  <path d="M116 176L230 226L218 272L172 240L96 214Z"/>
+  <path d="M138 250L204 278L168 288Z" fill="#ffc531"/>
+  <path d="M84 222L130 262L196 300L150 316L46 318L88 284Z" fill="#dd8c0b"/>
+  <path d="M66 336L158 330L218 306L226 396L170 428L126 380Z"/>
+  <path d="M256 212L240 226L228 300L238 404L256 414Z" fill="#ffc531"/>
+  <path d="M226 422L256 430V462L234 448Z" fill="#dd8c0b"/>
+  <path d="M180 438L222 428L228 456L256 474V494Z"/>
+ </g>
+</svg>

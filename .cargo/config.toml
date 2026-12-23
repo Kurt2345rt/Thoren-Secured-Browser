@@ -1,0 +1,12 @@
+# Build the Microsoft C runtime into the programs, so they start on PCs without the
+# Visual C++ Redistributable (no "VCRUNTIME140.dll was not found").
+# Control Flow Guard and shadow-stack (CET) support make memory bugs much harder to exploit;
+# Chromium's own parts have both.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static", "-C", "control-flow-guard", "-C", "link-arg=/CETCOMPAT"]
+
+# Where the engine (CEF, our own Chromium) and the build tools are kept, inside this folder.
+# cef-codecs is Thoren's own engine build, with H.264 and AAC; `cef` holds the official download.
+[env]
+CEF_PATH = { value = "cef-codecs", relative = true }
+CMAKE = { value = "tools/cmake/bin/cmake.exe", relative = true }

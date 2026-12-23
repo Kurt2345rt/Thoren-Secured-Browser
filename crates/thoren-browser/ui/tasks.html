@@ -1,0 +1,113 @@
+<!doctype html>
+<html class="thorenpage"><head><meta charset="utf-8"><title>Task manager</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { overflow: auto; }
+body { background: radial-gradient(90% 50% at 50% 0%, var(--accent-soft), transparent 70%) fixed, var(--bg); }
+main { max-width: 860px; margin: 0 auto; padding: 38px 24px 60px; animation: fadeUp var(--dur) var(--ease); }
+header { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+header img { width: 46px; height: 46px; border-radius: 13px; }
+header div { flex: 1; min-width: 0; }
+h1 { margin: 0; font-size: 22px; letter-spacing: -.3px; }
+.note { color: var(--muted); font-size: 12px; }
+.sum { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.sum > div { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 16px; padding: 14px 16px; }
+.sum b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.sum span { color: var(--muted); font-size: 12px; }
+.bar { display: block; height: 5px; border-radius: 3px; background: var(--line-soft); margin-top: 8px; overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--grad); width: 0; transition: width .4s var(--ease); }
+.card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 18px; padding: 6px; }
+.head, .r { display: flex; align-items: center; gap: 12px; padding: 0 10px; }
+.head { height: 34px; color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .5px; font-weight: 700; }
+.head button { color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.head button.on { color: var(--accent-2); }
+.r { height: 52px; border-radius: 12px; }
+.r:hover { background: var(--hover); }
+.r .l { width: 34px; height: 34px; flex: none; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-weight: 700; color: hsl(var(--h) 80% 74%); background: hsl(var(--h) 60% 52% / .18); }
+.r .l img { width: 22px; height: 22px; border-radius: 6px; }
+.r .l svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.r .l.site { background: var(--raised); }
+.sect { padding: 14px 10px 6px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
+.m { width: 108px; flex: none; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.m .bar { height: 3px; margin-top: 4px; }
+.m .bar i { margin-left: auto; transition: none; }
+.t { flex: 1; min-width: 0; }
+.t b, .t span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t b { font-weight: 600; font-size: 13.5px; }
+.t span { color: var(--muted); font-size: 12px; }
+.n { width: 82px; text-align: right; font-variant-numeric: tabular-nums; flex: none; }
+.r .n { font-weight: 600; }
+.x { width: 74px; flex: none; text-align: right; }
+.btn { height: 30px; padding: 0 14px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); font-weight: 600; font-size: 12.5px; }
+.btn:hover { background: #f0475a33; color: #ff7d8c; border-color: #f0475a55; }
+.r .btn { opacity: 0; }
+.r:hover .btn, .r .btn:focus-visible { opacity: 1; }
+.tag { font-size: 11px; color: var(--sub); background: var(--raised); border-radius: 8px; padding: 1px 7px; margin-left: 6px; }
+.why { margin-top: 18px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+</style></head>
+<body>
+<main>
+  <header>
+    <img src="/logo.png" alt="">
+    <div><h1>Task manager</h1><span class="note">What each tab of Thoren is using right now</span></div>
+  </header>
+  <div class="sum">
+    <div><b id="smem">-</b><span>Memory used by Thoren</span><div class="bar"><i id="bmem"></i></div></div>
+    <div><b id="scpu">-</b><span>Processor used by Thoren</span><div class="bar"><i id="bcpu"></i></div></div>
+    <div><b id="stabs">-</b><span>Tabs open</span></div>
+  </div>
+  <div class="card">
+    <div class="head"><span style="width:34px"></span><button class="t" data-sort="name" style="text-align:left">Name</button><button class="n" data-sort="cpu">Processor</button><button class="m on" data-sort="memory">Memory</button><span class="x"></span></div>
+    <div id="list"></div>
+  </div>
+  <p class="why">Sleeping tabs use almost nothing. Ending a tab closes it and anything you have not saved on it is lost. Windows' own Task Manager shows the browser's helper programs under Thoren's name.</p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const hue = (text) => [...String(text)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+const mem = (b) => b >= 1073741824 ? (b / 1073741824).toFixed(2) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : b > 0 ? Math.max(1, Math.round(b / 1024)) + ' KB' : '-';
+let data = null, sort = 'memory';
+const art = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
+const PARTS = art('<rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/>');
+const MASK = art('<path d="M3 10c0-2 1-3 3-3h12c2 0 3 1 3 3 0 4-2 7-5 7-2 0-3-2-4-2s-2 2-4 2c-3 0-5-3-5-7z"/><circle cx="8" cy="11" r="1.4"/><circle cx="16" cy="11" r="1.4"/>');
+function picture(r) {
+  if (r.kind === 'helpers') return '<span class="l" style="--h:265">' + PARTS + '</span>';
+  if (r.kind !== 'tab' || r.own) return '<span class="l" style="--h:215"><img src="/logo.png" alt=""></span>';
+  if (r.private) return '<span class="l" style="--h:265">' + MASK + '</span>';
+  const letter = esc((r.title || r.site).replace(/^\(\d+\+?\)\s*/, '').charAt(0).toUpperCase());   // not the '(' of an unread count
+  if (r.icon) return '<span class="l site" style="--h:' + hue(r.site) + '"><img src="/tab-icon/' + esc(r.icon) + '" alt="" data-letter="' + letter + '"></span>';
+  return '<span class="l" style="--h:' + hue(r.site) + '">' + letter + '</span>';
+}
+function render() {
+  if (!data) return;
+  const rows = data.rows.slice().sort((a, b) => sort === 'name' ? a.title.localeCompare(b.title) : (b[sort] || 0) - (a[sort] || 0));
+  $('smem').textContent = mem(data.memory);
+  $('bmem').style.width = Math.min(100, 100 * data.memory / (data.totalMemory || 1)) + '%';
+  $('scpu').textContent = data.cpu.toFixed(data.cpu < 10 ? 1 : 0) + '%';
+  $('bcpu').style.width = Math.min(100, data.cpu) + '%';
+  $('stabs').textContent = data.rows.filter((r) => r.kind === 'tab').length;
+  const most = Math.max(1, ...rows.map((r) => r.memory || 0));
+  const row = (r) => {
+    const tab = r.kind === 'tab';
+    return '<div class="r" data-id="' + (tab ? r.id : '') + '">' + picture(r) + '<span class="t"><b>' + esc(r.title) + (r.asleep ? '<em class="tag">Asleep</em>' : '') + (r.private ? '<em class="tag">Private</em>' : '') + '</b><span>' + esc(r.site) + '</span></span>' +
+      '<span class="n">' + (r.cpu >= 0.05 ? r.cpu.toFixed(1) + '%' : '-') + '</span><span class="m">' + mem(r.memory) + '<span class="bar"><i style="width:' + Math.round(100 * (r.memory || 0) / most) + '%"></i></span></span>' +
+      '<span class="x">' + (tab ? '<button class="btn" data-end>End</button>' : '') + '</span></div>';
+  };
+  const tabs = rows.filter((r) => r.kind === 'tab'), own = rows.filter((r) => r.kind !== 'tab');
+  $('list').innerHTML = (tabs.length ? '<div class="sect">Tabs</div>' + tabs.map(row).join('') : '') + '<div class="sect">Browser</div>' + own.map(row).join('');
+  // A site whose icon cannot be drawn gets its letter back.
+  $('list').querySelectorAll('img[data-letter]').forEach((img) => { img.onerror = () => { img.parentNode.textContent = img.dataset.letter; }; });
+}
+window.__tasks = (d) => { data = d; render(); };
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-sort]');
+  if (s) { sort = s.dataset.sort; document.querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('on', b === s)); render(); return; }
+  const end = e.target.closest('[data-end]');
+  if (end && e.isTrusted) post({ cmd: 'tasks-close', id: +end.closest('.r').dataset.id });
+});
+const ask = () => { if (!document.hidden) post({ cmd: 'tasks-ask' }); };
+setInterval(ask, 2000); document.addEventListener('visibilitychange', ask); ask();
+</script>
+</body></html>

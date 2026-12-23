@@ -1,0 +1,39 @@
+[package]
+name = "thoren-browser-setup"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+description = "Setup program for Thoren Standalone"
+build = "build.rs"
+
+[[bin]]
+name = "thoren-browser-setup"
+path = "src/main.rs"
+
+# Built first: the setup program carries it and installs it next to the browser.
+[[bin]]
+name = "thoren-browser-uninstall"
+path = "src/uninstall.rs"
+
+[features]
+# The release build: the installed Thoren's names, folder and data (common.rs).
+official = []
+
+[dependencies]
+serde_json = "1.0.157"
+# The small setup program downloads the browser and checks it is the signed build. Both are
+# already used by the browser.
+ureq.workspace = true
+sha2.workspace = true
+# The packaged browser travels inside the setup program.
+tar = "0.4"
+flate2 = "1"
+# Only the light software renderer: these are two small wizard windows.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "accessibility", "backend-winit", "renderer-software"] }
+rfd = "0.18"
+winreg.workspace = true
+
+[build-dependencies]
+slint-build = "1.19"
+embed-resource = "3"

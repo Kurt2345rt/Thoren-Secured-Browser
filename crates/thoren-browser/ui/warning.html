@@ -1,0 +1,71 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Dangerous site blocked</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { overflow: auto; }
+.problem .sign { color: var(--red); }
+.problem.l1 .sign { color: var(--amber); }
+#more, #tun { display: none; }
+#more.show { display: block; margin-top: 22px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; color: var(--sub); font-size: 13.5px; cursor: pointer; }
+.opt input { margin-top: 3px; accent-color: var(--accent); }
+.opt small { display: block; color: var(--muted); font-size: 12px; }
+.sure .swc { margin-top: 1px; }
+.sure .swc input { margin: 0; }
+.sure { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line-soft); color: var(--text); font-weight: 600; }
+#tun h3 { margin: 22px 0 8px; font-size: 14px; }
+body.t #normal { display: none; }
+body.t #tun { display: block; }
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
+<body class="problem">
+<main>
+  <svg class="sign" viewBox="0 0 24 24"><path d="M12 3.500L22 20.500H2z"/><path d="M12 10v4.500M12 17.500v.01"/></svg>
+  <h1 id="h"></h1>
+  <p>Thoren stopped <b id="host"></b> before anything from it was loaded.</p>
+  <p><b id="whyh">Why Thoren stopped this page</b><br><span id="reason"></span></p>
+  <div id="normal">
+  <p>Sites like this try to steal passwords, card numbers or crypto, or to install malware.</p>
+  <div class="actions"><button class="btn primary" id="back">Go back</button><button class="btn" id="adv">Details</button></div>
+  </div>
+  <div id="tun">
+    <h3>Do you know this address?</h3>
+    <p>Open it only if the person who runs it told you, for example a friend showing you a website they are building. If someone sent it in a message, an email or an advert, go back.</p>
+    <label class="opt"><input type="radio" name="how" value="-1" checked><span>Just this time<small>Asks again next time</small></span></label>
+    <label class="opt"><input type="radio" name="how" value="7"><span>Allow for 7 days<small>Only this exact address</small></span></label>
+    <label class="opt"><input type="radio" name="how" value="0"><span>Always allow<small>Only this exact address, until you clear it</small></span></label>
+    <label class="opt sure"><span class="swc"><input type="checkbox" id="sure"><i></i></span><span>I know what I am doing and I trust this address</span></label>
+    <div class="actions"><button class="btn primary" id="back2">Go back</button><button class="btn" id="tunbtn" disabled>Open the site</button></div>
+  </div>
+  <div id="more"><p>If you are sure this site is safe, you can open it for this browsing session. Never enter a password or payment details on a site you were warned about.</p>
+    <button class="btn link" id="go">Open the site anyway (not recommended)</button></div>
+  <div id="rep" style="display:none"><button class="btn link" id="report">Report this site as dangerous</button><p style="font-size:12px;color:var(--muted)">Opens Google's free Safe Browsing report form with this address filled in. Nothing is sent until you press send there.</p></div>
+  <p class="by">Thoren Site Watch</p>
+</main>
+<script>
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const q = new URLSearchParams(location.search);
+const u = q.get('u') || '', level = q.get('l') || '2';
+let host = u; try { host = new URL(u).hostname; } catch (e) {}
+if (level === '1' || level === '3') document.body.classList.add('l1');
+if (level === '3') document.body.classList.add('t');
+document.getElementById('h').textContent = level === '3' ? 'This is a free tunnel address' : level === '1' ? 'This site looks suspicious' : 'Dangerous site blocked';
+document.title = level === '3' ? 'Tunnel address' : level === '1' ? 'Suspicious site' : 'Dangerous site blocked';
+document.getElementById('host').textContent = host;
+if (level === '3') document.getElementById('whyh').textContent = 'Why Thoren stopped this address';
+document.getElementById('reason').textContent = q.get('r') || 'This site is on the dangerous-site list.';
+document.getElementById('back').onclick = document.getElementById('back2').onclick = () => post({ cmd: 'goback' });
+document.getElementById('sure').onchange = (e) => { document.getElementById('tunbtn').disabled = !e.target.checked; };
+document.getElementById('tunbtn').onclick = () => {
+  if (!document.getElementById('sure').checked) return;
+  post({ cmd: 'proceed', url: u, days: +document.querySelector('input[name=how]:checked').value });
+};
+window.canReport = () => { document.getElementById('rep').style.display = ''; };
+document.getElementById('report').onclick = () => post({ cmd: 'report-site', url: u });
+post({ cmd: 'report-ask' });
+document.getElementById('adv').onclick = () => document.getElementById('more').classList.toggle('show');
+document.getElementById('go').onclick = () => post({ cmd: 'proceed', url: u });
+</script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.swc');</script>
+</body></html>

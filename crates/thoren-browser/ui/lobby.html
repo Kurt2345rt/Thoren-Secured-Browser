@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Profiles</title>
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="theme.css">
+<style>
+body { display: flex; flex-direction: column; transition: background .5s, color .5s; background-image: radial-gradient(90% 60% at 50% 0%, #ffffff0a, transparent 70%); }
+header { position: relative; z-index: 3; display: flex; justify-content: flex-end; gap: 4px; padding: 8px 10px; height: 50px; flex: none; }
+main { position: relative; z-index: 2; flex: 1; min-height: 0; overflow: auto; display: flex; }
+.screen { margin: auto; width: 100%; max-width: 860px; padding: 8px 32px 20px; text-align: center; }
+.screen > * { animation: rise .55s var(--ease) backwards; }
+.screen > :nth-child(2) { animation-delay: .07s; } .screen > :nth-child(3) { animation-delay: .14s; }
+.screen > :nth-child(4) { animation-delay: .21s; } .screen > :nth-child(5) { animation-delay: .28s; }
+.screen.still > * { animation: none; }
+@keyframes rise { from { opacity: 0; transform: translateY(22px) scale(.98); } to { opacity: 1; transform: none; } }
+h1 { margin: 0 0 10px; font-size: 30px; font-weight: 700; letter-spacing: -.4px; }
+h1 .word { display: inline-block; animation: rise .7s var(--ease) backwards; }
+p.lead { margin: 0 auto 26px; max-width: 480px; color: var(--sub); font-size: 14.5px; line-height: 1.6; }
+.brand { display: flex; align-items: center; justify-content: center; gap: 22px; margin: 0 auto 14px; }
+.screen p.motto { margin: 0 auto 14px; font-size: 19px; font-weight: 600; color: #ffc531; animation: letter .6s 1.7s var(--ease) backwards; }
+.screen.still p.motto { animation: none; }
+.screen.news p.motto { margin-bottom: 8px; font-size: 15px; }
+.brand .wolfbox { width: 132px; height: 132px; flex: none; }
+.brand .name-art { display: flex; flex-direction: column; align-items: flex-start; }
+.brand .letters { display: flex; font-size: 62px; font-weight: 800; line-height: 1; letter-spacing: 3px; color: var(--text); }
+.brand .letters b { display: inline-block; font-weight: inherit; animation: letter .5s var(--ease) backwards; }
+.brand .under { display: block; width: 100%; height: 3px; margin: 10px 0 8px; background: #ffc531; transform-origin: left; animation: rule .6s 1.25s var(--ease) backwards; }
+.brand .kind { font-size: 12px; font-weight: 600; letter-spacing: 4.3px; white-space: nowrap; color: var(--muted); animation: letter .6s 1.5s var(--ease) backwards; }
+@keyframes letter { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes rule { from { transform: scaleX(0); } }
+.wolf { width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 10px 22px #0009); transform: perspective(500px) rotateY(var(--ry, 0deg)) rotateX(var(--rx, 0deg)); transition: transform .2s ease-out; }
+.wolf, .wolf * { stroke: none; }
+.wolf .piece { transform-box: fill-box; transform-origin: center; animation: fly .9s var(--ease) backwards; }
+.wolf .eyes { animation: ignite 1.1s 1.1s linear backwards; }
+.wolf .eye { transform-box: fill-box; transform-origin: center; animation: blink 5.4s 2.4s infinite; }
+.wolf .gaze { transform: translate(var(--lx, 0px), var(--ly, 0px)); transition: transform .12s ease-out; }
+.wolf .flip .gaze { transform: translate(calc(var(--lx, 0px) * -1), var(--ly, 0px)); }
+.wolf .halo { animation: halo 2.2s ease-in-out infinite alternate; }
+.wolf .iris { fill: #f2feff; stroke: var(--accent-2); stroke-width: 4; stroke-linejoin: round; }
+@keyframes fly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4) rotate(var(--r)); } }
+@keyframes ignite { 0% { opacity: 0; } 30% { opacity: 1; } 42% { opacity: .1; } 58% { opacity: 1; } 68% { opacity: .35; } 82%, 100% { opacity: 1; } }
+@keyframes blink { 0%, 42%, 46%, 50%, 87%, 91%, 100% { transform: scaleY(1); } 44%, 48%, 89% { transform: scaleY(.06); } }
+@keyframes halo { from { opacity: .55; } to { opacity: 1; } }
+.big { display: inline-flex; align-items: center; justify-content: center; min-width: 200px; height: 42px; padding: 0 28px; border: 0; border-radius: 8px; font-size: 14px; font-weight: 600; color: #1b1500; background: #ffc531; transition: background .15s; }
+.big:hover { background: #ffd157; }
+.big:active { background: #e9b01f; }
+.big:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+p.fine { margin: 18px auto 0; max-width: 430px; color: var(--muted); font-size: 11.5px; line-height: 1.7; }
+p.fine a { color: var(--sub); text-decoration: underline; cursor: pointer; }
+.pcline { max-width: 556px; margin: 18px auto 0; padding: 12px 16px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); text-align: left; font-size: 12.5px; line-height: 1.6; color: var(--sub); }
+.pcline b { display: block; color: var(--text); font-size: 13px; }
+.pcline.low b, .pcline.full b { color: #f5a524; }
+footer .go { flex: 1; text-align: center; } footer .go p.fine { max-width: none; margin-top: 10px; }
+.notes { max-width: 560px; margin: 0 auto; padding: 0; list-style: none; text-align: left; font-size: 13.5px; line-height: 1.55; color: var(--sub); }
+.notes li { padding: 9px 0; border-bottom: 1px solid var(--line-soft); }
+.screen.news .brand { margin-bottom: 8px; }
+.screen.news .wolfbox { width: 72px; height: 72px; } .screen.news .letters { font-size: 34px; } .screen.news .kind { font-size: 9px; letter-spacing: 2.2px; } .screen.news .under { margin: 6px 0 5px; }
+.soft { height: 36px; padding: 0 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); font-weight: 600; transition: background .18s, border-color .18s; }
+.soft:hover { background: var(--hover); border-color: var(--muted); }
+.soft.danger { color: var(--red); }
+.face { padding: 0; border: 0; display: inline-flex; align-items: center; justify-content: center; width: var(--size, 104px); height: var(--size, 104px); border-radius: 50%; background: var(--c); color: #fff; font-size: calc(var(--size, 104px) * .42); font-weight: 700; overflow: hidden; flex: none; }
+.face img { width: 100%; height: 100%; object-fit: cover; }
+button.face { position: relative; cursor: pointer; transition: transform .2s var(--ease); }
+button.face:hover { transform: scale(1.05); }
+button.face em { position: absolute; inset: auto 0 0 0; padding: 4px 0 7px; font-style: normal; font-size: 11px; background: #0009; opacity: 0; transition: opacity .18s; }
+button.face:hover em, button.face:focus-visible em { opacity: 1; }
+.name { display: block; width: min(320px, 100%); margin: 18px auto 0; height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--field); text-align: center; font-size: 16px; font-weight: 600; outline: none; transition: border-color .18s, box-shadow .18s; }
+.name:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.dots { display: flex; justify-content: center; gap: 10px; margin: 16px 0 0; }
+.ready { margin-top: 30px; }
+.ready > span { display: block; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+.ready > div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.pic { width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; overflow: hidden; background: none; flex: none; transition: transform .18s var(--ease); }
+.pic img { display: block; width: 100%; height: 100%; }
+.pic:hover { transform: scale(1.12); }
+.pic.on { outline: 2px solid var(--text); outline-offset: 2px; }
+.dot { width: 28px; height: 28px; border-radius: 50%; background: var(--c); border: 3px solid transparent; background-clip: padding-box; transition: transform .18s var(--ease); }
+.dot:hover { transform: scale(1.18); }
+.dot.on { outline: 2px solid var(--text); outline-offset: 1px; }
+.row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 18px; }
+.cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+.card { position: relative; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--panel); transition: border-color .15s, background .15s; }
+.card:hover { border-color: var(--muted); }
+.card.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.look { width: 176px; padding: 10px 10px 8px; font-weight: 600; }
+.look .mini { display: block; height: 104px; border-radius: 10px; margin-bottom: 8px; padding: 8px; background: var(--b); border: 1px solid var(--l); text-align: left; }
+.look .mini i { display: block; height: 8px; border-radius: 4px; background: var(--p); margin-bottom: 7px; }
+.look .mini i:nth-child(1) { width: 46%; } .look .mini i:nth-child(2) { height: 15px; border-radius: 8px; }
+.look .mini u { display: block; height: 30px; border-radius: 8px; background: var(--p); text-decoration: none; margin-top: 10px; position: relative; }
+.look .mini u::after { content: ""; position: absolute; left: 8px; top: 10px; width: 40%; height: 10px; border-radius: 5px; background: var(--accent); }
+.list { display: grid; grid-template-columns: repeat(2, minmax(220px, 300px)); justify-content: center; gap: 12px; text-align: left; }
+.list div { display: flex; gap: 12px; align-items: center; padding: 14px; border-radius: 14px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 82%, transparent); animation: rise .5s var(--ease) backwards; }
+.list b { display: block; font-size: 13.5px; } .list span { color: var(--muted); font-size: 12px; }
+.tick { width: 30px; height: 30px; border-radius: 50%; background: #19c98f26; color: var(--green); display: flex; align-items: center; justify-content: center; flex: none; }
+.tick path { stroke-dasharray: 22; stroke-dashoffset: 22; animation: draw .5s .6s var(--ease) forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.choice { width: 270px; padding: 20px 18px; text-align: left; }
+.choice .art { display: block; width: 46px; height: 46px; margin-bottom: 12px; color: var(--accent-2); }
+.choice .art svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pair { display: flex; justify-content: center; align-items: center; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.pair > span { color: var(--muted); font-size: 12px; min-width: 74px; text-align: right; }
+.pair .soft.on { border-color: var(--accent); background: var(--accent-soft); }
+.choice b { display: block; font-size: 15px; margin-bottom: 6px; } .choice span { color: var(--sub); font-size: 12.5px; line-height: 1.55; display: block; }
+.person { width: 168px; padding: 21px 11px 15px; border: 2px solid var(--line); border-radius: 12px; }
+.person:hover { border-color: var(--muted); }
+.person:focus-within { border-color: var(--accent); }
+.person .pick { display: flex; flex-direction: column; align-items: center; gap: 12px; width: 100%; font-size: 14px; font-weight: 700; }
+.person .pick span.who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.person .edit { position: absolute; top: 8px; right: 8px; width: 30px; height: 30px; opacity: 0; }
+.person:hover .edit, .person .edit:focus-visible { opacity: 1; }
+.person small { position: absolute; top: 12px; left: 12px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.add .face { background: transparent; border: 2px dashed var(--line); color: var(--muted); box-shadow: none; }
+label.ask { display: inline-flex; align-items: center; gap: 9px; margin-top: 30px; color: var(--sub); cursor: pointer; }
+footer { position: relative; z-index: 3; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px 18px; min-height: 76px; }
+footer > * { min-width: 190px; }
+footer:not(:empty) { display: grid; grid-template-columns: 1fr auto 1fr; }
+footer .go { grid-column: 1 / -1; }
+footer p.legal { margin: 0; max-width: 340px; text-align: left; line-height: 1.7; }
+footer .end { display: flex; justify-content: flex-end; }
+.steps { display: flex; justify-content: center; gap: 8px; }
+.steps i { width: 8px; height: 8px; border-radius: 4px; background: var(--line); transition: width .35s var(--ease), background .35s; }
+.steps i.on { width: 30px; background: #ffc531; }
+#toast { position: fixed; z-index: 5; left: 50%; bottom: 90px; transform: translateX(-50%); padding: 9px 16px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line); opacity: 0; pointer-events: none; transition: opacity .2s; }
+#toast.show { opacity: 1; }
+@media (max-height: 640px) { .brand { margin-bottom: 16px; } .brand .wolfbox { width: 96px; height: 96px; } .brand .letters { font-size: 46px; } h1 { font-size: 24px; } p.lead { margin-bottom: 16px; } }
+/* Light and airy: fine weights, and plenty of room between one thing and the next. */
+.screen .brand { gap: 34px; margin-bottom: 34px; }
+.screen .brand .wolfbox { width: 128px; height: 128px; }
+.screen .brand .letters { font-size: 60px; font-weight: 600; letter-spacing: 8px; }
+.screen .brand .under { height: 2px; margin: 16px 0 14px; }
+.screen .brand .kind { font-size: 11.5px; font-weight: 500; letter-spacing: 6px; }
+.screen p.motto { margin: 0 auto 18px; font-size: 19px; font-weight: 500; letter-spacing: .8px; animation-delay: 1.3s; }
+.screen h1 { font-weight: 600; margin-bottom: 16px; }
+.screen p.lead { max-width: 540px; margin-bottom: 50px; font-size: 14.5px; line-height: 1.85; }
+.screen .big { min-width: 230px; height: 44px; border-radius: 6px; font-size: 14px; letter-spacing: .4px; }
+.screen p.fine { max-width: 430px; margin-top: 64px; font-size: 11.5px; line-height: 2; opacity: .85; }
+.screen .cards { gap: 28px; }
+.screen .choice { padding: 28px 26px; }
+.screen .look { padding: 14px 14px 12px; }
+.screen .list { gap: 18px; }
+.screen .pair { margin-top: 24px; gap: 12px; }
+.screen .dots { gap: 16px; margin-top: 30px; }
+.screen .name { margin-top: 30px; }
+.screen .row { margin-top: 30px; gap: 16px; }
+.screen .pcline { margin-top: 30px; padding: 16px 20px; }
+footer { padding: 16px 44px 34px; }
+footer .soft { background: transparent; border-color: var(--line-soft); font-weight: 500; }
+footer .soft:hover { background: var(--hover); border-color: var(--line); }
+.steps { gap: 12px; } .steps i { width: 6px; height: 6px; } .steps i.on { width: 22px; }
+.screen.news .brand { gap: 22px; margin-bottom: 16px; } .screen.news .brand .wolfbox { width: 84px; height: 84px; } .screen.news .brand .letters { font-size: 38px; letter-spacing: 5px; } .screen.news .brand .under { margin: 9px 0 7px; } .screen.news .brand .kind { font-size: 9px; letter-spacing: 3px; }
+.screen.news p.motto { font-size: 16px; margin-bottom: 12px; } .screen.news p.lead { margin-bottom: 26px; } .screen.news .notes li { padding: 12px 0; }
+/* The name, the line and what Thoren is share one middle. Letter spacing also follows the last
+   letter, which would pull both rows to the left. */
+.screen .brand .name-art { align-items: center; }
+.screen .brand .letters b:last-child { letter-spacing: 0; }
+.screen .brand .kind { text-indent: 6px; }
+.screen.news .brand .kind { text-indent: 3px; }
+/* Every protection, in three groups. */
+.screen:has(.guards) { max-width: 1040px; }
+.screen:has(.guards) p.lead { margin-bottom: 26px; }
+.guards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; text-align: left; }
+.guards section { padding: 16px 18px 4px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--panel) 90%, transparent); animation: rise .5s var(--ease) backwards; }
+.guards h2 { margin: 0 0 8px; font-size: 11px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--muted); }
+.guards p { display: flex; gap: 10px; margin: 0; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.guards b { display: block; font-size: 13px; font-weight: 600; }
+.guards b + span { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.guards .tick { width: 18px; height: 18px; margin-top: 1px; }
+.guards .tick svg { width: 12px; height: 12px; }
+.screen p.fine.more { max-width: 640px; margin-top: 20px; }
+@media (max-width: 860px) { .guards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 2200px) and (min-height: 1200px) { .screen { zoom: 1.35; } footer { zoom: 1.25; } }
+@media (max-height: 760px) { .screen .brand { margin-bottom: 18px; } .screen .brand .wolfbox { width: 100px; height: 100px; } .screen .brand .letters { font-size: 46px; } .screen p.motto { margin-bottom: 10px; font-size: 17px; } .screen p.lead { margin-bottom: 24px; line-height: 1.6; } .screen p.fine { margin-top: 24px; } .screen .choice { padding: 20px 18px; } footer { padding: 10px 24px 18px; } }
+
+/* A kids profile: its rules, the family password and the history. */
+.kids { max-width: 600px; margin: 26px auto 0; text-align: left; }
+.kids section { margin-bottom: 14px; padding: 4px 22px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); }
+.kids h2 { margin: 0 -22px; padding: 14px 22px 10px; border-bottom: 1px solid var(--line-soft); font-size: 16px; font-weight: 700; }
+.kids .set { padding: 16px 0; border-bottom: 1px solid var(--line-soft); }
+.kids section > :last-child { border-bottom: 0; }
+.kids .set > b { display: block; font-size: 14.5px; margin-bottom: 5px; }
+.kids .set > span { display: block; color: var(--sub); font-size: 13px; line-height: 1.55; margin-bottom: 10px; }
+.kids .opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13.5px; }
+.kids .opts .soft { height: 36px; padding: 0 15px; font-size: 13.5px; }
+.kids .typed { margin-top: 10px; }
+.kids .typed .field { width: 96px; }
+.kids .opts .soft.on, .pair .soft.on { border-color: var(--accent); background: var(--accent-soft); }
+.kids select, .field { height: 36px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; outline: none; }
+.field { width: 100%; }
+.field:focus, .kids textarea:focus, .kids select:focus { border-color: var(--accent); }
+.kids textarea { width: 100%; height: 62px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--field); color: var(--text); font: inherit; font-size: 13.5px; resize: vertical; outline: none; }
+.kids .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kids p { margin: 4px 6px 0; color: var(--sub); font-size: 12.5px; line-height: 1.6; }
+.gate { width: min(340px, 100%); margin: 0 auto; display: grid; gap: 10px; }
+.gate .big { width: 100%; }
+.code { margin: 0 auto 26px; font: 700 30px Consolas, monospace; letter-spacing: 3px; user-select: text; }
+.visits { max-width: 640px; margin: 0 auto; max-height: 46vh; overflow: auto; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel); text-align: left; }
+.visits div { display: flex; gap: 12px; padding: 9px 14px; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.visits time { flex: none; width: 118px; color: var(--muted); }
+.visits span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.person i.badge { position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--muted); }
+/* The background: the night the wolf watches over. A few stars and three faceted ridges, cut like
+   the logo and coloured from the theme. Once they have settled only a handful of stars move. */
+#bg { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+#bg .sky { position: absolute; inset: 0; background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 8%, transparent), transparent 58%); }
+#bg b { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: var(--text); }
+#bg b.tw { width: 3px; height: 3px; animation: twinkle 5s ease-in-out infinite; }
+#bg .horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 56vh; background: linear-gradient(to top, transparent, color-mix(in srgb, var(--accent) 9%, transparent) 55%, transparent); animation: appear 2.4s ease-out backwards; }
+#bg svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 34vh; }
+#bg svg, #bg svg * { stroke: none; }
+#bg g { animation: settle 1.6s var(--ease) backwards; }
+#bg .far .lit { fill: color-mix(in srgb, var(--accent) 6%, color-mix(in srgb, var(--text) 7%, var(--bg))); }
+#bg .far .shade { fill: color-mix(in srgb, var(--text) 5%, var(--bg)); }
+#bg .mid { animation-delay: .15s; }
+#bg .mid .lit { fill: color-mix(in srgb, var(--text) 4%, var(--bg)); }
+#bg .mid .shade { fill: color-mix(in srgb, var(--text) 2%, var(--bg)); }
+#bg .near { animation-delay: .3s; }
+#bg .near .lit { fill: color-mix(in srgb, #000 14%, var(--bg)); }
+#bg .near .shade { fill: color-mix(in srgb, #000 26%, var(--bg)); }
+@keyframes settle { from { opacity: 0; transform: translateY(70px); } }
+@keyframes twinkle { 50% { opacity: .05; } }
+@keyframes appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .tick path { stroke-dashoffset: 0; } }
+body.inside #bar { display: none; }
+body.inside #bg, body.inside #bg * { animation: none !important; }
+</style>
+</head>
+<body>
+<div id="bg" aria-hidden="true"></div>
+<header id="bar">
+  <button class="icon" id="min" title="Minimize"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button class="icon" id="x" title="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</header>
+<main id="main"></main>
+<footer id="foot"></footer>
+<div id="toast"></div>
+<input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+<script src="legal.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const svg = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
+const PLUS = svg('<path d="M12 5v14M5 12h14"/>'), PEN = svg('<path d="M4 20l4-1L19 8l-3-3L5 16zM13 8l3 3"/>'), TICK = svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>');
+const LOOKS = {
+  graphite: { name: 'Graphite', bg: '#16171a', panel: '#232529', raised: '#2c2f34', hover: '#373b42', line: '#3b3f47', 'line-soft': '#2f3239', text: '#eceef2', sub: '#b9bdc7', muted: '#868b97', field: '#17181b' },
+  midnight: { name: 'Midnight', bg: '#000000', panel: '#0d0d10', raised: '#17171c', hover: '#212128', line: '#2a2a32', 'line-soft': '#1b1b21', text: '#f2f2f6', sub: '#b9b9c4', muted: '#80808c', field: '#000000' },
+  thoren: { name: 'Thoren blue', bg: '#070a13', panel: '#10162a', raised: '#18213a', hover: '#1f2a48', line: '#222d4a', 'line-soft': '#1a2340', text: '#e9eef9', sub: '#b4bfd8', muted: '#7d89a8', field: '#070a13' },
+  light: { name: 'Light', bg: '#e7ebf3', panel: '#ffffff', raised: '#f0f3f9', hover: '#e1e7f2', line: '#d1d9e8', 'line-soft': '#e3e8f1', text: '#131a2c', sub: '#3c4762', muted: '#6a7693', field: '#edf0f6' },
+};
+const ACCENTS = ['#f5a524', '#3d7bff', '#8b5cf6', '#ec4899', '#10b981', '#06b6d4'];
+const STEPS = 7;
+let S = null, step = 0, editing = null, removing = false, shownAs = '';
+// What waits for the family password, and whether the password is being set again.
+let waiting = null, forgot = false, changing = false;
+// What the welcome has chosen so far.
+let me = { name: '', colour: '#3d7bff', url: '', bytes: null }, theme = 'graphite', accent = '#f5a524', gaming = false, ai = false;
+
+const face = (p, size, as) => '<' + (as || 'span') + ' class="face" style="--c:' + esc(p.colour) + ';--size:' + size + 'px"' + (as ? ' data-picture title="Choose a picture"' : '') + '>' +
+  (p.url ? '<img alt="" src="' + esc(p.url) + '">' : esc((p.name || '?').trim().charAt(0).toUpperCase() || '?')) + (as ? '<em>Picture</em>' : '') + '</' + (as || 'span') + '>';
+const dots = (colours, on, key) => '<div class="dots">' + colours.map((c) => '<button class="dot' + (c === on ? ' on' : '') + '" style="--c:' + c + '" data-' + key + '="' + c + '" title="Colour"></button>').join('') + '</div>';
+const editor = (p) => '<div>' + face(p, 116, 'button') + '<input class="name" id="name" maxlength="30" spellcheck="false" placeholder="Your name" value="' + esc(p.name) + '">' +
+  '<div class="row"><button class="soft" data-picture>Choose your own</button>' + (p.url ? '<button class="soft" data-nopicture>Remove picture</button>' : '') + '</div>' + ready(p) + '</div>';
+const words = (t, glow) => t.split(' ').map((w, i) => '<span class="word' + (glow && glow.includes(i) ? ' glow' : '') + '" style="animation-delay:' + (i * .09) + 's">' + esc(w) + '</span>').join(' ');
+
+const PIECES = [['M58 22L180 110L112 160L80 206Z', 0], ['M92 82L150 122L100 158Z', 1], ['M194 110L256 94V196L238 210L128 164Z', 2], ['M116 176L230 226L218 272L172 240L96 214Z', 0], ['M84 222L130 262L196 300L150 316L46 318L88 284Z', 1],
+  ['M66 336L158 330L218 306L226 396L170 428L126 380Z', 0], ['M256 212L240 226L228 300L238 404L256 414Z', 2], ['M226 422L256 430V462L234 448Z', 1], ['M180 438L222 428L228 456L256 474V494Z', 0]];
+const EYE = 'M138 250L204 278L168 288Z';
+function wolf() {
+  const half = (colours) => PIECES.map(([d, c], i) => '<path class="piece" fill="' + colours[c] + '" d="' + d + '" style="--dx:' + (-60 - (i * 37) % 90) + 'px;--dy:' + ((i * 53) % 170 - 85) + 'px;--r:' + ((i * 71) % 90 - 45) + 'deg;animation-delay:' + (i * .055) + 's"/>').join('');
+  const eye = '<g class="eye"><ellipse class="halo" cx="171" cy="272" rx="78" ry="50" fill="url(#eyeglow)"/><g class="gaze"><path class="iris" d="' + EYE + '"/></g></g>';
+  return '<svg class="wolf" viewBox="12 14 488 488"><defs><radialGradient id="eyeglow"><stop offset="0" stop-color="#e8fdff" stop-opacity=".95"/><stop offset=".35" style="stop-color:var(--accent-2)" stop-opacity=".8"/><stop offset="1" style="stop-color:var(--accent-2)" stop-opacity="0"/></radialGradient></defs>' +
+    '<g>' + half(['#ffd23f', '#ffbf26', '#ffe681']) + '</g><g transform="translate(512 0) scale(-1 1)">' + half(['#f0a51a', '#dd8c0b', '#ffc531']) + '</g>' +
+    '<g class="eyes">' + eye + '</g><g class="eyes flip" transform="translate(512 0) scale(-1 1)">' + eye + '</g></svg>';
+}
+/* The logo and, to its right, the name. */
+const brand = () => '<h1 class="brand" aria-label="Thoren Security Browser"><span class="wolfbox">' + wolf() + '</span><span class="name-art"><span class="letters">' +
+  'Thoren'.split('').map((c, i) => '<b style="animation-delay:' + (.65 + i * .08) + 's">' + c + '</b>').join('') + '</span><span class="under"></span><span class="kind">SECURITY BROWSER</span></span></h1><p class="motto">The wolf never sleeps.</p>';
+const AGREE = 'By continuing you agree to the <a data-legal="terms">Terms of use</a> and the <a data-legal="privacy">Privacy Policy</a>. Thoren reads your PC&#8217;s hardware details to check and tune it. They stay on this PC.';
+/* What this PC is made of, and whether it can run the AI. */
+function pcline() {
+  const pc = S.pc;
+  if (!pc) return '';
+  const has = [pc.graphics && pc.graphics + (pc.graphicsMemory ? ' (' + pc.graphicsMemory + ' GB)' : ''), pc.memory + ' GB memory', pc.free + ' GB free'].filter(Boolean).join(' · ');
+  return '<div class="pcline ' + esc(pc.level) + '"><b>' + esc(pc.verdict) + '</b>' + esc(has) + '</div>';
+}
+function news() {
+  return brand() + '<p class="lead">Thoren was updated to version ' + esc(S.version) + '. Here is what changed.</p><ul class="notes">' +
+    S.notes.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>';
+}
+/* The wolf watches the pointer. */
+addEventListener('mousemove', (e) => {
+  const w = document.querySelector('.wolfbox');
+  if (!w) return;
+  const at = w.getBoundingClientRect(), x = Math.max(-1, Math.min(1, (e.clientX - at.left - at.width / 2) / 320)), y = Math.max(-1, Math.min(1, (e.clientY - at.top - at.height / 2) / 260));
+  const s = document.documentElement.style;
+  s.setProperty('--lx', (x * 9) + 'px'); s.setProperty('--ly', (y * 6) + 'px'); s.setProperty('--ry', (x * 14) + 'deg'); s.setProperty('--rx', (y * -10) + 'deg');
+});
+
+/* Ready-made pictures, drawn for Thoren. Most are one half and its mirror. */
+const two = (half) => half + '<g transform="translate(100 0) scale(-1 1)">' + half + '</g>';
+const poly = (d, fill) => '<path fill="' + fill + '" d="' + d + '"/>';
+const dot = (x, y, r, fill) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + fill + '"/>';
+const oval = (x, y, rx, ry, fill, turn) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + rx + '" ry="' + ry + '" fill="' + fill + '"' + (turn ? ' transform="rotate(' + turn + ' ' + x + ' ' + y + ')"' : '') + '/>';
+const line = (d, colour, wide) => '<path d="' + d + '" fill="none" stroke="' + colour + '" stroke-width="' + wide + '" stroke-linecap="round"/>';
+const INK = '#161b26';
+const PICTURES = [
+  ['Wolf', '#1b2236', '<svg x="12" y="13" width="76" height="76" viewBox="12 14 488 488">' +
+    PIECES.map(([d, c]) => poly(d, ['#ffd23f', '#ffbf26', '#ffe681'][c])).join('') +
+    '<g transform="translate(512 0) scale(-1 1)">' + PIECES.map(([d, c]) => poly(d, ['#f0a51a', '#dd8c0b', '#ffc531'][c])).join('') + '</g>' +
+    poly(EYE, '#bff4ff') + '<g transform="translate(512 0) scale(-1 1)">' + poly(EYE, '#bff4ff') + '</g></svg>'],
+  ['Fox', '#0f766e', two(poly('M17 15L43 31L22 49Z', '#f97316') + poly('M22 23L36 32L25 42Z', '#7c2d12') + poly('M50 28L20 42L27 64L50 85Z', '#fb923c') + poly('M20 42L27 64L50 85L40 62Z', '#fff7ed') + oval(37, 52, 3.4, 4, INK)) + poly('M44 77h12l-6 8z', INK)],
+  ['Owl', '#4c1d95', two(poly('M19 17L41 29L24 44Z', '#92561a') + poly('M50 26C27 26 19 42 19 58C19 76 33 86 50 86Z', '#b7791f') + dot(35.5, 49, 13.5, '#fde68a') + dot(37, 50, 6.5, INK) + dot(39.2, 47.6, 2, '#fff') + line('M31 70l5 4 5-4M40 78l5 4 5-4', '#fde68a', 2.2)) + poly('M44 57h12l-6 12z', '#f59e0b')],
+  ['Bear', '#0e7490', two(dot(27, 31, 12, '#92501c') + dot(27, 31, 6, '#d9a877')) + dot(50, 56, 31, '#a5611f') + oval(50, 67, 16, 12.5, '#f3d3ad') + two(dot(38.5, 51, 3.8, INK)) + oval(50, 61, 6.5, 4.6, INK) + line('M50 65v5M50 70q-4 4-8 1M50 70q4 4 8 1', INK, 2)],
+  ['Cat', '#be185d', two(poly('M20 17L44 32L21 49Z', '#cbd5e1') + poly('M25 25L37 33L26 41Z', '#f9a8d4')) + oval(50, 57, 31, 28, '#cbd5e1') + two(oval(38, 52, 6, 7.5, '#34d399') + oval(38, 52, 2, 6.5, INK) + line('M30 64L13 61M30 69L15 72', '#fff', 1.4)) + poly('M45.5 63h9L50 68z', '#ec4899') + line('M50 68q-1 6-7 5M50 68q1 6 7 5', INK, 1.8)],
+  ['Panda', '#15803d', two(dot(26, 30, 12.5, INK)) + dot(50, 56, 31, '#f8fafc') + two(oval(37, 53, 9, 12, INK, 38) + dot(38.5, 52, 3.4, '#fff') + dot(39, 52.6, 1.9, INK)) + oval(50, 66, 6, 4.2, INK) + line('M50 70q-2 6-8 4M50 70q2 6 8 4', INK, 2)],
+  ['Penguin', '#0369a1', dot(50, 53, 33, INK) + two(oval(40, 52, 14, 17, '#f8fafc') + dot(40, 49, 3.8, INK) + dot(41.3, 47.7, 1.3, '#fff') + oval(32, 61, 4.5, 2.8, '#fda4af')) + oval(50, 70, 17, 13, '#f8fafc') + poly('M40 58q10-6 20 0l-10 12z', '#f59e0b')],
+  ['Lion', '#7f1d1d', two(poly('M50 9L40 17L27 14L24 27L12 32L17 45L9 55L18 64L14 77L28 78L33 90L44 85L50 92Z', '#b45309') + dot(31, 34, 8, '#fbbf24') + dot(31, 34, 4, '#b45309')) + dot(50, 55, 25, '#fbbf24') + oval(50, 66, 13, 10, '#fde9b0') + two(dot(40, 50, 3.6, INK)) + poly('M44 59h12l-6 7z', INK) + line('M50 66q-1 6-7 5M50 66q1 6 7 5', INK, 1.9)],
+  ['Rabbit', '#334155', two(oval(36, 27, 9, 22, '#f1f5f9', -10) + oval(36, 28, 4, 15, '#f9a8d4', -10)) + dot(50, 62, 27, '#f1f5f9') + two(dot(40, 57, 3.8, INK) + dot(41.4, 55.6, 1.3, '#fff') + oval(33, 68, 5, 3, '#fbcfe8')) + oval(50, 66, 4.5, 3.2, '#ec4899') + line('M50 69v4M50 73q-4 3-7 0M50 73q4 3 7 0', INK, 1.8) + poly('M46.5 74.5h7v6h-7z', '#fff')],
+  ['Frog', '#1e3a8a', oval(50, 62, 34, 25, '#4ade80') + two(dot(32, 39, 14, '#4ade80') + dot(32, 38, 9, '#fff') + dot(33, 39, 4.6, INK) + dot(34.6, 37.4, 1.5, '#fff') + oval(26, 65, 6, 3.5, '#f9a8d4')) + line('M32 68q18 15 36 0', '#14532d', 3) + two(dot(45, 55, 1.6, '#14532d'))],
+  ['Raven', '#d97706', poly('M20 100C20 62 30 24 57 24C68 24 74 29 77 36L96 47L77 52C76 66 70 74 72 100Z', INK) + poly('M77 36L96 47L77 47Z', '#475569') + poly('M77 47L96 47L77 52Z', '#334155') + line('M30 72q8 6 18 4M27 84q10 6 22 3', '#334155', 2.2) + dot(61, 39, 5, '#fde68a') + dot(62, 39, 2.4, INK)],
+  ['Mountain', '#1e293b', dot(70, 28, 8, '#ffc531') + dot(22, 24, 1.4, '#fff') + dot(40, 17, 1, '#fff') + dot(84, 46, 1.1, '#fff') + poly('M0 100L38 40L60 100Z', '#64748b') + poly('M38 40L60 100L46 100Z', '#475569') + poly('M38 40L30 53L37 50L42 55L47 51Z', '#f8fafc') + poly('M34 100L68 48L100 100Z', '#94a3b8') + poly('M68 48L100 100L76 100Z', '#64748b') + poly('M68 48L60 60L67 58L72 63L77 61Z', '#fff')],
+];
+const drawn = (i) => 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 100 100"><rect width="100" height="100" fill="' + PICTURES[i][1] + '"/>' + PICTURES[i][2] + '</svg>');
+const ready = (p) => '<div class="ready"><span>Or pick one</span><div>' + PICTURES.map(([name], i) => '<button class="pic' + (p.preset === i ? ' on' : '') + '" data-ready="' + i + '" title="' + name + '"><img alt="' + name + '" src="' + drawn(i) + '"></button>').join('') + '</div></div>';
+/* A ready picture is saved the same way as one of your own: as a small square picture. */
+function useReady(p, i) {
+  const img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    c.getContext('2d').drawImage(img, 0, 0, 256, 256);
+    c.toBlob(async (blob) => { p.bytes = Array.from(new Uint8Array(await blob.arrayBuffer())); p.url = c.toDataURL('image/png'); p.preset = i; render(); }, 'image/png');
+  };
+  img.src = drawn(i);
+}
+
+/* The scene behind everything. The same every time: the numbers come from a fixed start. */
+(function scene() {
+  let seed = 41;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const ridge = (name, base, rise, wide) => {
+    const at = [[-60, base]];
+    for (let x = -60, up = true; x < 1660 || !up; up = !up) {
+      x += wide * (.6 + rnd() * .8);
+      at.push([Math.round(x), Math.round(up ? base - rise * (.45 + rnd() * .55) : base - rise * rnd() * .2)]);
+    }
+    let faces = '';
+    for (let i = 1; i + 1 < at.length; i += 2) {
+      const [a, top, b] = [at[i - 1], at[i], at[i + 1]], foot = Math.round(top[0] + (rnd() - .25) * wide * .6);
+      faces += '<path class="lit" d="M' + a + 'L' + top + 'L' + foot + ',400L' + a[0] + ',400Z"/><path class="shade" d="M' + top + 'L' + b + 'L' + b[0] + ',400L' + foot + ',400Z"/>';
+    }
+    return '<g class="' + name + '">' + faces + '</g>';
+  };
+  let stars = '';
+  for (let i = 0; i < 70; i++) {
+    const twinkles = i % 10 === 0;
+    stars += '<b' + (twinkles ? ' class="tw"' : '') + ' style="left:' + (rnd() * 100).toFixed(2) + '%;top:' + (rnd() * 62).toFixed(2) + '%;opacity:' + (.12 + rnd() * .3).toFixed(2) + (twinkles ? ';animation-delay:-' + (rnd() * 5).toFixed(1) + 's' : '') + '"></b>';
+  }
+  $('bg').innerHTML = '<div class="sky"></div>' + stars + '<div class="horizon"></div><svg viewBox="0 0 1600 400" preserveAspectRatio="none">' + ridge('far', 268, 210, 135) + ridge('mid', 335, 160, 115) + ridge('near', 386, 100, 160) + '</svg>';
+})();
+
+const ART = {
+  simple: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 9.5h18M7 14h10"/></svg>',
+  gaming: '<svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 4.8 6.400l-.8 3a2.4 2.4 0 0 1-4.1 1L15 15.5H9l-1.900 1.900a2.4 2.4 0 0 1-4.100-1l-.800-3A5 5 0 0 1 7 7zM8 10v3M6.500 11.500h3M15.500 10.500h.01M17.500 12.500h.01"/></svg>',
+};
+const choice = (key, value, now, art, title, about) => '<button class="card choice' + (now ? ' on' : '') + '" data-' + key + '="' + value + '">' + (art ? '<span class="art">' + art + '</span>' : '') + '<b>' + title + '</b><span>' + about + '</span></button>';
+
+/* Only what is on by default in store.rs belongs here: the screen says they are all on. */
+const GUARDS = [
+  ['Blocked', [['Ads and trackers', 'Pages load cleaner and faster'], ['Scam and malware sites', 'You are warned before known bad ones'], ['Pop-up and redirect ads', 'Your tab stays where you put it'], ['Invisible click traps', 'Hidden layers over a page are removed'], ['Surprise downloads', 'Thoren asks before a site starts one'], ['Website notifications', 'Sites cannot pop them up']]],
+  ['Private', [['Third-party cookies', 'Other companies cannot keep them on you'], ['Fingerprinting', 'Your browser is harder to recognise'], ['Tracking links', 'Tracking codes are cut from addresses'], ['Cookie pop-ups', 'Hidden where Thoren knows them'], ['Local IP address', 'Calls and video cannot reveal it'], ['Your data stays here', 'History and passwords are kept on this PC']]],
+  ['Safe', [['Secure connections first', 'HTTPS is used where a site has it'], ['Clipboard guard', 'Sites cannot read it or slip in commands'], ['Home network guard', 'Websites cannot reach your router'], ['Risky link check', 'A warning when you point at one'], ['Password guard', 'Wrong sites and weak passwords flagged'], ['Developer tools warning', 'Stops the paste-this-code scam']]],
+];
+
+function welcome() {
+  if (step === 0) return brand() + '<p class="lead">A private and secure browser that is yours. Let us set it up in under a minute.</p><div><button class="big" data-next>Get started</button></div>';
+  if (step === 1) return '<h1>Make it yours</h1><p class="lead">Your name and picture stay on this PC.</p>' + editor(me);
+  if (step === 2) return '<h1>Pick your look</h1><p class="lead">You can change it any time in Settings.</p><div class="cards">' + Object.entries(LOOKS).map(([id, l]) =>
+    '<button class="card look' + (id === theme ? ' on' : '') + '" data-theme="' + id + '"><span class="mini" style="--b:' + l.bg + ';--p:' + l.raised + ';--l:' + l.line + '"><i></i><i></i><u></u></span>' + l.name + '</button>').join('') + '</div>' + dots(ACCENTS, accent, 'accent');
+  if (step === 3) return '<h1>Simple or gaming?</h1><p class="lead">Switch any time with the controller button on the toolbar.</p><div class="cards">' +
+    choice('mode', 'simple', !gaming, ART.simple, 'Simple', 'A clean, quiet browser: tabs, an address bar and protection.') +
+    choice('mode', 'gaming', gaming, ART.gaming, 'Gaming', 'A sidebar with your apps, CPU and memory limits, calm sounds and game backgrounds. Still highly secured: every protection stays on.') + '</div>';
+  if (step === 4) return '<h1>Protected from the start</h1><p class="lead">All of these are already on, in Simple and in Gaming mode.</p><div class="guards">' + GUARDS.map(([group, list], i) =>
+    '<section style="animation-delay:' + (i * .12) + 's"><h2>' + group + '</h2>' + list.map(([a, b]) => '<p><span class="tick">' + TICK + '</span><span><b>' + a + '</b><span>' + b + '</span></span></p>').join('') + '</section>').join('') +
+    '</div><p class="fine more">You can also turn on a password leak check, a new website warning, secure DNS and a Windows Hello lock for passwords in Settings.</p>';
+  if (step === 5) return '<h1>Install Thoren AI?</h1><p class="lead">A free assistant that runs on your own PC. It is off unless you want it.</p><div class="cards">' +
+    choice('ai', '0', !ai, '', 'Not now', 'Browse without it. You can add it later in Settings.') +
+    choice('ai', '1', ai, '', 'Yes, install it', 'The browser opens on the AI panel, where you download Thoren Engine (about 1.8 GB) and pick a model (2 to 7 GB).') + '</div>' + pcline();
+  return '<div style="margin-bottom:22px">' + face(me, 128) + '</div><h1>' + words('You are all set' + (me.name.trim() ? ', ' + me.name.trim() : ''), []) + '</h1><p class="lead">Enjoy your new browser.</p><div><button class="big" data-finish>Start browsing</button></div>';
+}
+
+function people() {
+  const manage = S.screen === 'manage';
+  return '<h1>' + words(manage ? 'Your profiles' : 'Who is browsing?', []) + '</h1><p class="lead">Each profile has its own history, bookmarks, sign-ins and settings.</p><div class="cards">' +
+    S.people.map((p) => '<div class="card person">' + (p.open ? '<small title="Open now"></small>' : '') + (p.kid ? '<i class="badge">KIDS</i>' : '') + '<button class="pick" data-pick="' + p.id + '" title="Browse as ' + esc(p.name) + '">' + face({ name: p.name, colour: p.colour, url: p.picture }, 92) + '<span class="who">' + esc(p.name) + '</span></button><button class="icon edit" data-edit="' + p.id + '" title="Edit">' + PEN + '</button></div>').join('') +
+    (S.people.length < S.most ? '<div class="card person add"><button class="pick" data-add>' + '<span class="face" style="--size:92px">' + PLUS + '</span><span class="who">Add profile</span></button></div>' : '') +
+    '</div><div>' + (S.people.length > 1 ? '<label class="ask"><span class="swc"><input type="checkbox" id="ask"' + (S.ask ? ' checked' : '') + '><i></i></span>Ask who is browsing when Thoren starts</label>' : '') + '</div>';
+}
+
+/* The rules of a kids profile. */
+const OFF_ON = [[false, 'Off'], [true, 'On']];
+const choose = (key, list, now) => '<div class="opts">' + list.map(([v, l]) => '<button class="soft' + (now === v ? ' on' : '') + '" data-rule="' + key + '" data-to="' + v + '">' + l + '</button>').join('') + '</div>';
+const hours = (key, now) => '<select data-hour="' + key + '">' + Array.from({ length: 24 }, (_, h) => '<option value="' + h + '"' + (h === now ? ' selected' : '') + '>' + String(h).padStart(2, '0') + ':00</option>').join('') + '</select>';
+const set = (title, about, body) => '<div class="set"><b>' + title + '</b>' + (about ? '<span>' + about + '</span>' : '') + body + '</div>';
+const asText = (rules) => ({ ...rules, blocked: (rules.blocked || []).join('\n'), allowed: (rules.allowed || []).join('\n') });
+const newRules = () => ({ minutes: 60, from: 0, to: 0, filter: true, downloads: false, blocked: '', only: false, allowed: '' });
+const password = (key, hint, value) => '<input class="field" type="password" data-type="' + key + '" placeholder="' + hint + '" autocomplete="off" value="' + esc(value || '') + '">';
+/* Today's time, as it stands now: the buttons act at once, without Save. */
+function todayTime(e) {
+  const p = S.people.find((x) => x.id === e.id), k = p && p.kid;
+  if (!e.wasKid || !k) return '';
+  const added = k.off ? 'No limits for the rest of today.' : k.extra ? k.extra + ' minutes added today.' : '';
+  return set('Today', 'Used so far: ' + k.used + ' minutes. ' + added,
+    '<div class="opts">' + [[15, '+15 min'], [30, '+30 min'], [60, '+1 hour']].map(([m, l]) => '<button class="soft" data-time="add" data-minutes="' + m + '">' + l + '</button>').join('') +
+    '<button class="soft' + (k.off ? ' on' : '') + '" data-time="off">No limit today</button>' +
+    (k.off || k.extra ? '<button class="soft" data-time="usual">Back to usual</button>' : '') + '</div>');
+}
+const part = (title, body) => body ? '<section><h2>' + title + '</h2>' + body + '</section>' : '';
+function kidRules(e) {
+  const r = e.rules, f = S.family;
+  return '<div class="kids">' +
+    part('Screen time',
+      todayTime(e) +
+      set('Every day', 'Pick one, or type the minutes.', choose('minutes', [[0, 'No limit'], [30, '30 min'], [60, '1 hour'], [120, '2 hours'], [180, '3 hours']], r.minutes) +
+        '<div class="opts typed"><input class="field" type="number" min="0" max="1440" step="5" data-ownminutes value="' + (r.minutes || '') + '" placeholder="0"><span>minutes a day</span></div>') +
+      set('Browser hours', 'The same time twice means any time.', '<div class="opts">From ' + hours('from', r.from) + ' until ' + hours('to', r.to) + '</div>')) +
+    part('What they can open',
+      set('Family filter', 'Blocks adult sites and locks safe search on Google and YouTube. Site names are looked up by CleanBrowsing, a free filter service.', choose('filter', OFF_ON, r.filter)) +
+      set('Downloads', '', choose('downloads', OFF_ON, r.downloads)) +
+      set('Blocked sites', 'One website on each line, such as example.com', '<textarea data-type="blocked" spellcheck="false">' + esc(r.blocked) + '</textarea>') +
+      set('Only allow chosen sites', 'Everything else is blocked.', choose('only', OFF_ON, r.only) + (r.only ? '<textarea data-type="allowed" spellcheck="false" placeholder="wikipedia.org" style="margin-top:8px">' + esc(r.allowed) + '</textarea>' : ''))) +
+    part('Password',
+      (f.password ? '' : set('Family password', 'Needed to leave this profile, also after closing Thoren. You get a recovery code in case you forget it.', '<div class="two">' + password('password', 'Password', e.password) + password('again', 'Type it again', e.again) + '</div>')) +
+      set('Reset with Windows Hello', 'Leave this off if your child knows the PIN of this PC.', choose('hello', OFF_ON, e.hello)) +
+      (e.id && f.password ? '<div class="opts" style="margin:12px 0">' + (e.wasKid ? '<button class="soft" data-history>See history</button>' : '') + '<button class="soft" data-change>Change family password</button></div>' : '')) +
+    '<p>Games and a set of children&#8217;s websites come with every kids profile. History is always kept, and private tabs, settings, gaming mode and Thoren AI are off. This locks Thoren, not the whole PC: another browser on this PC is not covered.</p></div>';
+}
+const gate = (title, about, body) => '<h1>' + title + '</h1><p class="lead">' + about + '</p><div class="gate">' + body + '</div>';
+const again = () => password('password', 'New password') + password('again', 'Type it again');
+/* The screens the family password brings with it; nothing when the usual one is wanted. */
+function family() {
+  const f = S.family;
+  if (f.code) return gate('Write this down', 'This recovery code sets a new password if you forget yours. It is shown only now.', '<div class="code">' + esc(f.code) + '</div><button class="big" data-kept>I wrote it down</button>');
+  if (f.helloOk || changing) return gate('New family password', 'Choose a new one. You also get a new recovery code.', again() + '<button class="big" data-newpass>Save password</button><button class="soft" data-gateback>Cancel</button>');
+  if (forgot) return gate('Forgot the password?', 'Type the recovery code you wrote down, and a new password.', '<input class="field" data-type="code" placeholder="XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">' + again() + '<button class="big" data-recover>Set new password</button>' + (f.hello ? '<button class="soft" data-hello>Use Windows Hello</button>' : '') + '<button class="soft" data-gateback>Back</button>');
+  if (f.password && !f.unlocked && (waiting || (f.locked && S.screen === 'manage'))) return gate('For adults', 'Type the family password to go on.', password('unlock', 'Family password') + '<button class="big" data-unlock>Unlock</button><button class="soft" data-gateback>Cancel</button><button class="soft" data-forgot>Forgot password?</button>');
+  if (f.history) return '<h1>' + esc(f.history.name) + '&#8217;s history</h1><p class="lead">The newest first.</p><div class="visits">' + (f.history.visits.length ? f.history.visits.map((v) => '<div><time>' + esc(new Date(v.t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })) + '</time><span title="' + esc(v.u) + '">' + esc(v.n || v.u) + '</span></div>').join('') : '<div><span>Nothing yet.</span></div>') + '</div><div class="row"><button class="soft" data-historyback>Back</button></div>';
+  return '';
+}
+/* Runs at once, or after the password. */
+function guarded(then) {
+  if (S.family.password && !S.family.unlocked) { waiting = then; render(); focusFirst(); } else then();
+}
+const focusFirst = () => { const i = document.querySelector('.gate input'); if (i) i.focus(); };
+const typed = (key) => { const i = document.querySelector('.gate [data-type="' + key + '"]'); return i ? i.value : ''; };
+function newPassword() {
+  if (typed('password').length < S.family.least) { toast('Use at least ' + S.family.least + ' letters or numbers.'); return null; }
+  if (typed('password') !== typed('again')) { toast('The two passwords are not the same.'); return null; }
+  return typed('password');
+}
+function unlock() { post({ cmd: 'unlock', password: typed('unlock') }); }
+function recover() { const p = newPassword(); if (p) post({ cmd: 'recover', code: typed('code'), password: p }); }
+function setNew() { const p = newPassword(); if (p) { changing = false; forgot = false; post({ cmd: 'new-password', password: p }); } }
+
+function edit() {
+  const e = editing;
+  if (removing) return '<h1>Delete ' + esc(e.name || 'this profile') + '?</h1><p class="lead">Its history, bookmarks, saved passwords and sign-ins are removed from this PC. This cannot be undone.</p><div class="row"><button class="soft" data-keep>Keep it</button><button class="soft danger" data-reallydelete>Delete profile</button></div>';
+  const pair = (label, key, on, a, b) => '<div class="pair"><span>' + label + '</span><button class="soft' + (on ? '' : ' on') + '" data-' + key + '="' + a[0] + '">' + a[1] + '</button><button class="soft' + (on ? ' on' : '') + '" data-' + key + '="' + b[0] + '">' + b[1] + '</button></div>';
+  const extra = e.id ? '' : pair('Mode', 'newmode', e.gaming, ['simple', 'Simple'], ['gaming', 'Gaming']) + pair('Thoren AI', 'newai', e.ai, ['0', 'Not now'], ['1', 'Install it']);
+  const kind = e.first ? '' : '<div class="pair"><span>Who is it for</span><button class="soft' + (e.kid ? '' : ' on') + '" data-kind="grown">Adult</button><button class="soft' + (e.kid ? ' on' : '') + '" data-kind="kid">Child</button></div>';
+  return '<h1>' + (e.id ? 'Edit profile' : 'New profile') + '</h1>' + editor(e) + (e.kid ? kind + kidRules(e) : extra + kind) + '<div class="row" style="margin-top:28px"><button class="soft" data-cancel>Cancel</button>' + (e.id && !e.first ? '<button class="soft danger" data-delete>Delete</button>' : '') + '<button class="big" data-save>' + (e.id ? 'Save' : 'Create') + '</button></div>';
+}
+
+function render() {
+  if (!S) return;
+  const locked = S.screen === 'welcome' || S.screen === 'news' ? '' : family();
+  const as = S.screen === 'welcome' ? 'w' + step : S.screen === 'news' ? 'n' : locked ? 'f' + locked.slice(0, 40) : editing ? 'e' + removing : 'p';
+  const still = as === shownAs;
+  shownAs = as;
+  const body = locked || (S.screen === 'welcome' ? welcome() : S.screen === 'news' ? news() : editing ? edit() : people());
+  $('main').innerHTML = '<div class="screen' + (still ? ' still' : '') + (S.screen === 'news' ? ' news' : '') + '">' + body + '</div>';
+  $('foot').innerHTML = S.screen === 'news' ? '<div class="go"><button class="big" data-continue>Continue</button><p class="fine">' + AGREE + '</p></div>' : S.screen !== 'welcome' ? '' : '<span>' + (step > 0 ? '<button class="soft" data-back>Back</button>' : '<p class="fine legal">' + AGREE + '</p>') + '</span><div class="steps">' + Array.from({ length: STEPS }, (_, i) => '<i class="' + (i === step ? 'on' : '') + '"></i>').join('') + '</div><span class="end">' +
+    (step > 0 && step < STEPS - 1 ? '<button class="soft" data-next>Next</button>' : step === 0 ? '<button class="soft" data-finish>Skip</button>' : '') + '</span>';
+}
+
+function look() {
+  const l = LOOKS[theme], root = document.documentElement.style;
+  for (const k of Object.keys(l)) if (k !== 'name') root.setProperty('--' + k, l[k]);
+  root.setProperty('--accent', accent);
+  root.setProperty('--accent-2', accent === '#3d7bff' ? '#22c5eb' : 'color-mix(in srgb, ' + accent + ' 62%, #fff)');
+  root.setProperty('--accent-soft', accent + '26');
+  root.setProperty('--grad', 'linear-gradient(135deg,' + accent + ',var(--accent-2))');
+}
+
+const theOne = () => S.screen === 'welcome' ? me : editing;
+const go = (n) => { step = Math.max(0, Math.min(STEPS - 1, n)); render(); };
+const finish = () => post({ cmd: 'finish', name: me.name, colour: me.colour, picture: me.bytes, theme, accent, gaming, ai });
+const save = () => {
+  const e = editing;
+  if (e.kid && !S.family.password) {
+    if (e.password.length < S.family.least) return toast('Choose a family password of at least ' + S.family.least + ' letters or numbers.');
+    if (e.password !== e.again) return toast('The two passwords are not the same.');
+  }
+  post({ cmd: 'save', id: e.id, name: e.name, colour: e.colour, picture: e.bytes, gaming: !e.kid && e.gaming, ai: !e.kid && e.ai, kid: e.kid, rules: e.rules, password: e.password, hello: e.hello });
+  editing = null;
+};
+const openEditor = (p) => { editing = { id: p.id, first: p.first, name: p.name, colour: p.colour, url: p.picture, bytes: null, kid: !!p.kid, wasKid: !!p.kid, used: p.kid ? p.kid.used : 0, rules: p.kid ? asText(p.kid.rules) : newRules(), password: '', again: '', hello: S.family.hello }; removing = false; render(); };
+
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest(s);
+  let el;
+  if ((el = q('[data-legal]'))) showLegal(el.dataset.legal);
+  else if (q('[data-continue]')) post({ cmd: 'continue' });
+  else if (q('#x')) post({ cmd: 'close' });
+  else if (q('#min')) post({ cmd: 'minimize' });
+  else if ((el = q('[data-ready]'))) useReady(theOne(), +el.dataset.ready);
+  else if (q('[data-picture]')) $('file').click();
+  else if (q('[data-nopicture]')) { const p = theOne(); p.url = ''; p.bytes = []; p.preset = null; render(); }
+  else if ((el = q('[data-colour]'))) { theOne().colour = el.dataset.colour; render(); }
+  else if ((el = q('[data-theme]'))) { theme = el.dataset.theme; look(); render(); }
+  else if ((el = q('[data-accent]'))) { accent = el.dataset.accent; look(); render(); }
+  else if ((el = q('[data-ai]'))) { ai = el.dataset.ai === '1'; render(); }
+  else if ((el = q('[data-mode]'))) { gaming = el.dataset.mode === 'gaming'; render(); }
+  else if ((el = q('[data-newmode]'))) { editing.gaming = el.dataset.newmode === 'gaming'; render(); }
+  else if ((el = q('[data-newai]'))) { editing.ai = el.dataset.newai === '1'; render(); }
+  else if (q('[data-next]')) go(step + 1);
+  else if (q('[data-back]')) go(step - 1);
+  else if (q('[data-finish]')) finish();
+  else if ((el = q('[data-pick]'))) {
+    const p = S.people.find((x) => x.id === el.dataset.pick), go = () => post({ cmd: 'pick', id: p.id });
+    if (p.kid) go(); else guarded(go);
+  }
+  else if ((el = q('[data-edit]'))) { const id = el.dataset.edit; guarded(() => openEditor(S.people.find((x) => x.id === id))); }
+  else if (q('[data-add]')) guarded(() => { editing = { id: '', name: '', colour: S.colours[S.people.length % S.colours.length], url: '', bytes: null, gaming: false, ai: false, kid: false, rules: newRules(), password: '', again: '', hello: S.family.hello }; removing = false; render(); $('name').focus(); });
+  else if ((el = q('[data-kind]'))) { editing.kid = el.dataset.kind === 'kid'; render(); }
+  else if ((el = q('[data-time]'))) post({ cmd: 'time', id: editing.id, do: el.dataset.time, minutes: +(el.dataset.minutes || 0) });
+  else if ((el = q('[data-rule]'))) {
+    const key = el.dataset.rule, to = el.dataset.to === 'true' ? true : el.dataset.to === 'false' ? false : +el.dataset.to;
+    if (key === 'hello') editing.hello = to; else editing.rules[key] = to;
+    render();
+  }
+  else if (q('[data-unlock]')) unlock();
+  else if (q('[data-recover]')) recover();
+  else if (q('[data-newpass]')) setNew();
+  else if (q('[data-forgot]')) { forgot = true; render(); focusFirst(); }
+  else if (q('[data-hello]')) post({ cmd: 'hello' });
+  else if (q('[data-change]')) { changing = true; render(); focusFirst(); }
+  else if (q('[data-kept]')) post({ cmd: 'code-kept' });
+  else if (q('[data-history]')) post({ cmd: 'history', id: editing.id });
+  else if (q('[data-historyback]')) post({ cmd: 'history', id: '' });
+  else if (q('[data-gateback]')) {
+    if (forgot) forgot = false; else if (changing) changing = false; else if (waiting) waiting = null; else post({ cmd: 'close' });
+    render();
+  }
+  else if (q('[data-cancel]')) { editing = null; render(); }
+  else if (q('[data-delete]')) { removing = true; render(); }
+  else if (q('[data-keep]')) { removing = false; render(); }
+  else if (q('[data-reallydelete]')) { post({ cmd: 'delete', id: editing.id }); editing = null; removing = false; }
+  else if (q('[data-save]')) save();
+});
+document.addEventListener('input', (e) => {
+  const key = e.target.dataset.type;
+  if (key && editing && !e.target.closest('.gate')) { if (key in editing) editing[key] = e.target.value; else editing.rules[key] = e.target.value; return; }
+  if (e.target.id !== 'name') return;
+  const p = theOne();
+  p.name = e.target.value;
+  // Only the initial changes: redrawing everything would take the cursor out of the box.
+  const big = document.querySelector('button.face');
+  if (big && !p.url) big.childNodes[0].textContent = p.name.trim().charAt(0).toUpperCase() || '?';
+});
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'ask') { const on = e.target.checked; guarded(() => { ticked = true; post({ cmd: 'ask', on }); }); }
+  else if (e.target.dataset.hour && editing) editing.rules[e.target.dataset.hour] = +e.target.value;
+  else if ('ownminutes' in e.target.dataset && editing) { editing.rules.minutes = Math.max(0, Math.min(1440, Math.round(+e.target.value) || 0)); render(); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && e.target.closest('.gate')) { const b = document.querySelector('.gate .big'); if (b) b.click(); }
+  else if (e.key === 'Enter' && e.target.id === 'name') { if (S.screen === 'welcome') go(step + 1); else save(); }
+  else if (e.key === 'Escape' && editing) { editing = null; render(); }
+});
+$('bar').addEventListener('mousedown', (e) => { if (e.button === 0 && !e.target.closest('button')) post({ cmd: 'drag' }); });
+
+/* The chosen picture, cut square and made small here, so that only that leaves the page. */
+$('file').addEventListener('change', () => {
+  const f = $('file').files[0], p = theOne();
+  $('file').value = '';
+  if (!f || !p) return;
+  if (f.size > 25e6) return toast('That picture is too big.');
+  const from = URL.createObjectURL(f), img = new Image();
+  img.onload = () => {
+    const c = document.createElement('canvas'), side = Math.min(img.naturalWidth, img.naturalHeight);
+    c.width = c.height = 256;
+    c.getContext('2d').drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+    URL.revokeObjectURL(from);
+    c.toBlob(async (blob) => { p.bytes = Array.from(new Uint8Array(await blob.arrayBuffer())); p.url = c.toDataURL('image/png'); p.preset = null; render(); }, 'image/png');
+  };
+  img.onerror = () => { URL.revokeObjectURL(from); toast('That file is not a picture Thoren can read.'); };
+  img.src = from;
+});
+
+function toast(t) { const n = $('toast'); n.textContent = t; n.classList.add('show'); clearTimeout(n.hide); n.hide = setTimeout(() => n.classList.remove('show'), 3200); }
+
+/* A tick is only saved: drawing the whole screen again for it looks like a reload. */
+let ticked = false;
+window.lobby = (state, said) => {
+  const quiet = ticked && !said && S && S.screen === state.screen;
+  ticked = false;
+  if (quiet) {
+    S = state;
+    const box = $('ask');
+    if (box) box.checked = state.ask;
+    return;
+  }
+  const first = !S;
+  S = state;
+  // Inside a browser tab there is no window to move or close, and nothing waits to slide in.
+  if (S.inside) { document.body.classList.add('inside'); if (first) shownAs = 'p'; }
+  if (first && S.screen === 'news') look();
+  if (first && S.screen === 'welcome') {
+    const p = S.people[0];
+    me = { name: p.name === 'Person 1' ? '' : p.name, colour: p.colour, url: p.picture, bytes: null };
+    look();
+  }
+  // The password was right: go on with what was asked for.
+  const then = S.family.unlocked && !S.family.code ? waiting : null;
+  if (then) waiting = null;
+  if (S.family.unlocked) forgot = false;
+  // Typing stays in its boxes when only a message comes back.
+  if (!(said && document.querySelector('.gate input'))) render();
+  if (then) then();
+  if (said) toast(said);
+};
+
+post({ cmd: 'ready' });
+</script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.swc');</script>
+</body>
+</html>

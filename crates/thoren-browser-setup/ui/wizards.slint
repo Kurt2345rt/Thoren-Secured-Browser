@@ -1,0 +1,35 @@
+// What the setup and uninstall windows share with their Rust code.
+
+// state: 0 waiting, 1 running, 2 done, 3 problem
+export struct WizStep { text: string, state: int }
+
+export global WizardState {
+    in-out property <int> step: 0;
+    in property <string> version: "5.0.0";
+    in property <bool> upgrade;
+    // Thoren Browser is open from the folder being installed to.
+    in property <bool> running;
+    in-out property <string> install-dir;
+    in property <string> dir-error;
+    // "Needs about 440 MB. 120 GB free on C:."
+    in property <string> space;
+    in-out property <bool> desktop: true;
+    in-out property <bool> launch: true;
+    in-out property <bool> keep-data: true;
+    in property <float> progress;
+    in property <string> progress-text;
+    in property <string> error;
+    in property <[WizStep]> steps;
+    in property <[string]> notes;
+    // What the uninstaller found saved.
+    in property <string> bookmarks: "0";
+    in property <string> history: "0";
+    in property <string> sites: "0";
+    in property <string> install-path;
+    callback browse();
+    callback validate(string);
+    callback install();
+    callback uninstall();
+    callback finish();
+    callback cancel();
+}

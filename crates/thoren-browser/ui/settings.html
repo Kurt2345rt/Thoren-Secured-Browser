@@ -1,0 +1,1222 @@
+<!doctype html>
+<html class="thorenpage"><head><meta charset="utf-8"><title>Thoren settings</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<style>
+html, body { overflow: auto; user-select: none; }
+input, textarea, .secret, .selectable, code, pre { user-select: text; }
+body { background: var(--bg); display: flex; min-height: 100%; transition: background-color .3s ease; }
+nav { position: sticky; top: 0; align-self: flex-start; width: 272px; flex: none; height: 100vh; padding: 22px 14px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+nav .brand { display: flex; align-items: center; gap: 10px; padding: 4px 12px 18px; font-size: 17px; font-weight: 700; }
+nav .brand img { width: 26px; height: 26px; }
+nav a { display: flex; align-items: center; gap: 13px; height: 40px; padding: 0 14px; border-radius: 10px; color: var(--sub); text-decoration: none; cursor: pointer; transition: background var(--dur), color var(--dur); position: relative; }
+nav a:hover { background: var(--hover); color: var(--text); }
+nav a.on { background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
+nav a.on::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 3px; background: var(--grad); }
+/* Its own height, so the space under the last line is there when the page is scrolled to the end. */
+main { flex: 1; align-self: flex-start; min-width: 0; padding: 26px 40px 80px 12px; }
+.wrap { max-width: 780px; margin: 0 auto; }
+.sec { animation: fadeUp .22s var(--ease); }
+/* A section just opened: its parts arrive one after another. Only the first showing has the class, so
+   a switch flipped later never replays it. */
+.sec.in { animation: none; }
+.sec.in > * { animation: fadeUp .34s var(--ease) backwards; }
+.sec.in > :nth-child(2) { animation-delay: 30ms; } .sec.in > :nth-child(3) { animation-delay: 60ms; } .sec.in > :nth-child(4) { animation-delay: 90ms; }
+.sec.in > :nth-child(5) { animation-delay: 120ms; } .sec.in > :nth-child(6) { animation-delay: 150ms; } .sec.in > :nth-child(n+7) { animation-delay: 180ms; }
+@media (prefers-reduced-motion: reduce) { .sec, .sec.in > * { animation: none !important; } }
+.sec > h1 { margin: 0 0 4px; font-size: 24px; font-weight: 700; letter-spacing: -.3px; }
+.sec > p.lead { margin: 0 0 20px; color: var(--muted); }
+h2 { margin: 26px 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); font-weight: 600; }
+.card { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 14px; padding: 4px 18px; margin-bottom: 8px; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 0; min-height: 58px; }
+.row + .row { border-top: 1px solid var(--line-soft); }
+.row .t { flex: 1 1 190px; min-width: 0; }
+.row .t b { display: block; font-weight: 600; font-size: 14px; }
+.dot { display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 50%; background: var(--green); }
+.dot.warn { background: var(--amber); }
+.row .t span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
+.sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--hover); flex: none; cursor: pointer; transition: background .22s ease; touch-action: none; user-select: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sub); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .26s cubic-bezier(.3, 1.35, .5, 1), background .22s ease ; }
+/* While the knob is dragged it follows the pointer; --p is how far across it is (0 to 1). */
+.sw.sw.drag { transition: none; background: color-mix(in srgb, var(--accent) calc(var(--p, 0) * 100%), var(--hover)); }
+.sw.sw.drag::after { transition: none; transform: translateX(calc(var(--p, 0) * 18px)); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--sub)); }
+.sw.on { background: var(--accent); }
+.sw.on::after { transform: translateX(18px); background: #fff; }
+/* Gaming settings while gaming mode is off */
+.card.locked { opacity: .42; filter: grayscale(1); cursor: pointer; }
+.card.locked .row { pointer-events: none; }
+.locknote { margin-bottom: 4px; padding: 12px 16px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border-radius: 12px; background: var(--panel); border: 1px dashed var(--line); color: var(--sub); }
+.locknote span { flex: 1 1 240px; }
+nav a.dim { opacity: .5; }
+#ask { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; padding: 20px; background: #000a; }
+#ask.show { display: flex; }
+#ask .box { width: min(400px, 100%); padding: 22px 24px; border-radius: 16px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 20px 60px #000a; }
+#ask h3 { margin: 0 0 8px; font-size: 18px; }
+#ask p { margin: 0 0 20px; color: var(--sub); line-height: 1.5; }
+#ask .acts { display: flex; justify-content: flex-end; gap: 10px; }
+.rights { margin: 36px 2px 0; padding-top: 16px; border-top: 1px solid var(--line-soft); color: var(--muted); font-size: 12px; text-align: center; }
+.btn { height: 34px; padding: 0 16px; border-radius: 9px; background: var(--hover); font-weight: 600; display: inline-flex; align-items: center; gap: 8px; transition: filter var(--dur), transform var(--dur); }
+.btn:hover { filter: brightness(1.2); }
+.btn:active { transform: scale(.97); }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+.btn.danger { color: #ff8793; }
+.path { word-break: break-all; color: var(--sub); }
+.two { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; }
+/* Hold to confirm: a bar fills while the button is held, and the action happens only when it is full. */
+.hold { position: relative; overflow: hidden; user-select: none; touch-action: none; }
+.hold > i { position: absolute; inset: 0 auto 0 0; width: 0; background: rgba(255, 135, 147, .28); pointer-events: none; }
+.hold > span { position: relative; }
+.hold.done > i { background: rgba(255, 135, 147, .5); }
+select, .inp { height: 36px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); padding: 0 10px; outline: 0; min-width: 200px; }
+.inp:focus, select:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.inp.wide { width: 100%; }
+input[type=range] { -webkit-appearance: none; appearance: none; flex: 1 1 130px; max-width: 220px; min-width: 0; width: 220px; height: 6px; border-radius: 3px; background: var(--hover); outline: 0; cursor: pointer; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); transition: transform var(--dur); }
+input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
+.rg { display: flex; align-items: center; gap: 12px; flex: 1 1 300px; max-width: 460px; min-width: 0; }
+.rg input[type=range], .snap input[type=range] { flex: 1 1 auto; width: auto; max-width: none; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%)); }
+.rst { width: 30px; height: 30px; flex: none; border-radius: 8px; display: grid; place-items: center; color: var(--sub); background: var(--field); transition: background .15s, color .15s, opacity .15s; }
+.rst:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.rst:disabled { opacity: .3; cursor: default; }
+.rst svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.snap { flex: 1 1 100%; position: relative; padding: 0 36px 30px 9px; margin-top: -6px; }
+.snap input[type=range] { display: block; width: 100%; }
+.snap .ticks { position: absolute; left: 18px; right: 45px; top: 22px; height: 0; }
+.snap .ticks span { position: absolute; left: calc(100% * var(--i)); transform: translateX(-50%); font-size: 12px; color: var(--sub); white-space: nowrap; cursor: pointer; transition: color .15s; font-variant-numeric: tabular-nums; }
+.snap .ticks span::before { content: ''; position: absolute; left: 50%; top: -11px; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--line); }
+.snap .ticks span:hover { color: var(--text); }
+.snap .ticks span.on { color: var(--text); font-weight: 650; }
+.row > .seg.grid { display: flex; flex-wrap: wrap; justify-content: center; flex: 1 1 100%; gap: 6px; padding: 6px; }
+.row > .seg.grid button { flex: 1 0 calc(20% - 6px); height: 40px; min-height: 40px; padding: 0 8px; display: grid; place-items: center; text-align: center; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line-soft); }
+.row > .seg.grid button.on { box-shadow: none; }
+.row > .seg.grid.three button { flex-basis: calc(33.333% - 6px); }
+.dpv { margin-top: 12px; padding: 14px 16px; border-radius: 12px; background: var(--field); border: 1px solid var(--line-soft); }
+.dpv-h { font-size: 11px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); margin-bottom: 10px; }
+.dpv-c { border-radius: 10px; background: var(--hover); padding: 12px 14px; font-size: 13px; line-height: 1.5; }
+.dpv-c b { display: block; font-size: 12px; color: var(--sub); font-weight: 600; margin-bottom: 4px; }
+.dpv-s { color: var(--sub); font-size: 12.5px; }
+.dpv-b { display: flex; gap: 8px; margin-top: 10px; }
+.dpv-b span { flex: 1; text-align: center; padding: 6px 8px; border-radius: 6px; background: var(--field); font-size: 12px; font-weight: 600; }
+.dpv-n { margin-top: 10px; font-size: 12px; color: var(--sub); line-height: 1.45; }
+.row > .seg.grid button:not(.on):hover { background: var(--hover); color: var(--text); }.val { width: 54px; text-align: right; font-weight: 600; color: var(--sub); font-variant-numeric: tabular-nums; }
+.card.flat { background: none; border: 0; border-radius: 0; padding: 0; }
+.themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 18px 14px; padding: 6px 0 16px; }
+.th { min-width: 0; cursor: pointer; outline: 0; }
+.eng.lit, .level.lit { --lit-in: -2px; }
+.th .pv { position: relative; display: flex; flex-direction: column; height: 100px; border-radius: 10px; overflow: hidden; background: var(--t-bg); box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--dur), transform var(--dur) var(--ease); }
+.th:hover .pv { box-shadow: 0 0 0 1px var(--muted), 0 8px 18px #0005; transform: translateY(-2px); }
+.th:focus-visible .pv { box-shadow: 0 0 0 2px var(--text); }
+.th.on .pv { box-shadow: 0 0 0 2px var(--accent); }
+/* A small picture of the browser in that theme: tabs, the toolbar and a page. */
+.pv-tabs { flex: none; display: flex; gap: 3px; height: 17px; padding: 6px 8px 0; box-sizing: border-box; }
+.pv-tabs s { width: 36px; border-radius: 4px 4px 0 0; background: var(--t-panel); opacity: .6; }
+.pv-tabs s:first-child { background: var(--t-raised); opacity: 1; }
+.pv-bar { flex: none; display: flex; align-items: center; gap: 4px; height: 18px; padding: 0 8px; background: var(--t-raised); }
+.pv-bar i { width: 5px; height: 5px; border-radius: 50%; background: var(--t-text); opacity: .35; }
+.pv-bar b { flex: 1; height: 9px; margin: 0 3px; border-radius: 3px; background: var(--t-bg); }
+.pv-bar u { width: 9px; height: 9px; border-radius: 3px; background: var(--t-accent); }
+.pv-page { position: relative; flex: 1; overflow: hidden; }
+.th.layout .th-row { align-items: flex-start; }
+.th.layout .th-name small { white-space: normal; line-height: 15px; }
+/* A layout drawing is a small solid window, also while Thoren itself is see-through. */
+.th .pv.lay { display: block; background: var(--solid-bg); }
+.pv-page em { position: absolute; z-index: 1; left: 24%; right: 24%; top: 17px; height: 11px; border-radius: 4px; background: var(--t-raised); box-shadow: 0 1px 4px #0003; }
+.pv-page em + em { left: 40%; right: 40%; top: 35px; height: 4px; background: var(--t-accent); box-shadow: none; }
+.pv-tick { position: absolute; right: 6px; bottom: 6px; z-index: 2; display: none; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--on-accent); }
+.pv-tick svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.th.on .pv-tick { display: grid; }
+.th-row { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 8px 2px 0; }
+.th-name { flex: 1; min-width: 0; }
+.th-name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--text); }
+.th-name small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+.th.on .th-name small { color: var(--accent); font-weight: 600; }
+.thx { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px; border-radius: 7px; border: 1px solid var(--line); background: transparent; color: var(--text); font: 600 12px "Segoe UI", sans-serif; cursor: pointer; transition: background var(--dur), border-color var(--dur), opacity var(--dur); }
+.thx:hover { border-color: var(--accent); background: var(--accent-soft); }
+.thx svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.thx.rm { border-color: transparent; color: var(--muted); opacity: 0; }
+.thx.rm:hover { color: var(--text); }
+.th:hover .thx.rm, .thx.rm:focus-visible { opacity: 1; }
+.thbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 2px 0 10px; }
+.thbar span { font-size: 12.5px; color: var(--sub); }
+.thbar .thf { display: flex; gap: 2px; padding: 3px; border-radius: 9px; background: var(--field); }
+.thbar .thf button { height: 26px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; color: var(--sub); font: 600 12px "Segoe UI", sans-serif; cursor: pointer; }
+.thbar .thf button.on { color: var(--text); }
+/* A moving theme shows its real scene, playing. */
+.pv-page canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pv-page canvas ~ em { background: #ffffff26; box-shadow: none; backdrop-filter: blur(3px); }
+.pv-page canvas ~ em + em { background: var(--t-accent); }
+.seebar { display: flex; align-items: center; gap: 14px; min-height: 54px; }
+.seecard .seebar { border-top: 1px solid var(--line-soft); }
+.seebar b { width: 120px; font-size: 13.5px; font-weight: 600; }
+.seebar input { flex: 1; max-width: 380px; margin-left: auto; }
+.seebar output { width: 42px; text-align: right; color: var(--sub); font-variant-numeric: tabular-nums; }
+/* Glass themes: what is behind the window shows through the top of it. */
+.pv.glass { background: linear-gradient(135deg, color-mix(in srgb, var(--t-accent) 62%, #1d2440) 0%, #2c3354 48%, color-mix(in srgb, var(--t-accent) 30%, #12303a) 100%); }
+.pv.glass .pv-tabs, .pv.glass .pv-page { background: color-mix(in srgb, var(--t-bg) 58%, transparent); }
+.pv.glass .pv-tabs s:first-child, .pv.glass .pv-bar { background: color-mix(in srgb, var(--t-raised) 62%, transparent); }
+.pv.glass .pv-bar b { opacity: .6; }
+p.lead.sm { margin: -4px 0 8px; font-size: 12.5px; }
+.swatches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 0; }
+.swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; border: 3px solid transparent; box-shadow: 0 0 0 1px var(--line); transition: transform var(--dur) var(--ease); }
+.swatch:hover { transform: scale(1.12); }
+.swatch.on { border-color: var(--panel); box-shadow: 0 0 0 2px var(--accent); }
+input[type=color] { width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type=color]::-webkit-color-swatch { border: 2px dashed var(--muted); border-radius: 50%; }
+.row.bgrow { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 14px; }
+.row.bgrow .t { flex: none; }
+.seg { display: inline-flex; background: var(--field); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg button { height: 30px; padding: 0 14px; border-radius: 8px; color: var(--sub); font-weight: 500; }
+.seg button.on { background: var(--accent); color: var(--on-accent); }
+.seg { flex-wrap: wrap; max-width: 100%; }
+.seg button { height: auto; min-height: 30px; min-width: 0; padding: 5px 10px; line-height: 1.25; }
+.row > .seg { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); flex: 0 1 360px; min-width: 0; }
+.row > .seg:has(> button:nth-child(4)) { flex-basis: 460px; }
+.row > .seg:has(> button:nth-child(5)) { flex-basis: 100%; }
+.row > .seg:has(> button:nth-child(6)) { flex-basis: 100%; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); }
+.row.key { min-height: 0; padding: 11px 0; }
+.kbs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-left: auto; }
+.row.key .t { flex-basis: 150px; }
+.row > .btn { flex: none; justify-content: center; min-width: 148px; }
+.engines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; }
+.eng { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--line-soft); border-radius: 12px; cursor: pointer; transition: border-color var(--dur); }
+.eng:hover { border-color: var(--line); }
+.eng.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+.eng i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
+.eng.on i { border-color: var(--accent-2); background: var(--accent-2); }
+.hero { display: flex; align-items: center; gap: 18px; padding: 22px; border-radius: 16px; margin-bottom: 14px; background: radial-gradient(120% 160% at 0% 0%, var(--accent-soft), transparent 60%), var(--panel); border: 1px solid var(--line-soft); }
+.hero img { width: 54px; height: 54px; }
+.hero h3 { margin: 0; font-size: 18px; }
+.hero p { margin: 3px 0 0; color: var(--sub); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 8px; }
+.stat { background: var(--panel); border: 1px solid var(--line-soft); border-radius: 14px; padding: 16px; }
+.stat b { display: block; font-size: 26px; font-weight: 700; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat span { color: var(--muted); font-size: 12.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 6px 0 12px; border-radius: 14px; background: var(--hover); font-size: 12.5px; }
+.chip button { width: 20px; height: 20px; border-radius: 50%; color: var(--muted); }
+.chip button:hover { background: var(--line); color: var(--text); }
+.banner { display: none; align-items: center; gap: 14px; padding: 14px 18px; margin-bottom: 18px; border-radius: 14px; background: #f5a5241c; border: 1px solid #f5a52444; animation: pop .2s var(--ease); }
+.banner.show { display: flex; }
+.banner div { flex: 1; }
+.banner b { display: block; }
+.banner span { color: var(--sub); font-size: 12.5px; }
+.empty { color: var(--muted); padding: 16px 0; }
+.note { color: var(--muted); font-size: 12.5px; padding: 0 2px 10px; }
+.link { color: var(--accent-2); cursor: pointer; }
+.kb { display: grid; grid-template-columns: 1fr auto; gap: 0 20px; padding: 6px 0; }
+.kb div { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.kb div:nth-child(-n+2) { border-top: 0; }
+.kbs kbd, .kb kbd { font: 12px Consolas, monospace; background: var(--hover); padding: 2px 8px; border-radius: 6px; }
+.searchbar { position: sticky; top: 0; z-index: 10; margin: 0 0 18px; padding: 4px 0 10px; background: linear-gradient(var(--bg) 75%, transparent); }
+.searchbar .in { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 14px; border-radius: 23px; background: var(--panel); border: 1px solid var(--line); transition: border-color var(--dur), box-shadow var(--dur); }
+.searchbar .in:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.searchbar svg { color: var(--muted); }
+.searchbar input { flex: 1; height: 100%; border: 0; outline: 0; background: transparent; font-size: 14.5px; user-select: text; }
+.searchbar input::placeholder { color: var(--muted); }
+.searchbar button { width: 28px; height: 28px; border-radius: 50%; color: var(--muted); display: none; align-items: center; justify-content: center; }
+.searchbar button:hover { background: var(--hover); color: var(--text); }
+.searchbar.has button { display: flex; }
+.searchbar kbd { font: 11.5px Consolas, monospace; color: var(--muted); background: var(--hover); padding: 2px 7px; border-radius: 6px; }
+.searchbar.has kbd { display: none; }
+.grp { display: flex; align-items: center; gap: 8px; }
+.grp a { color: var(--accent-2); text-transform: none; letter-spacing: 0; font-weight: 500; cursor: pointer; font-size: 12px; margin-left: auto; }
+.count { color: var(--muted); font-size: 12.5px; margin: -6px 2px 8px; }
+mark { background: var(--accent-soft); color: var(--accent-2); border-radius: 3px; padding: 0 1px; }
+#toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); opacity: 0; visibility: hidden; padding: 11px 20px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 10px 30px #0008; font-weight: 600; transition: all var(--dur) var(--ease); }
+#toast.show { opacity: 1; visibility: visible; transform: translate(-50%, 0); }
+/* A narrow window: the section list becomes icons, so the settings keep their room. */
+@media (max-width: 760px) {
+  nav { width: 66px; padding: 18px 10px; }
+  nav .brand { justify-content: center; padding: 4px 0 14px; font-size: 0; }
+  nav a { justify-content: center; flex: none; padding: 0; gap: 0; font-size: 0; }
+  main { padding: 18px 16px 60px 6px; }
+  .themes { grid-template-columns: 1fr 1fr; }
+}
+.row .t span.secret { font-family: Consolas, monospace; letter-spacing: .5px; color: var(--text); user-select: text; overflow-wrap: anywhere; }
+.row .t span.also { color: #ffb547; }
+input[data-colour] { width: 40px; height: 28px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); opacity: 1; cursor: pointer; flex: none; }
+.val { white-space: nowrap; }
+input[data-colour] ~ .val { width: auto; }
+.levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+@media (max-width: 900px) { .levels { grid-template-columns: 1fr; } }
+.level { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel); border: 2px solid var(--line-soft); color: var(--text); transition: border-color var(--dur), transform var(--dur); }
+.level:hover { border-color: var(--line); }
+.level.on { border-color: var(--accent); background: var(--accent-soft); }
+.level b { font-size: 14.5px; }
+.level span { color: var(--sub); font-size: 12px; line-height: 1.45; }
+.level ul { margin: 2px 0; padding-left: 16px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+.level em { margin-top: auto; font-style: normal; font-weight: 600; font-size: 12px; color: var(--accent-2); }
+.sec.jump { animation: jumpin calc(var(--dur) * 2.2) cubic-bezier(.2,.8,.2,1) both; }
+@keyframes jumpin { from { opacity: 0; transform: translateY(18px) scale(.985); } to { opacity: 1; transform: none; } }
+.u.flash { animation: flash 1.8s ease-out 1; }
+.card > .u.flash { margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
+.card > .u.flash:first-child { border-radius: 10px 10px 0 0; }
+.card > .u.flash:last-child { border-radius: 0 0 10px 10px; }
+@keyframes flash { 0%, 45% { background: var(--accent-soft); } 100% { background: transparent; } }
+[data-sec] .u { cursor: pointer; }
+input[data-colour]::-webkit-color-swatch-wrapper { padding: 2px; }
+input[data-colour]::-webkit-color-swatch { border: 1px solid #8886; border-radius: 6px; }
+.subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 0; border-bottom: 1px solid var(--line-soft); }
+.subtabs button { height: 38px; padding: 0 14px; color: var(--sub); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.subtabs button:hover { color: var(--text); }
+.subtabs button.on { color: var(--text); }
+.btn:disabled { opacity: .4; cursor: default; }
+</style><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
+<body>
+<nav id="nav"></nav>
+<main><div class="wrap">
+  <div class="banner" id="restart"><div><b>Restart needed</b><span>Some changes only take effect after Thoren Browser restarts. Your tabs will be restored.</span></div><button class="btn primary" id="restartBtn">Restart now</button></div>
+  <div class="searchbar" id="sb"><div class="in"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" placeholder="Search settings" spellcheck="false" autocomplete="off"><kbd>/</kbd><button id="qx" title="Clear (Esc)"><svg viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>
+  <div id="page"></div>
+</div></main>
+<div id="toast"></div>
+<div id="ask" role="dialog" aria-modal="true" aria-labelledby="askTitle"><div class="box">
+  <h3 id="askTitle">Turn on gaming mode?</h3>
+  <p>These settings belong to gaming mode, which is off. Turning it on adds the gaming sidebar and the CPU, RAM and tab limits. You can turn it off again with the gamepad button in the toolbar.</p>
+  <div class="acts"><button class="btn" id="askNo">Not now</button><button class="btn primary" id="askYes">Turn on</button></div>
+</div></div>
+<script src="/scenes.js"></script>
+<script src="/layouts.js"></script>
+<script src="/layouteditor.js"></script>
+<script src="/fluid.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ic = (p) => '<svg viewBox="0 0 24 24">' + p + '</svg>';
+const SECTIONS = [
+  ['start', 'Get started', ic('<path d="M13 3L4 14h7l-1 7 9-11h-7z"/>')],
+  ['appearance', 'Appearance', ic('<circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18z" fill="currentColor"/>')],
+  ['privacy', 'Privacy and security', ic('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>')],
+  ['ai', 'AI Controls', ic('<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M4 20L20 4"/>')],
+  ['passwords', 'Passwords', ic('<circle cx="8" cy="14" r="4"/><path d="M11 11l9-8M16 7l3 3"/>')],
+  ['languages', 'Translate', ic('<path d="M4 5h9M8.5 3v2M11 5c-1 4-4 7-7 8.5M6 9c1.5 2.5 3.5 4 6 5M12 21l4.5-10L21 21M13.7 17.5h5.6"/>')],
+  ['extensions', 'Extensions', ic('<path d="M9 4a2 2 0 0 1 4 0v2h5v5h2a2 2 0 0 1 0 4h-2v5h-5v-2a2 2 0 0 0-4 0v2H4v-5h2a2 2 0 0 0 0-4H4V6h5z"/>')],
+  ['search', 'Search engine', ic('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>')],
+  ['startup', 'On startup', ic('<path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/>')],
+  ['downloads', 'Downloads', ic('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>')],
+  ['bookmarks', 'Bookmarks', ic('<path d="M6 3h12v18l-6-4-6 4z"/>')],
+  ['performance', 'Performance', ic('<path d="M3 14a9 9 0 0 1 18 0"/><path d="M12 14l4-5"/>')],
+  ['gaming', 'Gaming', ic('<path d="M7 7h10a5 5 0 0 1 5 5.5c-.2 2.6-.9 5-3 5-1.6 0-2.4-1.7-3.7-2.8H8.7C7.4 15.8 6.6 17.5 5 17.5c-2.1 0-2.8-2.4-3-5A5 5 0 0 1 7 7z"/><path d="M7.5 9.5v3M6 11h3M15.5 10.5v.01M17.5 12.5v.01"/>')],
+  ['accessibility', 'Accessibility', ic('<circle cx="12" cy="5" r="2"/><path d="M5 9h14M12 9v12M8 21l4-6 4 6"/>')],
+  ['shortcuts', 'Shortcuts', ic('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/>')],
+  ['reset', 'Reset settings', ic('<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/>')],
+  ['about', 'About Thoren', ic('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>')],
+];
+/* The apps the gaming sidebar can show. */
+const GX_APPS = [
+  ['Messaging', [['messenger', 'Messenger'], ['whatsapp', 'WhatsApp'], ['discord', 'Discord'], ['telegram', 'Telegram']]],
+  ['Social and media', [['facebook', 'Facebook'], ['instagram', 'Instagram'], ['x', 'X'], ['twitch', 'Twitch'], ['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tiktok', 'TikTok'], ['reddit', 'Reddit'], ['steam', 'Steam']]],
+];
+const THEMES = [['graphite', 'Thoren Graphite', '#16171a', '#232529', '#f5a524'], ['thoren', 'Thoren Blue', '#070a13', '#10162a', '#3d7bff'], ['midnight', 'Midnight', '#000', '#0d0d10', '#8b6cff'], ['light', 'Light', '#e7ebf3', '#fff', '#3d7bff']];
+/* Themes that can be added, like add-on themes in Firefox. The four above are always there; the rest come from the browser (S.themeShop). */
+const addedThemes = () => (S.settings.themes_added || '').split(',').filter((id) => (S.themeShop || []).some((t) => t.id === id));
+/* Starts the scenes on the theme cards that are on the page. */
+const fluid = () => {
+  for (const g of document.querySelectorAll('.subtabs')) ThorenGlide(g, 'sub-' + cur, true);
+  for (const g of document.querySelectorAll('.thf')) ThorenGlide(g, 'thf');
+  // Only boxes with an edge of their own are lit: the preview, not the card around it.
+  for (const c of document.querySelectorAll('.th .pv, .eng, .level')) c.classList.add('lit');
+  ThorenFill(document);
+};
+const playCards = () => {
+  fluid();
+  if (!window.ThorenScenes) return;
+  for (const c of document.querySelectorAll('canvas[data-scene]:not([data-on])')) {
+    c.dataset.on = '1';
+    ThorenScenes.mount(c, c.dataset.scene, { still: S.settings.animations === false, fps: 24 });
+  }
+};
+const TICK = '<span class="pv-tick"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.500 4.500L19 7.500"/></svg></span>';
+const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+/* One theme: t has id, name, bg, panel, raised, accent, light, scene and note. `press` is what a click on it does. */
+const themeCard = (t, press, button) => {
+  const on = S.settings.theme === t.id;
+  const about = on ? 'In use' : (t.glass ? 'See-through' : (t.light ? 'Light' : 'Dark') + (t.scene ? ' · Animated' : ''));
+  const scene = (t.scene || '').startsWith('fx-') ? '<canvas data-scene="' + t.scene.slice(3) + '"></canvas>' : '';
+  return '<div class="th' + (on ? ' on' : '') + '" tabindex="0" role="button" ' + press + '="' + t.id + '"' + (t.note ? ' title="' + esc(t.note) + '"' : '') + ' aria-label="' + esc(t.name + ', ' + about) + '">' +
+    '<div class="pv' + (t.glass ? ' glass' : '') + '" style="--t-bg:' + t.bg + ';--t-panel:' + t.panel + ';--t-raised:' + t.raised + ';--t-accent:' + t.accent + ';--t-text:' + (t.light ? '#1d2330' : '#e8ecf3') + '">' +
+    '<div class="pv-tabs"><s></s><s></s></div><div class="pv-bar"><i></i><i></i><b></b><u></u></div><div class="pv-page">' + scene + '<em></em><em></em></div>' + TICK + '</div>' +
+    '<div class="th-row"><div class="th-name"><b>' + esc(t.name) + '</b><small>' + about + '</small></div>' + (button || '') + '</div></div>';
+};
+let themeFilter = 'all';
+const { HOMES, SIDES } = window.ThorenLayouts;
+const layCard = (drawing, id, name, note, on, press) => '<div class="th layout' + (on ? ' on' : '') + '" tabindex="0" role="button" ' + press + '="' + id + '" aria-label="' + esc(name + (on ? ', in use' : '')) + '"><div class="pv lay">' +
+  ThorenLayouts.thumb(drawing) + TICK + '</div>' +
+  '<div class="th-row"><div class="th-name"><b>' + esc(name) + '</b><small title="' + esc(note) + '">' + (on ? 'In use' : esc(note)) + '</small></div></div></div>';
+function layoutGallery() {
+  const s = S.settings, same = (values) => Object.entries(values).every(([k, v]) => String(s[k]) === String(v));
+  return '<h2>Browser layout</h2><p class="lead sm">One press arranges tabs and bars. Your theme and colours stay as they are.</p><div class="card flat"><div class="themes u" data-kw="layout preset arrangement vertical side tabs compact rail floating classic roomy">' +
+    (S.layouts || []).map((l) => layCard(l.id, l.id, l.name, l.note, same(l.values), 'data-layout')).join('') + '</div></div>' +
+    (S.win ? '<h2>Sidebar layout</h2><p class="lead sm">Your apps and tools beside the page. The arrow at its top widens it too.' + (s.side_on ? '' : ' Picking one turns the sidebar on.') + '</p><div class="card flat"><div class="themes u" data-kw="sidebar layout wide names icons labels tiles floating dock apps gaming">' +
+      SIDES.map(([v, name, note, drawing]) => layCard(drawing, v, name, note, s.side_on && (s.side_style || 'icons') === v, 'data-side-layout')).join('') + '</div></div><div class="card">' + tog('gx_autohide', 'Hide the sidebar until the pointer reaches the edge', 'It slides out when you point at the edge of the window') + '</div>' : '') +
+    '<h2>Home page layout</h2><p class="lead sm">How the new tab page is laid out.</p><div class="card flat"><div class="themes u" data-kw="home page layout new tab dashboard dock minimal centred left widgets">' +
+    HOMES.map(([id, name, note]) => layCard('home-' + id, id, name, note, (s.home_layout || 'center') === id, 'data-home-layout')).join('') + '</div></div>';
+}
+function themeGallery() {
+  const shop = S.themeShop || [], added = addedThemes(), active = S.settings.theme;
+  // A theme that is in use (from a saved look, say) counts as added.
+  const have = new Set([...added, ...(shop.some((t) => t.id === active) ? [active] : [])]);
+  const mine = THEMES.map(([id, name, bg, panel, accent]) => themeCard({ id, name, bg, panel, accent, raised: panel, light: id === 'light', scene: '' }, 'data-theme')).join('') +
+    shop.filter((t) => have.has(t.id)).map((t) => themeCard(t, 'data-theme', '<button class="thx rm" data-theme-remove="' + t.id + '">Remove</button>')).join('');
+  const rest = shop.filter((t) => !have.has(t.id));
+  // A search looks through all of them.
+  const shown = rest.filter((t) => query || themeFilter === 'all' || (themeFilter === 'animated' ? (t.scene || '').startsWith('fx-') : themeFilter === 'glass' ? t.glass : t.light));
+  const more = shown.map((t) => themeCard(t, 'data-theme-add', '<button class="thx" data-theme-add="' + t.id + '">' + PLUS + 'Add</button>')).join('');
+  const filter = '<div class="thf" data-glide="thf" role="group" aria-label="Show">' + [['all', 'All'], ['animated', 'Animated'], ['glass', 'See-through'], ['light', 'Light']].map(([k, n]) => '<button type="button" class="' + (themeFilter === k ? 'on' : '') + '" aria-pressed="' + (themeFilter === k) + '" data-thfilter="' + k + '">' + n + '</button>').join('') + '</div>';
+  // See-through works with every theme.
+  const slide = (id, title, value, kw) => '<div class="seebar u" data-kw="' + kw + '"><b>' + title + '</b><input type="range" class="fx" id="' + id + '" min="0" max="100" step="1" value="' + value + '" aria-label="' + title + '"><output id="' + id + 'Out">' + value + '%</output></div>';
+  const see = '<h2>See-through</h2><div class="card seecard">' + tog('glass', 'See-through window', 'Your desktop shows through the toolbar, sidebars, new tab page and Settings. Works with every theme') +
+    (S.settings.glass ? slide('seeThrough', 'How see-through', S.settings.glass_level, 'see through transparency glass opacity') + slide('tintBy', 'Tint', S.settings.glass_tint, 'tint colour glass amber pearl') +
+      tog('glass_blur', 'Blur', 'Soften what shows through') +
+      tog('glass_scene', 'Background behind the glass', 'Show the new tab picture through the see-through window. Off keeps the glass clear') +
+      tog('glass_solid_away', 'Solid when I switch away', 'Off keeps Thoren see-through while you use another window. On saves a little graphics power') : '') + '</div>';
+  return '<h2>Your themes</h2><div class="card flat"><div class="themes u" data-kw="theme dark light midnight graphite colour color mode look installed">' + mine + '</div></div>' + see +
+    (rest.length ? '<h2>More themes</h2><div class="card flat"><div class="thbar"><span>Animated themes also set a moving new tab page. Remove any of them whenever you like.</span>' + filter + '</div>' +
+      '<div class="themes u" data-kw="theme add install more nord forest ocean ember aurora violet mono paper sky mint rosewood animated">' + (more || '<p class="lead sm">You have added all of these.</p>') + '</div></div>' : '');
+}
+/* Choosing a theme also sets the colour and the moving scene that were made for it. */
+function useTheme(id) {
+  post({ cmd: 'theme-use', name: id, at: Math.round(document.scrollingElement.scrollTop) });
+  S.settings.theme = id;
+  setTimeout(() => load(false), 150);
+}
+const ACCENTS = ['#f5a524', '#3d7bff', '#22c5eb', '#19c98f', '#8b6cff', '#f0475a', '#ff6bb5', '#9aa4bd'];
+let S = null, cur = 'start';
+/* Sections only the Windows browser has. */
+const WINDOWS_ONLY = ['passwords', 'languages', 'extensions'];
+const shown = (id) => !WINDOWS_ONLY.includes(id) || !!(S && S.win);
+/* Sent by the browser when asked. Passwords themselves are never sent here. */
+let PW = null, EXT = null, PERM = null, LEAKS = null;
+window.permList = (o) => { PERM = o; if (cur === 'privacy' || query) renderPage(false); };
+window.pwLeaks = (o) => { LEAKS = o; if (cur === 'passwords' || query) renderPage(false); };
+/* Sites you allowed or refused something, with one button to take each answer back. */
+function permissions() {
+  const button = '<button class="btn primary" data-perm="perm-list">' + (PERM ? 'Refresh' : 'Show sites') + '</button>';
+  const top = row('Permission check-up', 'Which sites can use your camera, microphone, location or notifications', button);
+  if (!PERM) return card(top);
+  if (PERM.error) return card(top, '<div class="empty">' + esc(PERM.error) + '</div>');
+  if (!PERM.list.length) return card(top, '<div class="empty">No site has been allowed or refused anything.</div>');
+  return card(top, ...PERM.list.map((p) => row('<i class="dot' + (p.allowed ? ' warn' : '') + '"></i>' + esc(p.origin.replace(/^https?:\/\//, '')), esc(p.name) + (p.allowed ? ': allowed' : ': refused'),
+    '<button class="btn" data-perm="perm-remove" data-origin="' + esc(p.origin) + '" data-kind="' + p.kind + '">Remove</button>')));
+}
+/* What the leak check found. */
+function leakResult() {
+  if (!LEAKS) return '';
+  if (LEAKS.error) return '<div class="empty">The check could not finish: ' + esc(LEAKS.error) + '</div>';
+  if (!LEAKS.found.length) return '<div class="empty">None of your ' + LEAKS.checked + ' saved passwords appears in a known leak.</div>';
+  return LEAKS.found.map((f) => row('<i class="dot warn"></i>' + esc(f.site), esc(f.user || 'no user name') + ': this password has leaked. Change it on that site', '')).join('');
+}
+/* Passwords you pressed Show on. Forgotten when you hide them, leave, or the page locks. */
+let SHOWN = {}, lockAt = 0;
+const ask = () => { if (cur === 'passwords') post({ cmd: 'pw-list' }); if (cur === 'extensions') post({ cmd: 'ext-list' }); };
+window.pwList = (o) => {
+  PW = o;
+  clearTimeout(lockAt);
+  if (o.locked) SHOWN = {};
+  else lockAt = setTimeout(() => post({ cmd: 'pw-lock' }), 5 * 60 * 1000);
+  if (cur === 'passwords' || query) renderPage(false);
+};
+window.pwShown = (o) => { SHOWN[o.origin + '\n' + o.user] = o.pass; renderPage(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && Object.keys(SHOWN).length) { SHOWN = {}; renderPage(false); } });
+let SAFE = null;
+window.safety = (o) => { SAFE = o; if (cur === 'privacy' && !query) renderPage(false); };
+/* The safety check: what is on, what is not, and one button to put each right. */
+function safetyCheck() {
+  const s = S.settings;
+  const button = '<button class="btn primary" data-act="pw-health">' + (SAFE ? 'Check again' : 'Check now') + '</button>';
+  if (!SAFE) return card(row('Safety check', 'Looks over your protections and your saved passwords', button));
+  const line = (ok, title, text, fix) => row('<i class="dot' + (ok ? '' : ' warn') + '"></i>' + title, text, ok ? '' : fix || '');
+  const on = (keys, label) => '<button class="btn" data-fix="' + keys + '">' + (label || 'Turn on') + '</button>';
+  const see = (page) => '<button class="btn" data-go="' + page + '">Look</button>';
+  const many = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  const lines = [
+    line(s.block_ads, 'Ads and trackers', s.block_ads ? 'Blocked' : 'Not blocked', on('block_ads')),
+    line(s.site_watch, 'Dangerous site warnings', s.site_watch ? 'On' : 'Off', on('site_watch')),
+    line(s.https_only, 'Secure connections', s.https_only ? 'HTTPS is used' : 'Insecure pages open without asking', on('https_only')),
+    line(s.popup_guard && s.redirect_guard, 'Pop-up and redirect ads', s.popup_guard && s.redirect_guard ? 'Blocked' : 'Not fully blocked', on('popup_guard,redirect_guard')),
+    line(!s.shields_off.length, 'Sites with Shields off', s.shields_off.length ? many(s.shields_off.length, 'site') : 'None', see('shields')),
+    line(!s.extensions_on, 'Extensions', s.extensions_on ? 'On. Keep only ones you trust' : 'Off', see('extensions')),
+    line(!SAFE.weak, 'Weak passwords', SAFE.weak ? many(SAFE.weak, 'password') + ' easy to guess. Change them on those sites' : 'None found', see('passwords')),
+    line(!SAFE.reused, 'Reused passwords', SAFE.reused ? many(SAFE.reused, 'sign-in') + ' share a password with another site' : 'None found', see('passwords')),
+  ];
+  if (SAFE.saved) lines.push(line(s.password_lock, 'Password lock', s.password_lock ? 'Windows Hello is asked first' : 'Anyone at your unlocked PC can fill your passwords', on('password_lock', 'Lock them')));
+  const bad = lines.filter((l) => l.includes('dot warn')).length;
+  return card(row('Safety check', bad ? many(bad, 'thing') + ' to look at' : 'Everything looks good', button), ...lines);
+}
+window.extList = (o) => { if (o.error) { toast(o.error); return; } EXT = o; if (cur === 'extensions' && !query) renderPage(false); };
+const LANGUAGES = [['en', 'English'], ['tl', 'Filipino'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German'], ['it', 'Italian'], ['pt', 'Portuguese'], ['nl', 'Dutch'], ['ru', 'Russian'], ['pl', 'Polish'], ['tr', 'Turkish'], ['ar', 'Arabic'], ['hi', 'Hindi'], ['id', 'Indonesian'], ['vi', 'Vietnamese'], ['th', 'Thai'], ['ja', 'Japanese'], ['ko', 'Korean'], ['zh', 'Chinese']];
+
+const sw = (k) => '<div class="sw' + (S.settings[k] ? ' on' : '') + '" data-sw="' + k + '"></div>';
+/* The background choices, in two groups. */
+const BACKGROUNDS = [
+  ['Theme scenes', [['fx-forest', 'Firefly forest'], ['fx-ocean', 'Moonlit sea'], ['fx-aurora', 'Aurora sky'], ['fx-space', 'Deep space'], ['fx-embers', 'Campfire'], ['fx-sky', 'Clear day'], ['fx-mint', 'Leaves'], ['fx-synthwave', 'Synthwave'], ['fx-rain', 'Neon rain'], ['fx-sakura', 'Sakura night'], ['fx-snow', 'Snow night']]],
+  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night'], ['live-embers', 'Embers']]],
+  ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
+];
+/* Your own picture shows in its card once one is chosen. */
+const bgTile = (v) => v === 'image' && S.wallpaper ? '<i class="mine" style="background-image:url(/wallpaper?v=' + S.wallpaper + ')"></i>' : '<i></i>';
+const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
+  list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div>').join('') + '</div>';
+/* While gaming mode is on, the new tab page shows these instead. */
+const GAMING_BACKGROUNDS = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
+const gamingPicker = (attr, chosen) => {
+  const on = (chosen || '').split(',');
+  return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div></div>';
+};
+const row = (title, text, ctl) => '<div class="row u"><div class="t"><b>' + title + '</b>' + (text ? '<span>' + text + '</span>' : '') + '</div>' + ctl + '</div>';
+const tog = (k, title, text) => row(title, text, sw(k));
+/* The same numbers as the defaults in store.rs, so a slider can go back to them at once. */
+const DEFAULTS = { tab_width: 232, vertical_width: 220, corner_radius: 10, drawer_width: 372, newtab_dim: 20, default_zoom: 100 };
+const RESET_ICON = '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>';
+const slider = (k, title, text, min, max, step, unit) => {
+  const v = +S.settings[k], d = DEFAULTS[k], fill = ((v - min) / (max - min) * 100).toFixed(1);
+  return row(title, text, '<div class="rg"><input type="range" data-rg="' + k + '" min="' + min + '" max="' + max + '" step="' + step + '" value="' + v + '" style="--fill:' + fill + '%"><span class="val" id="v_' + k + '">' + v + unit + '</span>' +
+    (d === undefined ? '' : '<button class="rst" data-reset="' + k + '" title="Reset to default" aria-label="Reset to default"' + (v === d ? ' disabled' : '') + '>' + RESET_ICON + '</button>') + '</div>');
+};
+/* A slider that stops only at the choices, with each one named underneath. */
+const seg = (k, opts) => '<div class="seg">' + opts.map(([v, l]) => '<button data-seg="' + k + '" data-v="' + v + '" class="' + (S.settings[k] === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>';
+let HZ = 60;
+const hzNow = () => S.screenHz || HZ;
+const SNAPS = {
+  wallpaper_fps: { stops: () => [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < hzNow() - 1).map((r) => [String(r), String(r)]).concat([['max', 'Match screen']]), get: () => String(S.settings.wallpaper_fps), set: (v) => setv('wallpaper_fps', v) },
+  ad_level: { stops: () => [['off', 'Off'], ['standard', 'Standard'], ['strict', 'Strict']], get: () => (S.settings.block_ads ? S.settings.block_strength : 'off'), set: (v) => { setv('block_ads', v !== 'off'); if (v !== 'off') setv('block_strength', v); } },
+};
+const snap = (k, title, text) => {
+  const stops = SNAPS[k].stops(), n = stops.length - 1, at = Math.max(0, stops.findIndex(([v]) => v === SNAPS[k].get()));
+  return row(title, text, '<div class="snap"><input type="range" data-sn="' + k + '" min="0" max="' + n + '" step="1" value="' + at + '" style="--fill:' + (at / n * 100) + '%"><div class="ticks">' +
+    stops.map(([v, l], i) => '<span data-snapgo="' + i + '" class="' + (i === at ? 'on' : '') + '" style="--i:' + i / n + '">' + l + '</span>').join('') + '</div></div>');
+};
+const paintSnap = (input) => {
+  const i = +input.value, n = +input.max;
+  input.style.setProperty('--fill', (n ? i / n * 100 : 0) + '%');
+  input.parentNode.querySelectorAll('.ticks span').forEach((s, j) => s.classList.toggle('on', j === i));
+};
+const segGrid = (k, opts) => seg(k, opts).replace('class="seg"', 'class="seg grid' + (opts.length % 5 && opts.length % 3 === 0 ? ' three' : '') + '"');
+/* How fast this screen redraws, found by counting frames. */
+(() => {
+  let n = 0, t0 = 0;
+  const frame = (t) => {
+    if (!t0) t0 = t;
+    n++;
+    if (t - t0 < 700) return requestAnimationFrame(frame);
+    const hz = (n - 1) / ((t - t0) / 1000);
+    // Only ever upwards: a window that is in the background draws slowly, and that is not the screen's speed.
+    HZ = Math.max(HZ, [60, 75, 90, 100, 120, 144, 165, 180, 240, 360].reduce((a, b) => (Math.abs(b - hz) < Math.abs(a - hz) ? b : a)));
+    if (typeof S !== 'undefined' && S && S.settings && typeof renderPage === 'function') renderPage(false);
+  };
+  requestAnimationFrame(frame);
+})();
+const card = (...r) => '<div class="card">' + r.join('') + '</div>';
+const head = (t, lead) => '<h1>' + t + '</h1><p class="lead">' + lead + '</p>';
+
+/* One press sets the protection switches together. */
+const LEVELS = [
+  ['less', 'Less secured', 'Fewer things get in the way. Harmful sites and downloads are still checked, and ads still blocked.', ['Harmful site and download checks', 'Ad and pop-up blocking']],
+  ['default', 'Default', 'The balance Thoren comes with. Right for most people.', ['Everything in Less secured', 'HTTPS first and tracker protection', 'Warnings for risky links and addresses']],
+  ['high', 'Highly secured', 'The most careful. Some sites and video calls may need a switch turned back.', ['Everything in Default', 'Camera, location and autoplay blocked', 'Secure DNS (after a restart)', 'Looks up how new a site is at rdap.org']],
+];
+const levelCards = (now) => '<div class=\"levels u\" data-kw=\"protection level preset less secured default highly strict security\">' + LEVELS.map(([id, name, lead, has]) =>
+  '<button class=\"level' + (now === id ? ' on' : '') + '\" data-level=\"' + id + '\" aria-pressed=\"' + (now === id) + '\"><b>' + name + '</b><span>' + lead + '</span><ul>' + has.map((h) => '<li>' + h + '</li>').join('') + '</ul><em>' + (now === id ? 'In use' : 'Use this') + '</em></button>').join('') +
+  '</div>' + (now === 'custom' ? '<p class=\"lead\">You have changed some switches yourself, so none of these is marked. Pick one to set them all again.</p>' : '');
+/* Two big pages keep their parts under tabs; older links still land on the right one. */
+const TABS = { appearance: [['themes', 'Themes'], ['layout', 'Layout'], ['design', 'Design your layout'], ['studio', 'Personalization Studio'], ['newtab', 'New tab page']],
+  privacy: [['security', 'Security'], ['shields', 'Shields'], ['privacy', 'Privacy'], ['sites', 'Site permissions']] };
+const ALIAS = { shields: ['privacy', 'shields'], security: ['privacy', 'security'], studio: ['appearance', 'studio'] };
+const sub = { appearance: 'themes', privacy: 'security' };
+/* Every section has its own address: thoren://settings/privacy, and .../privacy/shields for a tab of it. */
+const linkOf = (id, part) => 'thoren://settings' + (id === 'start' ? '' : '/' + id + (part ? '/' + part : ''));
+const hashOf = () => '#' + cur + (TABS[cur] ? '/' + sub[cur] : '');
+/* Takes "privacy/shields" apart, and remembers the tab that was named. */
+const readPlace = (place) => {
+  const [id, part] = String(place).split('/');
+  if (ALIAS[id]) { sub[ALIAS[id][0]] = ALIAS[id][1]; return ALIAS[id][0]; }
+  if (TABS[id] && TABS[id].some(([k]) => k === part)) sub[id] = part;
+  return id;
+};
+/* A page's parts by their headings, so they can be put on different tabs. */
+function blocks(html) {
+  const root = document.createElement('div');
+  root.innerHTML = html;
+  const out = [['', '']];
+  for (const el of [...root.children]) {
+    if (el.matches('h1, .lead')) continue;
+    if (el.tagName === 'H2') out.push([el.textContent.trim(), el.outerHTML]);
+    else out[out.length - 1][1] += el.outerHTML;
+  }
+  return out;
+}
+const pick = (list, titles) => titles.map((t) => list.filter(([title]) => title === t).map((b) => b[1]).join('')).join('');
+function tabbed(id, title, lead, shelves) {
+  // A search looks through every tab.
+  if (query) return head(title, lead) + Object.entries(shelves).map(([k, html]) => '<div data-shelf="' + k + '">' + html + '</div>').join('');
+  return head(title, lead) + '<div class="subtabs" data-glide="sub" role="tablist">' + TABS[id].map(([k, n]) => '<button role="tab" aria-selected="' + (sub[id] === k) + '" data-sub="' + k + '" title="' + n + '\n' + linkOf(id, k) + '" class="' + (sub[id] === k ? 'on' : '') + '">' + n + '</button>').join('') + '</div>' + shelves[sub[id]];
+}
+const discordSection = () => {
+  const on = S.settings.discord_presence, p = S.discordPreview;
+  const preview = on && p ? '<div class="dpv"><div class="dpv-h">What your friends see</div><div class="dpv-c"><b>Thoren Browser</b>' + (p.details ? '<div>' + esc(p.details) + '</div>' : '') + (p.state ? '<div class="dpv-s">' + esc(p.state) + '</div>' : '') + (p.timer ? '<div class="dpv-s">00:00 elapsed</div>' : '') +
+    '<div class="dpv-b">' + (p.buttons || []).map((b) => '<span>' + esc(b) + '</span>').join('') + '</div></div><div class="dpv-n">This is exactly what is sent to the Discord program on this PC, and nothing else. Private tabs show nothing. Adult pages show only a timer. Thoren sends nothing over the internet for this.</div></div>' : '';
+  return '<h2>Discord</h2>' + card(
+    tog('discord_presence', 'Show on Discord what I am watching', 'Off by default. Friends see the site and can click to open it. Videos, music and public game pages also show the title and open that page; other sites open only their front page'),
+    on ? tog('discord_sites', 'Show the sites I visit', 'Off shows only "Browsing with Thoren Browser", never a site name or link') : '',
+    on ? tog('discord_stats', 'Show what Thoren blocked', 'Adds a rounded count, such as "250+ blocked", of the ads and trackers stopped this session') : '',
+    on ? tog('discord_gaming', 'Show Gaming mode', 'Adds "Gaming mode" while it is on') : '',
+    on ? tog('discord_tabs', 'Show how many tabs are open', 'Adds a count such as "6 tabs", never their names') : '',
+    on ? tog('discord_timer', 'Show how long I have been on a site', 'A timer that starts again when you change site') : '',
+    on ? tog('discord_button', 'Show the Get Thoren Browser button', 'Lets friends find the download page') : '') + preview +
+    (on ? '<p class="note">A Tor window shows only "Using Thoren with Tor". Never a site, a title or a link.</p>' : '');
+};const PAGES = {
+  ai() {
+    const thoren = S.settings.ai_block && !(S.settings.ai_allowed || '').split(',').includes('assistant') ? '' : pick(blocks(PAGES.privacyAll()), ['Thoren AI']);
+    return PAGES.aiAll() + thoren;
+  },
+  start() {
+    const sh = S.shields;
+    return head('Get started', 'Your private browser. The wolf never sleeps.') +
+      '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>No telemetry, ads and trackers blocked and dangerous sites stopped before they load.</p></div></div>' +
+      '<div class="stats"><div class="stat"><b>' + sh.total + '</b><span>ads and trackers blocked this session</span></div><div class="stat"><b>' + sh.listSize + '</b><span>block rules in use</span></div><div class="stat"><b>' + S.threats + '</b><span>dangerous sites Site Watch knows</span></div></div>' +
+      '<h2>Make it yours</h2>' + card(
+        row('Theme and colours', 'Pick a theme, an accent colour and how wide tabs are', '<button class="btn" data-go="appearance">Customize</button>'),
+        row('Import your bookmarks', 'Bring them from Brave, Chrome or Edge', '<button class="btn" data-go="bookmarks">Import</button>'),
+        row('Choose your search engine', esc(S.engineName) + ' is used right now', '<button class="btn" data-go="search">Change</button>'),
+        row('Tune performance', 'Hardware acceleration, memory saver and smooth scrolling', '<button class="btn" data-go="performance">Open</button>'));
+  },
+  appearanceAll() {
+    const s = S.settings;
+    return head('Appearance', 'Colours, tabs and the parts of the window you want to see.') +
+      themeGallery() +
+      '<h2>Accent colour</h2><div class="card"><div class="swatches u" data-kw="accent colour color highlight custom picker">' + ACCENTS.map((c) => '<div class="swatch' + (s.accent.toLowerCase() === c ? ' on' : '') + '" data-accent="' + c + '" style="background:' + c + '"></div>').join('') +
+        '<input type="color" id="accentPick" value="' + s.accent + '" title="Custom colour"></div></div>' +
+      '<h2>Tabs and toolbar</h2>' + card(
+        S.win ? tog('vertical_tabs', 'Show tabs vertically', 'A list down the side, handy when you have many tabs open') : '',
+        S.win && S.settings.vertical_tabs ? tog('vertical_small', 'Slim tab column', 'Only the site icons show, so the page gets more room') : '',
+        S.win && S.settings.vertical_tabs && !S.settings.vertical_right ? tog('vertical_full', 'Full-height sidebar', 'The tab column reaches the top, with bookmarks, history and downloads at its foot') : '',
+        S.win && S.settings.vertical_tabs ? tog('vertical_right', 'Show the tab column on the right', 'Put the list of tabs on the right side of the window') : '',
+        S.win && S.settings.vertical_tabs && !S.settings.vertical_small ? slider('vertical_width', 'Tab column width', 'How wide the list of tabs is', 160, 320, 10, ' px') : '',        slider('tab_width', 'Tab width', 'How wide each tab is before they start to shrink', 120, 320, 4, ' px'),
+        row('Tab shape', 'Joined to the toolbar, or soft tabs that stand on their own', seg('tab_style', [['rounded', 'Rounded'], ['square', 'Square'], ['floating', 'Soft']])),
+        tog('rounded_content', 'Rounded page corners', 'The page has soft corners, like the rest of the window'),
+        S.settings.rounded_content ? slider('corner_radius', 'Corner roundness', 'From a slight curve to a soft one', 4, 18, 1, ' px') : '',
+        row('Tab close button', 'Show the X on every tab or only when you point at one', seg('close_button', [['hover', 'On hover'], ['always', 'Always']])),
+        row('Address bar shows', 'The full address, or only the site name', seg('url_display', [['full', 'Full address'], ['domain', 'Site only']])),
+        tog('show_home', 'Show home button', 'A button that opens your home page'),
+        tog('show_bookmarks_bar', 'Show bookmarks bar', 'Your bookmarks under the address bar. Drag to reorder, right-click for more'),
+        tog('side_on', 'Show sidebar', 'A slim strip at the side with your chat and social sites, open tabs, notes and a cleaner. Off unless you turn it on. Right-click the strip to choose its apps'),
+        slider('drawer_width', 'Side panel width', 'You can also drag the inner edge of the panel', 300, 640, 10, ' px')) +
+      '<h2>Toolbar buttons</h2>' + card(
+        tog('show_shields_btn', 'Shields button', 'The shield with the number of blocked items'),
+        tog('show_bookmarks_btn', 'Bookmarks button', 'Opens the bookmarks panel'),
+        tog('show_downloads_btn', 'Downloads button', 'Opens the downloads panel'),
+        tog('show_cast_btn', 'Cast button', 'Always in the toolbar: cast this page or its sound to a TV or speaker'),
+        tog('show_extensions_btn', 'Extensions button', 'Opens your extensions')) +
+      '<h2>Motion and pointer</h2>' + card(tog('animations', 'Smooth animations', 'Tabs, panels and menus slide and fade. Turn off for instant changes'), tog('hide_cursor_typing', 'Hide the mouse pointer while typing', 'The pointer steps aside when you type in a box on a page, and comes back when you move the mouse. Applies to pages you open next'), tog('thin_scrollbars', 'Slim scrollbars', 'Thin bars that float over the page instead of a wide strip, so page corners stay clean. Needs a restart')) +
+      '<h2>New tab page</h2>' + card(
+        tog('newtab_clock', 'Show clock and greeting', 'The time and date above the search box'),
+        row('Sites under the search box', 'Your own list, your bookmarks, or recently visited. Add and arrange your own sites on the new tab page', seg('newtab_sites', [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hide']])),
+        row('Recently visited list', 'Only kept while "Recent" is chosen. Private tabs are never listed', '<button class="btn" data-act="clear-recent">Clear list</button>'),
+        tog('newtab_stats', 'Show protection stats', 'What Thoren blocked for you'),
+        tog('newtab_companion', 'Show Cub, the companion', 'A small wolf cub in the corner of the new tab page. It finds food as Thoren blocks ads and trackers. Kept on this PC only'),
+        tog('companion_overlay', 'Companion on websites', 'Your companion sits in a corner of the page on other sites, says hi and gives tips. Right-click it to hide it on a site. Never in private tabs'),
+        tog('companion_overlay_fs', 'Hide the companion on full-screen videos', 'When a video fills the screen, the companion steps away'),
+        S.gaming
+          ? '<div class="row u bgrow"><div class="t"><b>Gaming background</b><span>Gaming mode is on, so these show behind the search box. Your normal background comes back when it is off</span></div>' + gamingPicker('data-seg="gx_background"', S.settings.gx_background) + '</div>'
+          : '<div class="row u bgrow"><div class="t"><b>Background</b><span>The look behind the search box. Animated ones pause while you use another program. None turns it off</span></div>' + bgPicker('data-seg="newtab_background"', S.settings.newtab_background) + '</div>',
+        snap('wallpaper_fps', 'Moving background frame rate', 'Match screen follows your screen (' + hzNow() + ' Hz here) with no limit. A lower number gives the graphics card less to do'),
+        row('Your own picture', 'A JPG, PNG, WebP, GIF or BMP from this PC', '<button class="btn" data-act="bg-choose">Choose picture</button>'),
+        slider('newtab_dim', 'Soften the background', 'Darkens it in dark themes and lightens it in the light one, so text stays easy to read', 0, 80, 5, '%'));
+  },
+  studioAll() {
+    const s = S.settings;
+    const themed = { c_bg: '--bg', c_bar: '--panel', c_tab: '--panel', c_line: '--line', c_text: '--text' };
+    const inUse = (k) => { const v = getComputedStyle(document.documentElement).getPropertyValue(themed[k]).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : '#202124'; };
+    const colour = (k, title, text) => row(title, text, '<input type="color" data-colour="' + k + '" aria-label="' + title + ' colour" value="' + (s[k] || inUse(k)) + '">' + (s[k] ? '<button class="btn" data-clear="' + k + '">Reset</button>' : '<span class="val">Default</span>'));
+    let looks = [];
+    try { looks = JSON.parse(s.looks || '[]'); } catch (e) {}
+    return head('Personalization Studio', 'Changes show on this page and the toolbar as you make them.') +
+      '<h2>Your colours</h2>' + card(
+        colour('c_bg', 'Background', 'Behind the tabs and on Thoren\'s own pages'),
+        colour('c_bar', 'Toolbar', 'The toolbar and address bar'),
+        colour('c_tab', 'Tab in front', ''),
+        colour('c_line', 'Borders', ''),
+        colour('c_text', 'Text', 'Keep it easy to read against your background')) +
+      '<h2>Comfort</h2>' + card(
+        row('Density', 'How tall the tab strip and toolbar are', seg('density', [['compact', 'Compact'], ['comfortable', 'Comfortable'], ['spacious', 'Spacious']])),
+        row('Font', 'For the browser\'s own buttons and pages', seg('ui_font', [['segoe', 'Segoe'], ['bahnschrift', 'Bahnschrift'], ['verdana', 'Verdana'], ['georgia', 'Georgia'], ['consolas', 'Consolas']])),
+        row('Mark on the tab in front', '', seg('tab_mark', [['none', 'None'], ['line', 'Top line'], ['underline', 'Underline'], ['glow', 'Outline']])),
+        tog('high_contrast', 'High contrast', 'Pure black and white with clear edges. It replaces your colours while it is on'),
+        tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects of gaming mode')) +
+      '<h2>Toolbar editor</h2>' + card(row('Arrange the toolbar', 'Move buttons to either side of the address bar, hide them, or put the address bar at the bottom', '<button class="btn" data-go="appearance/design">Open the layout designer</button>')) +
+      '<h2>Saved looks</h2>' + card(
+        row('Save this look', 'Colours, density, tabs, toolbar and new tab background', '<input class="inp" id="lookName" maxlength="30" placeholder="Name"><button class="btn primary" data-act="look-save-now">Save</button>'),
+        ...looks.map((l) => row(esc(l.name), '', '<button class="btn" data-look="look-apply" data-name="' + esc(l.name) + '">Use</button><button class="btn danger" data-look="look-delete" data-name="' + esc(l.name) + '">Delete</button>')),
+        row('Restore default look', 'Your saved looks are kept', '<button class="btn" data-look="look-reset">Restore</button>')) +
+      '<p class="lead">Themes, accent colour, tab shape, motion and the new tab page are under Appearance.</p>';
+  },
+  shieldsAll() {
+    const off = S.settings.shields_off || [], adsOk = S.settings.ads_ok || [];
+    const redirs = (S.settings.redirect_block || []).map((h) => [h, 'blocked']).concat((S.settings.redirect_allow || []).map((h) => [h, 'allowed']));
+    return head('Shields', 'Everything Thoren blocks on the websites you visit.') + card(
+      snap('ad_level', 'Ad and tracker blocking', S.shields.listSize + ' rules (EasyList, EasyPrivacy and our own), hidden ad boxes and skipped YouTube ads. Strict also blocks other sites\' requests that look like tracking, even when no list knows them. A page may miss a widget: turn Shields down for that site'),
+      S.win ? tog('youtube_skip', 'Skip YouTube video ads', 'Cuts the ads out before the player gets them, removes the box that says ad blockers are not allowed, and skips any ad that still starts. Applies to pages you open next') : '',
+      tog('popup_guard', 'Block pop-up ads', 'A site may open another site only for a link you click, or to sign in or pay'),
+      tog('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising. On sites that use redirect networks, nothing leaves the site without asking you'),
+      tog('overlay_guard', 'Remove invisible click traps', 'Deletes see-through layers over a page that turn any click into an ad'),
+      S.win ? tog('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes, using the EasyList Cookie list. Applies to pages you open next') : '',
+      tog('copy_guard', 'Copy Guard', 'Stops a page from quietly copying a command for you to paste, a common scam. Applies to new tabs'),
+      tog('https_only', 'Upgrade to HTTPS', 'Open the secure version of every site, ask before using an insecure one'),
+      tog('fingerprint', 'Randomize fingerprint', 'Each site gets slightly different answers about your drawing, graphics card, sound, processor, memory and screen, new every time Thoren starts. Applies to new tabs'),
+      tog('site_watch', 'Thoren Site Watch', 'Warns before phishing, scam and malware sites'),
+      tog('update_lists', 'Update block lists', 'Downloads EasyList, EasyPrivacy, EasyList Cookie and the Phishing.Database list once a day'),
+      tog('send_gpc', 'Send Global Privacy Control', 'Tells sites not to sell or share your data'),
+      tog('send_dnt', 'Send Do Not Track', 'An older request that some sites still respect')) +
+      '<h2>Pop-ups and redirects, your own choices</h2><div class="card"><div class="u" data-kw="redirect popup popunder sites block allow">' + (redirs.length ? '<div class="chips">' + redirs.map(([h, what]) => '<span class="chip">' + esc(h) + ' - ' + what + '<button data-rmredir="' + esc(h) + '" title="Remove">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields panel or right-click a tab to choose for a site.</div>') + '</div></div>' +
+      '<h2>Sites where ads are allowed</h2><div class="card"><div class="u" data-kw="allow ads sites support youtube">' + (adsOk.length ? '<div class="chips">' + adsOk.map((h) => '<span class="chip">' + esc(h) + '<button data-rmads="' + esc(h) + '" title="Block its ads again">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields button next to the address bar to allow ads on a site.</div>') + '</div></div>' +
+      '<h2>Sites with Shields turned off</h2><div class="card"><div class="u" data-kw="shields off sites exceptions allow list">' + (off.length ?'<div class="chips">' + off.map((h) => '<span class="chip">' + esc(h) + '<button data-rmsite="' + esc(h) + '" title="Turn Shields back on">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">Shields are on everywhere.</div>') + '</div></div>';
+  },
+  privacyAll() {
+    return head('Privacy and security', 'You decide what sites can see and what stays on this computer.') +
+      (S.win ? safetyCheck() : '') +
+      (S.win ? '<h2>Extra protection</h2>' + card(
+        tog('safety_score', 'Safety dot', 'A green, yellow or red dot by the lock. Click the lock to see why'),
+        tog('wrong_site_stop', 'Wrong-site password stop', 'Warns when you type a saved password on a different site'),
+        tog('notify_guard', 'Stop notification tricks', 'Stops pages that say "press Allow to continue". Applies to pages you open next'),
+        tog('new_site_warn', 'Warn about brand new websites', 'Off by default. Sends the site name to rdap.org to see when the address was registered'),
+        row('Secure DNS', 'Quad9 by default. Hides which sites you look up from your Wi-Fi owner and blocks known bad ones. Needs a restart. If pages stop loading (hotel or school Wi-Fi), turn it off', seg('secure_dns', [['off', 'Off'], ['quad9', 'Quad9'], ['cloudflare', 'Cloudflare']]))) +
+      '<h2>Site permissions check-up</h2>' + permissions() +
+      '<h2>Thoren AI</h2>' + card(
+        tog('thoren_ai', 'Thoren AI helper', 'Off by default. A helper in the side panel: summarizes pages, explains if a site is safe, does sums and browser actions. Open it from the menu to add the free AI that runs on your PC, or Claude with your own key') + tog('ai_memory', 'Remember AI chats', 'Past chats stay on this PC so you can go back to them. Delete them in the AI panel. A chat used with a private tab in front is not saved'), S.settings.thoren_ai ? tog('ai_web', 'Let Thoren AI look things up on the web', 'When you ask a question it cannot answer itself, it sends only that question to DuckDuckGo and Wikipedia, reads a few pages and answers from them. Never on a kids profile. Off: it searches in a tab instead') : '') : '') +
+      '<h2>Protection</h2>' + card(
+        tog('webrtc_protect', 'Hide my local IP address', 'Stops WebRTC from revealing your network address. Needs a restart'),
+        tog('clear_on_exit', 'Clear data when closing', 'Delete history, cookies, cache and site data every time you close the browser'),
+        tog('save_history', 'Save browsing history', 'Kept only on this PC. Private tabs are never recorded'),
+        tog('lan_guard', 'Keep websites out of my home network', 'A site on the internet cannot reach your router, printer or other programs on this PC. Turn Shields down for a site that needs it, such as a video-call helper'),
+        S.win ? tog('tunnel_warn', 'Stop at free tunnel addresses', 'Addresses such as trycloudflare.com or ngrok are made in seconds by anyone and often hold fake login pages or malware. Thoren explains and lets you go on only if you know the address') : '',
+        S.win ? tog('block_clipboard', 'Stop sites reading what I copied', 'A page can still paste what you give it, but cannot look at your clipboard. Turn off if a Paste button on a site stops working') : '',
+        S.win ? tog('link_check', 'Check links before you click', 'Warns when you point at or highlight a risky link. Checked on this PC, nothing is sent') : '',
+        S.win ? tog('devtools_warning', 'Warn before developer tools', 'Asks every time, because scammers get people to paste code there that steals their accounts') : '',
+        S.win ? tog('ask_before_close', 'Ask before closing', 'Confirms when you press X or Alt+F4, so it cannot happen by accident') : '',
+        S.win ? row('Keep history for', 'Older visits are deleted when the browser starts', seg('history_keep', [['forever', 'Forever'], ['3months', '3 months'], ['month', '1 month'], ['week', '1 week'], ['day', '1 day']])) : tog('save_passwords', 'Offer to save passwords', 'Off by default. A password manager is safer')) +
+      (S.win ? discordSection() : '') +
+      (S.win && !(S.tor && S.tor.on) ? '<h2>Tor</h2>' + card(tog('tor_prefetch', 'Keep Tor ready and up to date', 'Gets Tor in the background (about 24 MB) and checks once a day for a newer one, so a Tor window opens at once. Each file is checked against the fingerprint the Tor Project publishes. Nothing runs until you open a Tor window, and Tor stops when it closes')) : '') +
+      (S.win ? '<h2>Stop being followed</h2>' + card(
+        tog('block_3p_cookies', 'Block third-party cookies', 'Other companies inside a page cannot keep a cookie on you. Turn off if a sign-in box inside a page fails. Needs a restart'),
+        tog('clean_links', 'Remove tracking tags from links', 'Takes codes like utm_ and fbclid off an address before the page opens'),
+        tog('skip_redirects', 'Skip tracking links', 'Links from Google, Facebook, YouTube and others go straight to the page, without the stop that records your click'),
+        tog('amp_redirect', 'Open the real page, not Google AMP', 'The publisher\'s own page instead of the copy Google serves'),
+        tog('language_privacy', 'Show sites only one language', 'A long list of languages helps trackers recognise you. Fully applies to new tabs'),
+        tog('block_recall', 'Block Windows Recall', 'Asks Windows not to keep pictures of this browser. Only matters on PCs that have Recall')) +
+      '<h2>Hide my internet address</h2><div class="card"><div class="row u" data-kw="proxy vpn hide ip address tor socks"><div class="t"><b>Send everything through a proxy</b><span>Sites then see the proxy\'s address instead of yours. Type one like socks5://127.0.0.1:9050 or http://host:8080. Needs a restart. Leave empty for none.</span></div></div><div style="padding-bottom:12px"><input class="inp wide" id="proxyServer" value="' + esc(S.settings.proxy_server || '') + '" placeholder="socks5://127.0.0.1:9050"></div>' +
+      '<div class="muted" style="padding-bottom:14px">Honest note: no browser setting can hide your address by itself. Your provider always sees where you connect. The proxy or VPN you pick sees everything instead, so choose one you trust. Thoren already hides your PC\'s own address from websites (WebRTC), blocks trackers and adds noise to fingerprints.</div></div>' : '') +
+      '<h2>Site permissions</h2>' + card(
+        tog('block_camera', 'Block camera and microphone', 'Sites cannot ask to use them'),
+        tog('block_location', 'Block location', 'Sites cannot ask where you are'),
+        tog('block_notifications', 'Block notifications', 'No pop-up notifications from websites'),
+        tog('block_popups', 'Block all pop-up windows', 'Sites cannot open any extra window, not even to sign in'),
+        S.win ? tog('download_ask', 'Ask before a site downloads on its own', 'A file that starts without you clicking is stopped first. You can allow it once, trust the site, or block it') : '') +
+      (S.win && (S.downloadSites || []).length ? '<h2>Sites you answered for downloads</h2><div class="card">' + S.downloadSites.map((d) => '<div class="row u"><div class="t"><b>' + esc(d.site) + '</b><span>' + (d.trusted ? 'Trusted: its downloads start without a question' : 'Blocked: files it starts by itself are refused') + '</span></div><button class="btn" data-dlforget="' + esc(d.site) + '">Ask again</button></div>').join('') + '</div>' : '') +
+      '<h2>Browsing data</h2>' + card(row('Browsing history', 'See, search and remove the pages you visited (Ctrl+H)', '<button class="btn" data-act="open-history">Open</button>'),
+        row('Delete history', 'Only the list of pages you visited', '<button class="btn" data-act="clear-history">Delete</button>'),
+        row('Clear browsing data', 'History, cookies, cache, site storage and saved logins for all sites', '<button class="btn danger" data-act="clear-data">Clear now</button>'));
+  },
+  securityAll() {
+    const p = S.protection || { allowed: [], activity: [], secureTabs: [] }, s = S.settings;
+    const state = (on, title, text, page) => row('<i class="dot' + (on ? '' : ' warn') + '"></i>' + title, text + (on ? '' : ' (off)'), page ? '<button class="btn" data-go="' + page + '">Change</button>' : '');
+    const when = (at) => new Date(at * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    return head('Security Center', 'What protects you, what was stopped, and what you have let through. All of it is free, and runs on this PC unless it says otherwise.') +
+      '<h2>Protection level</h2>' + levelCards(p.level) +
+      '<h2>Protections</h2>' + card(
+        state(s.site_watch, 'Harmful site blocking', 'Known phishing and malware addresses, and look-alike names', 'shields'),
+        state(s.https_only, 'Encrypted connections first', 'Tries HTTPS, and tells you when a page is not encrypted. Certificates are always checked', 'shields'),
+        state(s.block_ads, 'Ad and tracker blocking', 'Also stops pop-ups and advert redirects', 'shields'),
+        state(s.secure_dns !== 'off', 'Secure DNS', 'Encrypted address look-ups, never falling back to plain ones. Set it below', '')) +
+      '<h2>Extra guards</h2>' + card(
+        tog('scare_guard', 'Block fake virus warnings', 'Recognises scare pages that tell you to call a number or install a cleaner. Checked on this PC'),
+        tog('defender_downloads', 'Ask Microsoft Defender about downloaded programs', 'A second look by the antivirus already in Windows, after Thoren\'s own check'),
+        tog('report_offer', 'Offer to report dangerous sites', 'A button on the warning page opens Google\'s report form. Only the address is in it, and you press send')) +
+      '<h2>Google Safe Browsing</h2>' + card(p.safeBrowsingKey
+        ? row('Your key is saved', 'Locked to your Windows account. After a restart, pages are checked against Google\'s list of dangerous sites. Google cannot guarantee the list is complete or free of errors', '<button class="btn" data-act="sb-forget">Remove key</button>')
+        : row('Warn about dangerous sites with Google\'s list', 'Needs your own free Google key (non-commercial use only). Google is asked only about addresses that may be on its list, as short fingerprints. It cannot guarantee the list is complete or free of errors', '<input class="inp" id="sbKey" type="password" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Paste your key"><button class="btn primary" data-act="sb-save">Save</button>'),
+        row('How to get a key', 'Google\'s own steps, in a new tab', '<button class="btn" data-act="sb-help">Show me</button>')) +
+      '<h2>Certificates</h2>' + card(
+        ...(p.secureTabs.length ? p.secureTabs.slice(0, 8).map((t) => row(esc(t.site), 'Who the certificate was issued to, by whom and until when', '<button class="btn" data-cert="' + t.id + '">View certificate</button>')) : [row('No encrypted page is open', 'Open a website, then come back to see its certificate', '')]),
+        row('Certificates this PC trusts', 'Windows\' own certificate manager', '<button class="btn" data-act="cert-manager">Open</button>')) +
+      '<h2>Sites you let through</h2>' + card(
+        ...(p.allowed.length ? p.allowed.map((a) => row(esc(a.host), esc(a.label), '<button class="btn" data-allow="' + a.kind + '" data-host="' + esc(a.host) + '">Remove</button>')).concat([row('Start over', 'Take every one of these back', '<button class="btn danger" data-act="allow-clear">Remove all</button>')]) : [row('None', 'Sites you open after a warning, or turn protection off for, are listed here', '')])) +
+      '<h2>Recently stopped</h2>' + card(
+        ...(p.activity.length ? p.activity.slice(0, 20).map((a) => row(esc(a.site), esc(a.what) + ' \u00b7 ' + when(a.at), '')).concat([row('Kept on this PC only', 'Private tabs are never listed', '<button class="btn" data-act="activity-clear">Clear list</button>')]) : [row('Nothing yet', 'Blocked sites and harmful downloads show up here', '')]));
+  },
+  appearance() {
+    const a = blocks(PAGES.appearanceAll());
+    return tabbed('appearance', 'Appearance', 'How Thoren looks, and what is on the toolbar.', {
+      themes: pick(a, ['Your themes', 'See-through', 'More themes', 'Accent colour', 'Tabs and toolbar', 'Motion and pointer']),
+      layout: layoutGallery(),
+      // A search cannot look inside the designer (its drawing is filled in after the page), so it
+      // is found as a row that opens it.
+      design: query ? card(row('Design your layout', 'Move the tabs, address bar, bookmarks, sidebar and toolbar buttons, and set their sizes', '<button class="btn" data-go="appearance/design">Open</button>')) : '<div id="le"></div>',
+      studio: blocks(PAGES.studioAll()).map((b) => b[1]).join(''),
+      newtab: pick(a, ['New tab page']),
+    });
+  },
+  privacy() {
+    const p = blocks(PAGES.privacyAll()), s = blocks(PAGES.securityAll());
+    const sites = ['Site permissions', 'Site permissions check-up', 'Sites you answered for downloads'], extra = ['Extra protection'];
+    return tabbed('privacy', 'Privacy and security', 'What protects you, what sites can see and what stays on this computer.', {
+      security: pick(s, ['Protection level', 'Protections', 'Extra guards', 'Google Safe Browsing']) + pick(p, extra) + pick(s, ['Certificates', 'Recently stopped']),
+      shields: blocks(PAGES.shieldsAll()).map((b) => b[1]).join(''),
+      privacy: p.filter(([title]) => !sites.concat(extra, 'Thoren AI').includes(title)).map((b) => b[1]).join(''),
+      sites: pick(p, sites) + pick(s, ['Sites you let through']),
+    });
+  },
+  aiAll() {
+    const s = S.settings, listed = (key, id) => (s[key] || '').split(',').includes(id);
+    const one = (id, name, text) => {
+      const on = s.ai_block ? listed('ai_allowed', id) : !listed('ai_off', id);
+      const state = on ? (s.ai_block ? 'Let through' : 'Allowed') : 'Blocked';
+      return row(name, text + ' \u00b7 <b>' + state + '</b>', '<button class="sw' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" aria-label="' + name + '" data-ai="' + id + '"></button>');
+    };
+    return head('AI Controls', 'You decide which AI features of Thoren may run. This covers Thoren\'s own features, not AI that websites or extensions run themselves.') +
+      card(tog('ai_block', 'Block AI Enhancements', 'One switch for all of it: hides the features, stops their requests and model downloads, and stays on after updates. Anything added later starts blocked')) +
+      '<h2>' + (s.ai_block ? 'Let one through' : 'Each feature') + '</h2>' + card(
+        one('assistant', 'Thoren AI assistant', 'The side panel helper: chat, page summaries and answers. Off until you turn it on'),
+        one('models', 'Bigger AI models', 'A free model on this PC or Claude with your own key, and their downloads'),
+        one('web_answers', 'Answers from the web', 'The helper reads a few pages to answer a question'),
+        one('translate', 'Page translation', 'Translating pages with the free MyMemory service'),
+        one('picture_search', 'Picture search', 'The Google Lens row on a picture\'s right-click menu')) +
+      '<p class="lead">Harmful site blocking, scare page detection and download checks are security rules, not AI features, so they stay on.</p>';
+  },
+  passwords() {
+    const list = (PW && PW.logins) || [], never = (PW && PW.never) || [], locked = !PW || PW.locked, count = (PW && PW.count) || 0;
+    const site = (o) => esc(o.replace(/^https:\/\//, ''));
+    const none = '<div class="empty">No saved passwords. Sign in to a site and choose Save.</div>';
+    const one = (l) => {
+      const pass = SHOWN[l.origin + '\n' + l.user], of = ' data-origin="' + esc(l.origin) + '" data-user="' + esc(l.user) + '"';
+      return '<div class="row u" data-kw="password login saved email"><div class="t"><b>' + site(l.origin) + '</b><span>' + esc(l.user || 'no user name') + '</span><span class="secret">' + (pass === undefined ? '••••••••' : esc(pass)) + '</span>' +
+        (l.weak ? '<span class="also">Weak: easy to guess</span>' : '') +
+        (l.also.length ? '<span class="also">Same password on ' + esc(l.also.join(', ')) + '</span>' : '') + '</div>' +
+        '<button class="btn" data-pw="pw-copy"' + of + '>Copy</button><button class="btn" data-pw="' + (pass === undefined ? 'pw-show' : 'pw-hide') + '"' + of + '>' + (pass === undefined ? 'Show' : 'Hide') + '</button><button class="btn danger" data-pw="pw-delete"' + of + '>Delete</button></div>';
+    };
+    const saved = !locked ? (list.length ? list.map(one).join('') + row('Done looking?', 'It also locks when you leave this page, and after 5 minutes', '<button class="btn" data-pw="pw-lock">Lock now</button>') : none)
+      : count ? row('Locked', 'Windows Hello is asked before your sites, emails and passwords are shown', '<button class="btn primary" data-pw="pw-unlock">Unlock with Windows Hello</button>') : none;
+    return head('Passwords', 'Encrypted on this PC by Windows. Filled only when you click the key in the address bar, and only on the exact site they were saved on.') +
+      card(tog('autofill_offer', 'Offer saved accounts when I click a sign-in box', 'A small list appears under the box. Nothing is filled until you pick one'),
+        tog('autofill_enter', 'Sign in right after filling', 'When you pick an account, the form is sent for you. Turn off to look at it first'),
+        tog('save_passwords', 'Offer to save passwords', 'Thoren asks every time, and asks again when a password changes. Never in private tabs'),
+        S.win ? tog('password_lock', 'Also lock filling with Windows Hello', 'Your face, finger or PIN before a password is filled in. Stays open for 5 minutes') : '') +
+      (S.win ? '<h2>Password safety</h2>' + card(
+        tog('password_health', 'Point out weak and reused passwords', 'Marks them in the list below. Checked on this PC'),
+        tog('wrong_site_stop', 'Wrong-site password stop', 'Warns when you type a saved password on a different site'),
+        tog('leak_check', 'Data leak check', 'Off by default. Sends only the first 5 characters of a scrambled password to haveibeenpwned.com, never the password'),
+        row('Strong password', 'Makes an 18 character password and copies it. Copied passwords stay out of clipboard history and are cleared after a minute', '<button class="btn" data-pw="pw-generate">Make one</button>'),
+        S.settings.leak_check ? row('Check saved passwords', locked ? 'Unlock the list below first' : 'Looks each one up in known data leaks', locked ? '' : '<button class="btn primary" data-pw="pw-leaks">Check now</button>') : '',
+        S.settings.leak_check && !locked ? leakResult() : '') : '') +
+      '<h2>Saved (' + count + ')</h2><div class="card">' + saved + '</div>' +
+      (never.length ? '<h2>Never saved for</h2><div class="card">' + never.map((o) => '<div class="row u"><div class="t"><b>' + site(o) + '</b></div><button class="btn" data-pw="pw-allow" data-origin="' + esc(o) + '">Ask again</button></div>').join('') + '</div>' : '');
+  },
+  languages() {
+    const always = (S.settings.translate_always || '').split(',').filter(Boolean);
+    const name = (c) => (LANGUAGES.find(([x]) => x === c) || [c, c])[1];
+    return head('Translate', 'Pages are translated in place with a free translation service. Only the words of the page are sent, never its address. The free service has a daily limit (about 4,000 letters a page). Highlighted text opens in Bing Translator.') + card(
+      row('Translate into', 'Used by the right-click menu and the offer', '<select class="inp" data-sel="translate_to">' + LANGUAGES.map(([v, l]) => '<option value="' + v + '"' + (S.settings.translate_to === v ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>'),
+      tog('translate_offer', 'Offer to translate pages', 'Asks when a page is in another language')) +
+      '<h2>Always translate</h2><div class="card">' + (always.length ? always.map((c) => '<div class="row u"><div class="t"><b>' + esc(name(c)) + '</b></div><button class="btn" data-noalways="' + esc(c) + '">Stop</button></div>').join('') : '<div class="empty">None. Choose "Always" when Thoren offers to translate.</div>') + '</div>';
+  },
+  extensions() {
+    const list = (EXT && EXT.list) || [];
+    const waiting = S.settings.extensions_on && EXT && EXT.off;
+    return head('Extensions', 'An extension can read and change the pages you visit, including what you type. Only add ones you trust.') +
+      card(tog('extensions_on', 'Allow extensions', 'Off by default. Restart after changing this')) +
+      (waiting ? '<div class="note">Restart the browser to finish turning extensions on.</div>' : '') +
+      (S.settings.extensions_on && !waiting ? '<h2>Installed</h2><div class="card">' + (list.length ? list.map((x) => '<div class="row u"><div class="t"><b>' + esc(x.name) + '</b><span>' + (x.on ? 'On' : 'Off') + '</span></div>' +
+        (x.page && x.on ? '<button class="btn" data-ext="ext-open" data-id="' + esc(x.id) + '">Open</button>' : '') + '<button class="btn" data-ext="ext-toggle" data-id="' + esc(x.id) + '">' + (x.on ? 'Turn off' : 'Turn on') + '</button><button class="btn danger" data-ext="ext-remove" data-id="' + esc(x.id) + '">Remove</button></div>').join('') : '<div class="empty">No extensions yet.</div>') +
+        row('Add from a store', 'Paste a link to an extension on the Chrome Web Store or Edge Add-ons. Thoren downloads it, checks that it is the publisher\'s own unchanged file, shows what it can do, and adds it. You can also open its store page and answer the question that appears', '<input class="inp" id="extLink" placeholder="https://chromewebstore.google.com/detail/..." spellcheck="false"><button class="btn primary" data-pw="ext-store">Check and add</button>') +
+        row('Add an extension', 'Pick the .zip or .crx file of the extension, or an unzipped folder that has manifest.json in it. The Add button on a Chrome Web Store or Edge Add-ons page works too: Thoren gets the extension itself, checks it and asks you first. Some extensions will not work here', '<button class="btn primary" data-pw="ext-add-file">Add .zip or .crx</button><button class="btn" data-pw="ext-add">Add folder</button>') + '</div>' : '');
+  },
+  search() {
+    const cs = S.settings.search === 'custom';
+    return head('Search engine', 'Used when you type something in the address bar that is not a web address.') +
+      '<div class="card"><div class="engines u" data-kw="search engine google duckduckgo brave bing startpage default">' + S.engines.map((e) => '<div class="eng' + (e.id === S.settings.search ? ' on' : '') + '" data-engine="' + e.id + '"><i></i>' + esc(e.name) + '</div>').join('') + '</div></div>' +
+      (cs ? card('<div class="row u"><div class="t"><b>Custom search address</b><span>Use %s where the search words go, for example https://example.com/?q=%s</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="customSearch" value="' + esc(S.settings.custom_search || '') + '" placeholder="https://example.com/search?q=%s"></div>') : '') +
+      card(tog('search_suggestions', 'Search ideas on the new tab page', 'While you type in the new tab search box, ask your search engine for ideas, such as "github login". What you type is sent to it, so this is off unless you switch it on. Never used in private tabs, and not for Startpage or a custom address')) +
+      '<div class="note">DuckDuckGo, Brave Search and Startpage do not build a profile about you.</div>';
+  },
+  startup() {
+    const s = S.settings;
+    const main = !!(S.protection && S.protection.mainBrowser);
+    return head('On startup', 'What Thoren Browser shows when it opens.') + card(
+      row('Main browser', main ? 'Thoren opens your web links' : 'Another browser opens your web links. Windows asks you to confirm the change', main ? '<span class="val">Default</span>' : '<button class="btn primary" data-act="default-open">Set as default</button>'),
+      tog('default_ask', 'Remind me if it is not my main browser', 'A small card at most once every three days')) + card(
+      row('When Thoren starts', 'Pick one', seg('startup', [['newtab', 'New tab'], ['continue', 'Where I left off'], ['page', 'Open a page']]))) +
+      (s.startup === 'page' ? card('<div class="row u"><div class="t"><b>Home page</b><span>Also used by the home button</span></div></div><div style="padding-bottom:16px"><input class="inp wide" id="homePage" value="' + esc(s.home_page || '') + '" placeholder="https://example.com"></div>') : '');
+  },
+  downloads() {
+    const dir = S.settings.download_dir;
+    return head('Downloads', 'Files are checked by Thoren and Microsoft Defender.') + card(
+      row('Download location', dir ? '<span class="path">' + esc(dir) + '</span>' : 'Your Windows Downloads folder', '<div class="two"><button class="btn" data-act="pick-download-dir">Choose folder&hellip;</button>' + (dir ? '<button class="btn" data-act="clear-download-dir">Use the default</button>' : '') + '</div>'));
+  },  bookmarks() {
+    const b = S.settings.bookmarks;
+    return head('Bookmarks', 'Right-click a bookmark anywhere to edit, copy or remove it.') +
+      '<h2>Import</h2>' + card(
+        row('Brave', 'Reads your bookmarks file from this computer', '<button class="btn" data-import="brave">Import</button>'),
+        row('Google Chrome', '', '<button class="btn" data-import="chrome">Import</button>'),
+        row('Microsoft Edge', '', '<button class="btn" data-import="edge">Import</button>')) +
+      '<h2>Your bookmarks (' + b.length + ')</h2><div class="card">' + (b.length ? b.map((x) => '<div class="row u"><div class="t"><b>' + esc(x.title) + '</b><span>' + esc(x.url) + '</span></div><button class="btn" data-open="' + esc(x.url) + '">Open</button><button class="btn danger" data-rmbm="' + esc(x.url) + '">Remove</button></div>').join('') : '<div class="empty">No bookmarks yet. Press Ctrl+D on a page to save it.</div>') + '</div>';
+  },
+  performance() {
+    return head('Performance', 'Make browsing faster and lighter. Some options need a restart.') +
+      '<h2>Speed</h2>' + card(
+        tog('hardware_accel', 'Use hardware acceleration', 'Draws pages on the graphics card (GPU) so they scroll and animate smoothly. Needs a restart'),
+        tog('smooth_scroll', 'Smooth scrolling', 'Pages glide instead of jumping. Needs a restart') +
+        tog('preload_links', 'Preload pages', 'When you point at a link, the next page on the same site starts loading, so it opens faster. New tabs use the change')) +
+      '<h2>Memory</h2>' + card(tog('memory_saver', 'Memory Saver', 'Idle tabs go to sleep after 10 minutes, then unload, and load again when you click them. Meetings, quizzes, calls, pinned tabs and tabs you typed in are left running'),
+        S.battery ? row('Power saving', 'This laptop is on battery or plugged in. Saving asks videos and animations for 30 frames a second. It never puts tabs to sleep', seg('power_saving', [['auto', 'Automatic'], ['on', 'On battery'], ['off', 'Off']])) : '') +
+      '<h2>Pages</h2>' + card(
+        tog('force_dark_sites', 'Dark mode for websites', 'Makes light websites dark. Needs a restart'),
+        S.win ? row('While casting, this PC', 'Casting sends only the sound of Thoren to the TV or speaker, not other programs. Windows cannot keep that sound for the TV and silence just Thoren, so Quiet turns this PC\'s speakers down while you cast (every program on this PC), and puts them back when you stop', seg('cast_mute', [['pc', 'Quiet'], ['off', 'Keep playing']])) : '',
+        row('Cast delay', 'How far behind the TV plays. Lowest and Fast react quickest but can stutter on weak Wi-Fi, and a TV may not follow the lowest. Smooth is steadier but a little later. Applies the next time you start casting', seg('cast_delay', [['lowest', 'Lowest'], ['fast', 'Fast'], ['balanced', 'Balanced'], ['smooth', 'Smooth']])),
+        S.win ? row('Screenshot to text', 'Press Ctrl+Shift and this letter, then drag a box around the words to copy them. Thoren reads them on this PC with the text reader in Windows, so nothing is sent anywhere', seg('ocr_key', [['X', 'X'], ['E', 'E'], ['S', 'S'], ['Y', 'Y'], ['Z', 'Z'], ['K', 'K'], ['U', 'U'], ['M', 'M']])) : '',
+        S.win ? row('Clarity', 'Sharpens videos and large pictures on websites. Stronger settings make the graphics card work harder', seg('clarity', [['off', 'Off'], ['soft', 'Soft'], ['sharp', 'Sharp'], ['ultra', 'Ultra']])) : '',
+        tog('autoplay_block', 'Block autoplay', 'Videos and audio wait until you click. Needs a restart'),
+        tog('disable_webgl', 'Turn off WebGL and 3D', 'Saves GPU memory and removes a fingerprinting source. Some games and maps stop working. Needs a restart'));
+  },
+  gaming() {
+    const on = !!S.gaming, chosen = (S.settings.gx_apps || '').split(',');
+    const appRow = ([id, name]) => '<div class="row u" data-kw="gaming sidebar apps messaging social"><div class="t"><b>' + name + '</b></div>' +
+      '<div class="sw' + (chosen.includes(id) ? ' on' : '') + '" role="switch" aria-label="' + name + '" aria-checked="' + chosen.includes(id) + '" aria-disabled="' + !on + '" data-gxapp="' + id + '"></div></div>';
+    return head('Gaming', 'The gaming sidebar and the apps on it. Right-clicking the sidebar changes these too.') +
+      (on ? '' : '<div class="locknote"><span>Gaming mode is off, so these are locked. You can also turn it on with the gamepad button in the toolbar, or Ctrl+Shift+G.</span><button class="btn primary" data-askgx>Turn on gaming mode</button></div>') +
+      '<h2>Limiters</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        (S.win ? tog('gx_perf', 'Performance mode', 'Lighter pages while you play: fewer frames a second. Reload a video to switch it') + row('Frames per second', 'For animations and moving backgrounds. Videos play at 30, or 60 if you pick 60: sites make none slower', seg('gx_perf_fps', [['15', '15'], ['24', '24'], ['30', '30'], ['60', '60']])) + row('Video resolution', 'The sharpest YouTube will play while performance mode is on', seg('gx_perf_res', [['auto', 'Auto'], ['1080', '1080p'], ['720', '720p'], ['480', '480p'], ['360', '360p']])) : '') +
+        tog('gx_auto_tune', 'Auto tune', 'While a video or music plays, the CPU limit is lifted and that tab gets full network speed. A page that struggles against the limit gets more while you are using the browser') + '</div>' +
+      '<h2>Tabs</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        tog('gx_tab_cap', 'Limit open tabs', 'While the RAM or CPU limiter is on, only as many tabs can be opened as those limits can carry' + (on && S.tabCap ? '. Right now: ' + S.tabCap + ' tabs' : '')) + '</div>' +
+      '<h2>Typing sounds</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        tog('rgb_lights', 'RGB lights', 'The moving colour line under the toolbar and the other glowing effects'),
+      tog('gx_keys', 'Sound while I type', 'A key sound while you type in a text box, only in gaming mode') +
+        row('Sound', 'Made by Thoren', segGrid('gx_keys_sound', S.win ? [['soft', 'Soft'], ['clicky', 'Clicky'], ['thock', 'Thock'], ['blue', 'Blue switch'], ['typewriter', 'Typewriter'], ['bubble', 'Bubble'], ['wood', 'Wood'], ['arcade', 'Arcade'], ['cream', 'Cream'], ['linear', 'Linear'], ['glass', 'Glass'], ['marble', 'Marble'], ['droplet', 'Droplet'], ['kalimba', 'Kalimba'], ['bamboo', 'Bamboo']] : [['soft', 'Soft'], ['clicky', 'Clicky'], ['arcade', 'Arcade']])) +
+        (S.win ? tog('gx_clicks', 'Sound when I click', 'A mouse click on web pages') : '') + (S.win ? row('Click sound', 'How the mouse button sounds', segGrid('gx_click_sound', [['tick', 'Tick'], ['soft', 'Soft'], ['pop', 'Pop'], ['snap', 'Snap'], ['clack', 'Clack'], ['glass', 'Glass']])) : '') + '</div>' +
+      '<h2>Sidebar</h2><div class="card' + (on ? '' : ' locked') + '">' +
+        (S.win ? tog('gx_side_hidden', 'Hide the sidebar', 'Takes the strip away. Gaming mode still limits tabs and background load. Show it again from the menu, Show sidebar') : '') +
+        (S.win ? tog('gx_autohide', 'Auto-hide the sidebar', 'It shrinks to a thin edge. Move the pointer to the edge to bring it back') : '') +
+        row('Panel mode', 'Multitask puts the panel beside the page. Overlay floats it over the page and closes it when you go back', seg('gx_mode', [['multitask', 'Multitask'], ['overlay', 'Overlay']])) +
+        row('Icon position', 'Where the app and tool icons sit. The arrow stays at the top; History, Downloads, Settings and + stay at the bottom',seg('gx_apps_place', [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']])) +
+        row('Icon size', 'How big the icons on the sidebar are', seg('gx_icon_size', [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']])) + '</div>' +
+      GX_APPS.map(([group, list]) => '<h2>' + group + '</h2><div class="card' + (on ? '' : ' locked') + '">' + list.map(appRow).join('') + '</div>').join('');
+  },
+  accessibility() {
+    return head('Accessibility', 'Make pages easier to read.') + card(
+      slider('default_zoom', 'Default page zoom', 'Applies to web pages, open ones too. Settings and History stay at 100%', 50, 250, 10, '%'),
+      row('Reset zoom', 'Back to 100%', '<button class="btn" data-zoomreset>Reset</button>'),
+      S.win ? tog('swipe_nav', 'Swipe between pages', 'Swipe sideways on a touchpad or touch screen to go back and forward') : '',
+      S.win ? row('Move through pages with a text cursor', 'Press F7 on a page (caret browsing)', '<div></div>') : '');
+  },
+  shortcuts() {
+    const ocr = 'Ctrl+Shift+' + (S.settings.ocr_key || 'X');
+    const groups = [
+      ['Tabs and windows', [['New tab', 'Ctrl+T'], ['New window', 'Ctrl+N'], ['New private window', 'Ctrl+Shift+N'], ['Close tab', 'Ctrl+W', 'Middle-click'], ['Reopen closed tab', 'Ctrl+Shift+T'], ['Next tab', 'Ctrl+Tab'], ['Previous tab', 'Ctrl+Shift+Tab'], ['Go to tab 1 to 8', 'Ctrl+1 to 8'], ['Go to the last tab', 'Ctrl+9'], ['Search open tabs', 'Ctrl+Shift+A'], ['Close the window', 'Alt+F4']]],
+      ['Getting around', [['Address bar', 'Ctrl+L', 'Alt+D', 'F6'], ['Back', 'Alt+Left'], ['Forward', 'Alt+Right'], ['Reload', 'F5', 'Ctrl+R'], ['Reload without the cache', 'Ctrl+F5'], ['Bookmark this page', 'Ctrl+D'], ['History', 'Ctrl+H'], ['Downloads', 'Ctrl+J'], ['Settings', 'Ctrl+,'], ['Search in Settings or History', '/']]],
+      ['On the page', [['Find on page', 'Ctrl+F'], ['Zoom in', 'Ctrl +', 'Ctrl+scroll'], ['Zoom out', 'Ctrl -'], ['Normal size', 'Ctrl 0'], ['Print', 'Ctrl+P'], ['Save the page', 'Ctrl+S'], ['Open a file', 'Ctrl+O'], ['Copy the address', 'Ctrl+Shift+U'], ['Screenshot to text', ocr], ['Reader view', 'F9']]],
+      ['Links', [['Open in a background tab', 'Ctrl+click'], ['Open in a new tab', 'Middle-click'], ['Glance at a link', 'Alt+click']]],
+      ['Window and modes', [['Full screen', 'F11'], ['Focus mode', 'Ctrl+Shift+F'], ['Gaming mode', 'Ctrl+Shift+G'], ['Delete browsing data', 'Ctrl+Shift+Delete'], ['Developer tools', 'F12', 'Ctrl+Shift+I']]],
+    ];
+    const line = ([what, ...keys]) => '<div class="row key u" data-kw="shortcut keyboard ' + keys.join(' ').toLowerCase() + '"><div class="t"><b>' + what + '</b></div><div class="kbs">' + keys.map((k) => '<kbd>' + k + '</kbd>').join('') + '</div></div>';
+    return head('Shortcuts', 'Move around without the mouse.') + groups.map(([title, list]) => '<h2>' + title + '</h2>' + card(...list.map(line))).join('');
+  },
+  reset() {
+    return head('Reset settings', 'Put everything back the way it was when you installed Thoren.') + card(
+      row('Restore default settings', 'Your bookmarks and downloads stay. Theme, privacy and performance options return to their defaults. Press and hold the button for 3 seconds, so a stray click does nothing', '<button class="btn danger hold" data-hold="reset" title="Press and hold for 3 seconds"><i></i><span>Hold to reset</span></button>'));
+  },
+  about() {
+    const c = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
+    return head('About Thoren', 'The wolf never sleeps.') +
+      '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>Chromium engine ' + esc(c ? c[1] : 'unknown') + '</p></div></div>' +
+      (S.win ? '<h2>Updates</h2>' + card(row('Check for updates', 'See whether a newer Thoren Browser is out', '<button class="btn primary" data-act="check-update">Check now</button>'),
+        tog('check_updates', 'Tell me about new versions', 'Asks GitHub for the latest release now and then, and shows an Update button when there is one'),
+        tog('auto_update', 'Update automatically', 'Off unless you turn it on. Downloads new versions and installs them when you close Thoren, only if its maker signed them')) + '<h2>About</h2>' : '') +
+      card(row('Engine', 'Pages are drawn by Thoren\'s own copy of Chromium; its security fixes come with new versions of Thoren. The window, tabs, shields and privacy rules are Thoren\'s own.', '<div></div>'),
+        row('No telemetry', 'Thoren sends nothing about you anywhere. Your history stays on this PC and you can turn it off in Privacy and security.', '<div></div>'),
+        row('Privacy and terms', 'What Thoren reads and sends, and the terms of using it.', '<div class="two"><button class="btn" onclick="showLegal(\'privacy\')">Privacy Policy</button><button class="btn" onclick="showLegal(\'terms\')">Terms of use</button></div>'),
+        row('Other people\'s work', 'Chromium and the Chromium Embedded Framework, the EasyList, EasyPrivacy and EasyList Cookie block lists and the open source libraries inside Thoren belong to their authors and keep their own licences.', '<div></div>'));
+  },
+};
+const RIGHTS = '<div class="rights">&copy; 2026 Kurt Eronn Martin. Free software under the GNU GPL version 3.</div>';
+
+/* Search: every option of every section, filtered by what you type. */
+const KW = {
+  hardware_accel: 'gpu graphics acceleration speed fast render', memory_saver: 'ram sleep tabs discard energy battery', smooth_scroll: 'scrolling animation',
+  force_dark_sites: 'night dark mode', autoplay_block: 'video audio sound media', disable_webgl: '3d gpu graphics fingerprint', block_popups: 'popup window ads',
+  webrtc_protect: 'ip leak vpn privacy', copy_guard: 'clipboard paste command scam captcha powershell', block_cookie_banners: 'cookie banner consent popup gdpr', clean_links: 'utm fbclid tracking parameters', block_3p_cookies: 'third party cookie tracking', check_updates: 'update new version upgrade', auto_update: 'update automatic new version upgrade install', clear_on_exit: 'cookies cache delete history close', save_history: 'history visited pages remember', save_passwords: 'password manager login', skip_redirects: 'tracking redirect link click facebook google youtube', amp_redirect: 'amp google publisher', language_privacy: 'language fingerprint accept', block_recall: 'recall screenshot copilot windows ai', password_lock: 'windows hello pin fingerprint face password lock unlock',
+  block_camera: 'webcam microphone mic permission', block_location: 'gps permission', block_notifications: 'push alerts permission',
+  fingerprint: 'canvas webgl audio randomise randomize farbling tracking privacy', block_ads: 'adblock ads trackers tracking', popup_guard: 'popup pop-up pop under new window tab ads', redirect_guard: 'redirect popup popunder new window hijack', overlay_guard: 'overlay invisible click trap hijack', https_only: 'secure ssl tls encryption', fingerprint: 'tracking canvas privacy', site_watch: 'phishing malware scam dangerous warning', update_lists: 'phishing list download threats update easylist easyprivacy adblock filter',
+  send_gpc: 'global privacy control do not sell', send_dnt: 'do not track', tab_width: 'size tabs', tab_style: 'corners shape rounded square', close_button: 'x tab',
+  url_display: 'address bar url domain', show_home: 'home page button', show_bookmarks_bar: 'favorites bar', animations: 'motion transition smooth reduce',
+  gx_tab_cap: 'gaming tab limit cap maximum how many tabs ram cpu', gx_keys: 'gaming typing keyboard sound click key noise mute', gx_keys_sound: 'gaming typing keyboard sound style soft clicky arcade', gx_mode: 'gaming sidebar overlay multitask split side by side',gx_apps_place: 'gaming sidebar apps icons position top middle bottom', gx_icon_size: 'gaming sidebar icons size small medium large bigger',
+  link_check: 'scan link scanner phishing suspicious highlight', devtools_warning: 'inspect console developer tools scam paste f12 warning', ask_before_close: 'close exit quit confirm alt f4 accident', history_keep: 'retention delete old history days', translate_offer: 'language translation', translate_to: 'language translation', extensions_on: 'addon add-on plugin', swipe_nav: 'gesture back forward touchpad', gx_autohide: 'gaming sidebar hide collapse', gx_clicks: 'gaming mouse click sound', gx_perf: 'gaming performance mode 30 fps frame rate video animation lag smooth', gx_perf_fps: 'gaming fps frames per second 15 24 30 60 video background', gx_perf_res: 'gaming video resolution quality 1080p 720p 480p 360p youtube',
+  vertical_tabs: 'side tabs column left sidebar', default_zoom: 'text size scale magnify', startup: 'open launch restore session', theme: 'dark light', accent: 'color colour'
+};
+const keyOf = (u) => { const e = u.querySelector('[data-sw],[data-rg],[data-seg],[data-sn]'); return e ? (e.dataset.sw || e.dataset.rg || e.dataset.seg || (e.dataset.sn === 'ad_level' ? 'block_ads' : e.dataset.sn)) : ''; };
+let query = '';
+function renderSearch() {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  let html = '', total = 0;
+  for (const [id, name] of SECTIONS) {
+    if (id === 'start' || !shown(id)) continue;
+    const root = document.createElement('div');
+    root.innerHTML = PAGES[id]();
+    root.querySelectorAll('.hero, .stats, .lead, h1').forEach((e) => e.remove());
+    let hits = 0;
+    root.querySelectorAll('.u').forEach((u) => {
+      const k = keyOf(u), txt = (u.textContent + ' ' + (u.dataset.kw || '') + ' ' + (KW[k] || '') + ' ' + k.replace(/_/g, ' ') + ' ' + name).toLowerCase();
+      if (words.every((w) => txt.includes(w))) hits++; else u.remove();
+    });
+    if (!hits) continue;
+    total += hits;
+    root.querySelectorAll('.card').forEach((c) => { if (!c.querySelector('.u')) c.remove(); });
+    root.querySelectorAll('h2').forEach((h) => { const n = h.nextElementSibling; if (!n || !n.classList.contains('card')) h.remove(); });
+    html += '<div data-sec="' + id + '"><h2 class="grp">' + esc(name) + '<a data-go="' + id + '">Open section</a></h2>' + root.innerHTML + '</div>';
+  }
+  $('page').innerHTML = '<div class="sec"' + ($('page').querySelector('[data-sec]') ? ' style="animation:none"' : '') + '>' + (total ? '<div class="count">' + total + ' result' + (total === 1 ? '' : 's') + '</div>' + html : '<div class="empty" style="text-align:center;padding:60px 0">No settings match "' + esc(query) + '".<br>Try a different word, like "dark", "privacy" or "speed".</div>') + '</div>';
+  $('restart').className = 'banner' + (S.restartNeeded ? ' show' : '');
+}
+function setQuery(v) { query = v.trim(); $('sb').classList.toggle('has', v.length > 0); if (query) { renderNav(); renderSearch(); playCards(); } else { renderNav(); renderPage(true); } }
+/* From a search result to the setting itself: its page and tab slide in, and it lights up. */
+const titleOf = (u) => (u.querySelector('b') || u).textContent.trim().slice(0, 60);
+function jumpTo(found) {
+  const id = found.closest('[data-sec]').dataset.sec, shelf = found.closest('[data-shelf]'), title = titleOf(found);
+  if (shelf) sub[id] = shelf.dataset.shelf;
+  go(id);
+  const page = $('page').querySelector('.sec');
+  if (page) page.classList.add('jump');
+  setTimeout(() => {
+    const there = [...$('page').querySelectorAll('.u')].find((u) => titleOf(u) === title);
+    if (!there) return;
+    there.scrollIntoView({ behavior: S.settings.animations === false ? 'auto' : 'smooth', block: 'center' });
+    there.classList.add('flash');
+  }, 80);
+}
+function renderNav() {
+  $('nav').innerHTML = '<div class="brand"><img src="/logo.png">Settings</div>' + SECTIONS.filter(([id]) => shown(id)).map(([id, n, i]) => '<a data-nav="' + id + '" href="#' + id + '" title="' + n + '\n' + linkOf(id) + '" class="' + (id === cur && !query ? 'on' : '') + (id === 'gaming' && !(S && S.gaming) ? ' dim' : '') + '">' + i + n + '</a>').join('');
+}
+function renderPage(anim) {
+  if (!S) return;
+  if (query) { renderSearch(); playCards(); return; }
+  const y = document.scrollingElement.scrollTop;
+  $('page').innerHTML = '<div class="sec' + (anim ? ' in"' : '" style="animation:none"') + '>' + PAGES[cur]() + RIGHTS + '</div>';
+  const editor = $('le');
+  if (editor) ThorenLayoutEditor.mount(editor, S, { post, reload: () => load(false) });
+  document.scrollingElement.scrollTop = anim ? 0 : y;
+  $('restart').className = 'banner' + (S.restartNeeded ? ' show' : '');
+  playCards();
+}
+// Leaving the layout editor with changes not applied asks first.
+const onEditor = () => cur === 'appearance' && sub.appearance === 'design' && !query;
+const leaveEditor = (then) => (onEditor() && window.ThorenLayoutEditor ? ThorenLayoutEditor.guard(then) : then());
+function go(id) {
+  if (id === 'appearance' || id === 'appearance/design') return goNow(id); // the designer stays
+  leaveEditor(() => goNow(id));
+}
+function goNow(id) { id = readPlace(id); if (!TABS[id] && !SECTIONS.some((s) => s[0] === id)) id = 'start'; if (id !== 'passwords' && PW && !PW.locked) { post({ cmd: 'pw-lock' }); PW = null; SHOWN = {}; } cur = id; query = ''; $('q').value = ''; $('sb').classList.remove('has'); history.replaceState(null, '', '#' + id + (TABS[id] ? '/' + sub[id] : '')); renderNav(); renderPage(true); ask(); }
+async function load(anim) {
+  try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
+  renderNav(); renderPage(anim);
+  if ((cur === 'passwords' && !PW) || (cur === 'extensions' && !EXT)) ask();
+}
+const setv = (key, value) => { S.settings[key] = value; post({ cmd: 'set', key, value, at: Math.round(document.scrollingElement.scrollTop) }); };
+let lastInput = 0;
+/* Pressing the grayed Gaming section asks whether to turn gaming mode on. */
+const askGaming = (show) => { $('ask').classList.toggle('show', show && !!S && !S.gaming); if (show) $('askYes').focus(); };
+$('askNo').onclick = () => askGaming(false);
+$('askYes').onclick = () => { askGaming(false); post({ cmd: 'gaming-on' }); setTimeout(() => load(false), 300); };
+$('ask').addEventListener('click', (e) => { if (e.target === $('ask')) askGaming(false); });
+// The middle button opens a section in a tab of its own.
+document.addEventListener('auxclick', (e) => {
+  const a = e.target.closest && e.target.closest('[data-nav]');
+  if (a && e.button === 1) { e.preventDefault(); post({ cmd: 'open-section', part: a.dataset.nav }); }
+});
+// A theme card is pressed with Enter or Space too.
+document.addEventListener('keydown', (e) => {
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.classList && e.target.classList.contains('th')) { e.preventDefault(); e.target.click(); }
+  // Enter in the Safe Browsing key box saves it.
+  if (e.key === 'Enter' && e.target.id === 'sbKey' && e.isTrusted) { e.preventDefault(); post({ cmd: 'sb-key', key: e.target.value }); setTimeout(() => load(false), 300); }
+});
+// The see-through slider changes the window as it is dragged.
+// Dragged sliders change only the window's look, at once; the value is saved when let go.
+const GLASS_SLIDERS = { seeThrough: 'glass_level', tintBy: 'glass_tint' };
+document.addEventListener('input', (e) => {
+  const key = GLASS_SLIDERS[e.target.id];
+  if (!key) return;
+  $(e.target.id + 'Out').textContent = e.target.value + '%';
+  S.settings[key] = +e.target.value;
+  ThorenLive(post, key, +e.target.value);
+});
+document.addEventListener('change', (e) => { if (GLASS_SLIDERS[e.target.id]) post({ cmd: 'settings-saved' }); });
+document.addEventListener('change', (e) => {
+  const c = e.target.dataset && e.target.dataset.colour;
+  if (c) { setv(c, e.target.value); setTimeout(() => load(false), 150); }
+});
+document.addEventListener('click', (e) => {
+  const q = (s) => e.target.closest(s); let el;
+  if (q('#ask')) return;
+  if (query) {
+    // A click on a result, or on "Open section", goes there. Switches and buttons still work in place.
+    const link = q('[data-sec] a[data-go]');
+    const found = link ? link.closest('[data-sec]').querySelector('.u') : !q('button, input, select, label, a, .th, .swatch, .sw, .seg, .chip') && q('[data-sec] .u');
+    if (found) { jumpTo(found); return; }
+  }
+  if ((el = q('[data-sub]'))) {
+    const to = el.dataset.sub, show = () => { sub[cur] = to; history.replaceState(null, '', hashOf()); renderPage(true); };
+    if (to === sub[cur]) show(); else leaveEditor(show);
+    return;
+  }
+  if ((el = q('[data-pw="pw-hide"]'))) { delete SHOWN[el.dataset.origin + '\n' + el.dataset.user]; renderPage(false); }
+  else if ((el = q('[data-pw], [data-ext]'))) { if (e.isTrusted) post({ cmd: el.dataset.pw || el.dataset.ext, origin: el.dataset.origin, user: el.dataset.user, id: el.dataset.id, link: el.dataset.pw === 'ext-store' ? (document.getElementById('extLink') || {}).value || '' : undefined }); }
+  else if ((el = q('[data-perm]'))) { if (e.isTrusted) post({ cmd: el.dataset.perm, origin: el.dataset.origin, kind: +el.dataset.kind }); }
+  else if ((el = q('[data-fix]'))) {
+    // The password lock waits for Windows Hello, so it is not shown as on before the answer.
+    for (const k of el.dataset.fix.split(',')) {
+      if (k === 'password_lock') { if (e.isTrusted) post({ cmd: 'set', key: k, value: true }); }
+      else setv(k, true);
+    }
+    renderPage(false);
+  }
+  else if ((el = q('[data-ai]'))) {
+    const key = S.settings.ai_block ? 'ai_allowed' : 'ai_off', id = el.dataset.ai, list = (S.settings[key] || '').split(',').filter(Boolean);
+    setv(key, (list.includes(id) ? list.filter((f) => f !== id) : list.concat(id)).join(','));
+    renderPage(false); setTimeout(() => load(false), 250);
+  }
+  else if ((el = q('[data-clear]'))) { setv(el.dataset.clear, ''); renderPage(false); }
+  else if ((el = q('[data-look]'))) { post({ cmd: el.dataset.look, name: el.dataset.name }); setTimeout(() => load(false), 300); }
+  else if (q('[data-act="look-save-now"]')) { post({ cmd: 'look-save', name: $('lookName').value }); setTimeout(() => load(false), 300); }
+  else if (q('[data-act="sb-save"]')) { if (e.isTrusted) { post({ cmd: 'sb-key', key: $('sbKey').value }); setTimeout(() => load(false), 300); } }
+  else if ((el = q('[data-level]'))) {
+    // Mark the one pressed at once; the switches below are redrawn when the browser has set them.
+    for (const c of document.querySelectorAll('[data-level]')) { const on = c === el; c.classList.toggle('on', on); c.setAttribute('aria-pressed', on); c.querySelector('em').textContent = on ? 'In use' : 'Use this'; }
+    post({ cmd: 'level-set', level: el.dataset.level }); setTimeout(() => load(false), 400);
+  }
+  else if ((el = q('[data-cert]'))) post({ cmd: 'site-cert', tab: +el.dataset.cert });
+  else if ((el = q('[data-allow]'))) { post({ cmd: 'allow-remove', kind: el.dataset.allow, host: el.dataset.host }); setTimeout(() => load(false), 250); }
+  else if ((el = q('[data-noalways]'))) { setv('translate_always', S.settings.translate_always.split(',').filter((c) => c !== el.dataset.noalways).join(',')); renderPage(false); }
+  else if ((el = q('[data-nav]'))) {
+    e.preventDefault();
+    // Ctrl or Shift opens it in a tab of its own, as with any link.
+    if (e.ctrlKey || e.shiftKey || e.metaKey) post({ cmd: 'open-section', part: el.dataset.nav });
+    else { go(el.dataset.nav); if (el.dataset.nav === 'gaming') askGaming(true); }
+  }
+  else if (q('[data-askgx], .card.locked')) askGaming(true);
+  else if ((el = q('[data-go]'))) go(el.dataset.go);
+  else if ((el = q('[data-sw="password_lock"]'))) { if (e.isTrusted) post({ cmd: 'set', key: 'password_lock', value: !S.settings.password_lock }); }
+  else if ((el = q('[data-sw]'))) { const k = el.dataset.sw; setv(k, !S.settings[k]); el.classList.toggle('on'); if (['hardware_accel', 'smooth_scroll', 'webrtc_protect', 'force_dark_sites', 'autoplay_block', 'disable_webgl', 'extensions_on', 'vertical_tabs', 'vertical_right', 'glass_blur', 'glass', 'glass_scene', 'glass_solid_away'].includes(k)) setTimeout(() => load(false), 250); if (k === 'leak_check' || k === 'discord_presence') renderPage(false); if (k.startsWith('discord_')) setTimeout(() => load(false), 1500); if (k === 'ai_block') { renderPage(false); setTimeout(() => load(false), 250); } if (k === 'password_health') setTimeout(ask, 250); if (/^show_(home|.*_btn)$/.test(k)) renderPage(false); }
+  else if ((el = q('[data-gxapp]'))) { if (S.gaming) { el.classList.toggle('on'); post({ cmd: 'gx-app', id: el.dataset.gxapp }); } }
+  else if ((el = q('[data-layout]'))) { post({ cmd: 'layout-apply', name: el.dataset.layout }); setTimeout(() => load(false), 250); }
+  else if ((el = q('[data-side-layout]'))) {
+    setv('side_style', el.dataset.sideLayout);
+    if (!S.settings.side_on) setv('side_on', true);
+    renderPage(false);
+  }
+  else if ((el = q('[data-home-layout]'))) {
+    setv('home_layout', el.dataset.homeLayout);
+    // The dashboard is its widgets, so they are opened with it.
+    if (el.dataset.homeLayout === 'dashboard') setv('newtab_widgets', true);
+    renderPage(false);
+  }
+  else if ((el = q('[data-thfilter]'))) { themeFilter = el.dataset.thfilter; renderPage(false); }
+  else if ((el = q('[data-theme-add]'))) {
+    const id = el.dataset.themeAdd;
+    setv('themes_added', [...addedThemes().filter((x) => x !== id), id].join(','));
+    useTheme(id);
+  }
+  else if ((el = q('[data-theme-remove]'))) {
+    const id = el.dataset.themeRemove, t = (S.themeShop || []).find((x) => x.id === id);
+    setv('themes_added', addedThemes().filter((x) => x !== id).join(','));
+    // The one in use goes back to the Thoren look it replaced.
+    if (S.settings.theme === id) { setv('theme', 'graphite'); setv('accent', '#f5a524'); if (t && t.scene && S.settings.newtab_background === t.scene) setv('newtab_background', 'live-night'); setTimeout(() => load(false), 120); }
+    else renderPage(false);
+  }
+  else if ((el = q('[data-theme]'))) useTheme(el.dataset.theme);
+  else if ((el = q('[data-accent]'))) { setv('accent', el.dataset.accent); setTimeout(() => load(false), 120); }
+  else if ((el = q('[data-reset]'))) { const k = el.dataset.reset; setv(k, DEFAULTS[k]); post({ cmd: 'settings-saved' }); renderPage(false); }
+  else if ((el = q('[data-snapgo]'))) { const input = el.closest('.snap').querySelector('input'), d = SNAPS[input.dataset.sn]; input.value = el.dataset.snapgo; paintSnap(input); d.set(d.stops()[+input.value][0]); post({ cmd: 'settings-saved' }); renderPage(false); }
+  else if ((el = q('[data-seg]'))) {
+    if (el.dataset.seg.startsWith('gx_') && !S.gaming) return;
+    // "My picture" without a picture yet opens the file chooser first.
+    if (el.dataset.v === 'image' && !S.wallpaper) { post({ cmd: 'bg-choose' }); setTimeout(() => load(false), 300); }
+    else { setv(el.dataset.seg, el.dataset.v); renderPage(false); if (el.dataset.seg === 'secure_dns') setTimeout(() => load(false), 250); }
+  }
+  else if ((el = q('[data-engine]'))) { setv('search', el.dataset.engine); renderPage(false); setTimeout(() => load(false), 200); }
+  else if ((el = q('[data-import]'))) post({ cmd: 'import-bookmarks', browser: el.dataset.import });
+  else if ((el = q('[data-rmbm]'))) { post({ cmd: 'remove-bookmark', url: el.dataset.rmbm }); S.settings.bookmarks = S.settings.bookmarks.filter((b) => b.url !== el.dataset.rmbm); renderPage(false); }
+  else if ((el = q('[data-rmredir]'))) { const h = el.dataset.rmredir, keep = (x) => x !== h; post({ cmd: 'remove-redirect-site', host: h }); S.settings.redirect_block = S.settings.redirect_block.filter(keep); S.settings.redirect_allow = S.settings.redirect_allow.filter(keep); renderPage(false); }
+  else if ((el = q('[data-dlforget]'))) { post({ cmd: 'dl-forget', site: el.dataset.dlforget }); S.downloadSites = S.downloadSites.filter((d) => d.site !== el.dataset.dlforget); renderPage(false); }
+  else if ((el = q('[data-rmads]'))) { post({ cmd: 'remove-ads-site', host: el.dataset.rmads }); S.settings.ads_ok = (S.settings.ads_ok || []).filter((h) => h !== el.dataset.rmads); renderPage(false); }
+  else if ((el = q('[data-rmsite]'))) { post({ cmd: 'remove-shield-site', host: el.dataset.rmsite }); S.settings.shields_off = S.settings.shields_off.filter((h) => h !== el.dataset.rmsite); renderPage(false); }
+  else if ((el = q('[data-open]'))) post({ cmd: 'open', url: el.dataset.open });
+  else if (q('[data-zoomreset]')) { setv('default_zoom', 100); renderPage(false); }
+  else if ((el = q('[data-act]'))) { post({ cmd: el.dataset.act }); setTimeout(() => load(false), 300); }
+});
+/* Hold-to-confirm buttons (Reset settings): three seconds, released early means nothing happens. */
+(() => {
+  const HOLD = 3000; let on = null;
+  const stop = (done) => { if (!on) return; cancelAnimationFrame(on.raf); const b = on.b; on = null; if (!done) { b.classList.remove('done'); b.firstElementChild.style.transition = 'width .25s'; b.firstElementChild.style.width = '0'; b.lastElementChild.textContent = 'Hold to reset'; } };
+  const tick = () => {
+    if (!on) return;
+    const p = Math.min(1, (performance.now() - on.t0) / HOLD), b = on.b;
+    b.firstElementChild.style.transition = 'none'; b.firstElementChild.style.width = (p * 100) + '%';
+    b.lastElementChild.textContent = p < 1 ? 'Keep holding… ' + Math.ceil((1 - p) * 3) : 'Resetting…';
+    if (p >= 1) { b.classList.add('done'); const act = b.dataset.hold; stop(true); post({ cmd: act }); setTimeout(() => load(false), 300); return; }
+    on.raf = requestAnimationFrame(tick);
+  };
+  const begin = (b) => { if (on) return; on = { b, t0: performance.now(), raf: 0 }; on.raf = requestAnimationFrame(tick); };
+  document.addEventListener('pointerdown', (e) => { const b = e.target.closest('.hold'); if (b && e.isTrusted && e.button === 0) begin(b); });
+  for (const ev of ['pointerup', 'pointercancel', 'blur']) addEventListener(ev, () => stop(false), true);
+  // Leaving the button itself (not moving over its own parts) also ends the hold.
+  document.addEventListener('pointerout', (e) => { if (on && !on.b.contains(e.relatedTarget)) stop(false); });
+  document.addEventListener('keydown', (e) => { const b = e.target.closest && e.target.closest('.hold'); if (b && (e.key === ' ' || e.key === 'Enter') && !e.repeat && e.isTrusted) begin(b); });
+  document.addEventListener('keyup', (e) => { if (e.key === ' ' || e.key === 'Enter') stop(false); });
+})();
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset.sn) paintSnap(t);
+  else if (t.dataset.rg) {
+    const unit = ['tab_width', 'drawer_width', 'vertical_width', 'corner_radius'].includes(t.dataset.rg) ? ' px' : t.dataset.rg === 'default_zoom' || t.dataset.rg === 'newtab_dim' ? '%' : '';
+    $('v_' + t.dataset.rg).textContent = t.value + unit;
+    t.style.setProperty('--fill', ((t.value - t.min) / (t.max - t.min) * 100) + '%');
+    const back = t.parentNode.querySelector('.rst'); if (back) back.disabled = +t.value === DEFAULTS[t.dataset.rg];
+    S.settings[t.dataset.rg] = +t.value;
+    const now = Date.now(); if (now - lastInput > 60) { lastInput = now; post({ cmd: 'set', key: t.dataset.rg, value: +t.value }); }
+  } else if (t.id === 'accentPick') { setv('accent', t.value); }
+  else if (t.id === 'customSearch') setv('custom_search', t.value);
+  else if (t.id === 'homePage') setv('home_page', t.value);
+  else if (t.id === 'dlDir') setv('download_dir', t.value);
+  else if (t.id === 'proxyServer') setv('proxy_server', t.value.trim());
+});
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.sel) setv(t.dataset.sel, t.value);
+  else if (t.dataset.sn) { const d = SNAPS[t.dataset.sn]; d.set(d.stops()[+t.value][0]); post({ cmd: 'settings-saved' }); renderPage(false); }
+  else if (t.dataset.rg) { post({ cmd: 'set', key: t.dataset.rg, value: +t.value }); post({ cmd: 'settings-saved' }); }
+  else if (['customSearch', 'homePage', 'dlDir', 'accentPick'].includes(t.id)) { post({ cmd: 'settings-saved' }); setTimeout(() => load(false), 150); }
+});
+$('restartBtn').onclick = () => post({ cmd: 'restart' });
+$('q').addEventListener('input', (e) => setQuery(e.target.value));
+$('qx').onclick = () => { $('q').value = ''; setQuery(''); $('q').focus(); };
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && $('ask').classList.contains('show')) askGaming(false);
+  else if (e.key === 'Escape' && query) { $('q').value = ''; setQuery(''); }
+  else if (e.key === '/' && document.activeElement.tagName !== 'INPUT') { e.preventDefault(); $('q').focus(); $('q').select(); }
+});
+window.toast = (m) => { const t = $('toast'); t.textContent = m; t.classList.add('show'); clearTimeout(window.__tt); window.__tt = setTimeout(() => t.classList.remove('show'), 2600); setTimeout(() => load(false), 150); };
+/* Gaming mode went on or off, or its apps changed elsewhere. Not while you are typing. */
+window.__refresh = () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') load(false); };
+window.addEventListener('hashchange', () => go(location.hash.slice(1)));
+window.addEventListener('focus', () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') load(false); });
+const h0 = location.hash.slice(1), at = readPlace(h0);
+cur = SECTIONS.some((s) => s[0] === at) ? at : 'start';
+load(true).then(() => { if (h0.startsWith('q=')) { const v = decodeURIComponent(h0.slice(2)); $('q').value = v; setQuery(v); } });
+</script>
+<script>
+// In see-through mode the page fades away where it slides under the search bar (--cut says where).
+addEventListener('scroll', () => { const page = document.getElementById('page'), cut = document.getElementById('sb').getBoundingClientRect().bottom - page.getBoundingClientRect().top; page.style.setProperty('--cut', cut + 'px'); page.classList.toggle('under', cut > -6); }, { capture: true, passive: true });
+</script>
+<script src="legal.js"></script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('.sw, .swc');</script>
+</body></html>

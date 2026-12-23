@@ -1,0 +1,2132 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>New tab</title>
+<link rel="stylesheet" href="/common.css"><link rel="stylesheet" href="/theme.css" id="themecss">
+<link rel="stylesheet" href="/widgets.css">
+<link rel="stylesheet" href="/companion.css">
+<style>
+html, body { overflow: auto; user-select: none; }
+html { background: var(--bg); }
+body { min-height: 100%; display: flex; flex-direction: column; align-items: center; background: transparent; transition: background-color .3s ease; }
+/* The background sits behind everything and stays put while the page scrolls. */
+#scene { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; transition: opacity .35s ease; }
+#scene svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 100%; stroke: none; }
+#scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#scene img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#dim { position: absolute; inset: 0; background: #000; opacity: 0; }
+body.bg-aurora #scene { background:
+  radial-gradient(60% 45% at 18% 8%, color-mix(in srgb, var(--accent) 38%, transparent), transparent 70%),
+  radial-gradient(45% 40% at 82% 18%, #19c98f2e, transparent 70%),
+  radial-gradient(55% 50% at 62% 105%, #8b6cff40, transparent 70%),
+  radial-gradient(40% 35% at 0% 90%, color-mix(in srgb, var(--accent-2) 28%, transparent), transparent 70%); }
+body.bg-grid #scene { background: linear-gradient(var(--line-soft) 1px, transparent 1px) 0 0 / 44px 44px, linear-gradient(90deg, var(--line-soft) 1px, transparent 1px) 0 0 / 44px 44px; }
+body.bg-mountains #scene { background: linear-gradient(#0b1030, #2b2a66 45%, #7a4f86 68%, #e08a6d 82%, #1a1430 100%); }
+body.bg-space #scene { background: radial-gradient(50% 40% at 75% 25%, #5b3fd655, transparent 70%), radial-gradient(45% 45% at 15% 75%, #0f7fa855, transparent 70%), #04050d; }
+body.bg-sunset #scene { background: linear-gradient(#1d1446, #7b2a6b 38%, #e4575a 58%, #ffb25e 66%, #2b1b4a 66.2%, #0d0a22 100%); }
+/* Scenes and pictures are dark, so the page uses light text on glass whatever the theme. */
+body.scenic { --text: #f3f5fc; --sub: #d6dcee; --muted: #aab3cd; --panel: #10152acc; --raised: #1a2140e6; --hover: #2a335799; --line: #ffffff26; --line-soft: #ffffff17; --field: #0a0e1ccc; color: var(--text); color-scheme: dark; }
+body.scenic .clock, body.scenic .brand, body.scenic .tile span { text-shadow: 0 1px 8px #000c; }
+body.scenic form, body.scenic .stat { backdrop-filter: blur(14px); }
+/* Animated scenes. Only position and opacity move, so the graphics card does the work cheaply. */
+body.bg-live-lights #scene { background: linear-gradient(#030818, #07162b 60%, #0a1f2c); }
+body.bg-live-stars #scene { background: radial-gradient(55% 45% at 70% 20%, #4b34b844, transparent 70%), radial-gradient(45% 45% at 10% 80%, #0f7fa83a, transparent 70%), #04050f; }
+body.bg-live-waves #scene { background: linear-gradient(#0a1533, #27508a 55%, #6f9cc8 68%, #11416b); }
+body.bg-live-snow #scene { background: linear-gradient(#0d1836, #2c4270 60%, #7f98bf); }
+body.bg-live-flies #scene { background: linear-gradient(#050d1c, #0b2430 55%, #11302a); }
+/* Blurring what is behind a moving picture would redraw the blur every frame. */
+body.live form, body.live .stat { backdrop-filter: none; }
+#scene .layer { position: absolute; inset: 0; }
+.ribbon { position: absolute; left: -25%; width: 150%; height: 62%; border-radius: 50%; will-change: transform; }
+.r1 { top: -18%; background: radial-gradient(closest-side, #1fe0a099, transparent); animation: r1 13s ease-in-out infinite alternate; }
+.r2 { top: 2%; background: radial-gradient(closest-side, #3d7bff88, transparent); animation: r2 17s ease-in-out infinite alternate; }
+.r3 { top: -10%; height: 48%; background: radial-gradient(closest-side, #a46cff88, transparent); animation: r3 21s ease-in-out infinite alternate; }
+@keyframes r1 { from { transform: translateX(-16%) scale(1, .8) rotate(-6deg); } to { transform: translateX(18%) scale(1.15, 1.15) rotate(5deg); } }
+@keyframes r2 { from { transform: translateX(20%) scale(1.1, 1) rotate(7deg); } to { transform: translateX(-18%) scale(.9, 1.3) rotate(-4deg); } }
+@keyframes r3 { from { transform: translate(4%, 12%) scale(.8, 1); } to { transform: translate(-8%, -6%) scale(1.3, .85); } }
+.twinkle { animation: twinkle 3.2s ease-in-out infinite alternate; }
+@keyframes twinkle { from { opacity: .25; } to { opacity: 1; } }
+.shoot { position: absolute; width: 170px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #fff); opacity: 0; animation: shoot 7s linear infinite; }
+@keyframes shoot { 0% { transform: translate(0, 0) rotate(24deg); opacity: 0; } 3% { opacity: .95; } 14% { transform: translate(46vw, 20vw) rotate(24deg); opacity: 0; } 100% { transform: translate(46vw, 20vw) rotate(24deg); opacity: 0; } }
+.wave { position: absolute; left: 0; bottom: 0; width: 200%; will-change: transform; animation: wave 12s linear infinite; }
+#scene .wave svg { position: static; display: block; width: 100%; height: 100%; }
+@keyframes wave { to { transform: translateX(-50%); } }
+.snow { position: absolute; left: 0; top: -100%; width: 100%; height: 200%; will-change: transform; animation: snow 14s linear infinite; }
+.snow b { position: absolute; border-radius: 50%; background: #fff; }
+@keyframes snow { to { transform: translateY(50%); } }
+.fly { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff2a8; box-shadow: 0 0 12px 4px #ffd84d88; animation: wander 12s ease-in-out infinite alternate, glow 2.6s ease-in-out infinite alternate; }
+@keyframes wander { from { transform: translate(0, 0); } 50% { transform: translate(34px, -46px); } to { transform: translate(-28px, -12px); } }
+@keyframes glow { from { opacity: .12; } to { opacity: 1; } }
+/* Night sky, the background Thoren starts with. */
+body.bg-live-night #scene { background: linear-gradient(#030512 0%, #071030 40%, #122254 68%, #2a3d73 86%, #0a1226 100%); }
+.milky { position: absolute; left: -20%; width: 140%; top: 6%; height: 36%; transform: rotate(-17deg); background: radial-gradient(closest-side, #9aa6ff1c, #6f7ce00e 55%, transparent); }
+.soft { animation-name: soft; }
+@keyframes soft { from { opacity: .55; } to { opacity: 1; } }
+/* Gaming backgrounds. Neon grid: a planet coming up behind a floor that rolls towards you. */
+body.bg-gx-grid #scene { background: radial-gradient(55% 26% at 50% 68%, #ff2e8a2b, transparent 70%), linear-gradient(#03040d 0%, #090a22 38%, #170f3a 58%, #31124a 68%, #07060f 68.1%, #04040a 100%); }
+.planetbox { position: absolute; left: 0; right: 0; top: 0; bottom: 32vh; overflow: hidden; }
+.planet { position: absolute; left: 50%; bottom: -33vh; width: 50vh; height: 50vh; margin-left: -25vh; box-sizing: border-box; border-radius: 50%; border-top: 2px solid #8feaff;
+  background: radial-gradient(circle at 50% 0%, #3b1f6e, #120c2c 34%, #07060f 62%); box-shadow: 0 -10px 46px -6px #22d8ff55; }
+.peaks { position: absolute; left: 0; right: 0; bottom: 32vh; height: 22vh; }
+#scene .peaks svg { position: static; display: block; }
+.horizon { position: absolute; left: 0; right: 0; bottom: 32vh; height: 1px; background: linear-gradient(90deg, #22e5ff55, #ff6fb4, #22e5ff55); box-shadow: 0 0 14px 1px #ff3d9a88; }
+.floor { position: absolute; left: 0; right: 0; bottom: 0; height: 32vh; overflow: hidden; -webkit-mask: linear-gradient(#0000 0, #000 45%); }
+#scene .floor svg { display: block; }
+.floor i { position: absolute; left: 0; right: 0; top: 0; height: 1.5px; background: #ff4fa8; will-change: transform; animation: nearer 6s linear infinite; }
+/* Evenly spaced on the ground, so on screen each line speeds up as it gets closer. */
+@keyframes nearer { 0% { transform: translateY(1vh); opacity: 0; } 20% { transform: translateY(2.46vh); opacity: .35; } 40% { transform: translateY(3.2vh); opacity: .5; } 60% { transform: translateY(4.6vh); opacity: .65; } 80% { transform: translateY(8vh); opacity: .8; } 90% { transform: translateY(13vh); } 100% { transform: translateY(32vh); opacity: .9; } }
+body.bg-gx-city #scene { background: radial-gradient(70% 45% at 50% 78%, #ff2d9555, transparent 70%), linear-gradient(#050818, #101a44 50%, #3a1d66 78%, #12081f); }
+.car { position: absolute; height: 2px; width: 120px; border-radius: 2px; animation: car 7s linear infinite; }
+@keyframes car { from { transform: translateX(-140px); } to { transform: translateX(calc(100vw + 140px)); } }
+body.bg-gx-rain #scene { background: linear-gradient(#010a07, #02140d 60%, #010806); }
+.code { position: absolute; top: 0; width: 18px; font: 600 15px/18px Consolas, monospace; text-align: center; white-space: pre; background: linear-gradient(transparent, #19ff9c55 40%, #19ff9c 92%, #eafff4 98%); -webkit-background-clip: text; background-clip: text; color: transparent; will-change: transform; animation: code 8s linear infinite; }
+@keyframes code { from { transform: translateY(-100%); } to { transform: translateY(100vh); } }
+body.bg-gx-warp #scene { background: radial-gradient(35% 35% at 50% 50%, #2447b566, transparent 70%), radial-gradient(60% 60% at 50% 50%, #2a136055, transparent 75%), #02030a; }
+.ray { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ray b { position: absolute; left: 0; top: -1px; height: 2px; width: 90px; border-radius: 2px; transform-origin: 0 50%; animation: warp 2s cubic-bezier(.5, 0, 1, .6) infinite; }
+@keyframes warp { 0% { transform: translateX(6vmax) scaleX(.1); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateX(75vmax) scaleX(2.2); opacity: .9; } }
+body.bg-gx-hex #scene { background: radial-gradient(60% 60% at 50% 42%, #10305e, transparent 75%), #050912; }
+.pulse { animation: pulse 4s ease-in-out infinite alternate; }
+/* Keeps the middle, where the clock and search box are, calm. */
+.clear { -webkit-mask: radial-gradient(48% 60% at 50% 36%, #0000 45%, #000 100%); }
+@keyframes pulse { from { opacity: .08; } to { opacity: .9; } }
+body.bg-gx-embers #scene, body.bg-live-embers #scene { background: radial-gradient(80% 55% at 50% 108%, #ff5a1f77, transparent 70%), linear-gradient(#0c0405, #1c0708 65%, #3a0f0a); }
+.rise { position: absolute; left: 0; top: 0; width: 100%; height: 200%; will-change: transform; animation: rise 14s linear infinite; }
+.rise b { position: absolute; border-radius: 50%; background: #ffb347; box-shadow: 0 0 8px 2px #ff5a1fcc; }
+@keyframes rise { to { transform: translateY(-50%); } }
+body.bg-gx-rgb #scene { background: #07060f; }
+.blob { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; will-change: transform; animation: drift 14s ease-in-out infinite alternate; }
+@keyframes drift { from { transform: translate(-8vmax, -6vmax) scale(.85); } to { transform: translate(12vmax, 9vmax) scale(1.15); } }
+.slats { position: absolute; inset: 0; background: repeating-linear-gradient(115deg, transparent 0 34px, #ffffff08 34px 36px); }
+body.bg-gx-arcade #scene { background: linear-gradient(#0d0b2b 0 30%, #1a1450 30% 52%, #2f1f6e 52% 68%, #52298a 68% 80%, #12102c 80%); }
+body.bg-gx-vortex #scene { background: radial-gradient(70% 58% at 50% 70%, #1c0b3d, transparent 72%), radial-gradient(34% 26% at 50% 70%, #3a1406aa, transparent 72%), #02010a; }
+/* A black hole with its accretion disk: the disk is tilted, the side turning towards you is brighter, the
+   light from its far side bends over the top, and its near side passes in front of the black circle. */
+.hole { position: absolute; left: 50%; top: 68%; width: 0; height: 0; }
+.halo { position: absolute; width: 90vmin; height: 90vmin; left: -45vmin; top: -45vmin; border-radius: 50%; background: radial-gradient(closest-side, #ffa24a38, #ff6a2a14 45%, transparent 72%); }
+/* The ring of bent light around the shadow: the far side of the disk seen over the top and under the bottom. */
+.lens { position: absolute; width: 25.5vmin; height: 25.5vmin; left: -12.75vmin; top: -12.75vmin; border-radius: 50%; background: conic-gradient(#ffe9c6, #5c2410 70deg, #3a160a 150deg, #a8501e 215deg, #fff3de 290deg, #ffe9c6); -webkit-mask: radial-gradient(closest-side, #0000 90%, #000 94%, #000 96.5%, #0000 100%); filter: blur(.12vmin) drop-shadow(0 0 1vmin #ff8a2e88); }
+/* The disk is seen almost edge-on. Its left side turns towards you, so it is brighter. */
+.tilt { position: absolute; width: 96vmin; height: 96vmin; left: -48vmin; top: -48vmin; transform: rotate(-7deg) scaleY(.15); }
+.tilt.front { clip-path: inset(50% 0 0 0); }
+.disk, .dop { position: absolute; inset: 0; border-radius: 50%; -webkit-mask: radial-gradient(closest-side, #0000 20%, #000 23.5%, #000 46%, #0000 100%); }
+.disk { background: radial-gradient(closest-side, #fff 22%, #fff3dc 25%, #ffc576 31%, #f08a3c 40%, #b8481c 54%, #5a1c0c 72%, #1c0806 90%, #0000); }
+.disk::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: repeating-conic-gradient(#fff0 0 4deg, #0005 4deg 6deg, #fff0 6deg 11deg, #ffffff24 11deg 12deg); will-change: transform; animation: spin 11s linear infinite; }
+.dop { background: linear-gradient(90deg, #fff2 0%, #0000 40%, #000b 100%); }
+.core { position: absolute; width: 20vmin; height: 20vmin; left: -10vmin; top: -10vmin; border-radius: 50%; background: #000; box-shadow: 0 0 0 .3vmin #ffe9c8d0, 0 0 2.6vmin .5vmin #ff8a2e80, inset 0 0 3vmin #000; }
+body.bg-gx-aliens #scene { background: radial-gradient(70% 45% at 50% 100%, #14406b, transparent 70%), #04050f; }
+.march { animation: march 4s linear infinite alternate; }
+@keyframes march { from { transform: translateX(-4%); } to { transform: translateX(4%); } }
+.laser { position: absolute; left: 50%; bottom: 8%; width: 4px; height: 22px; margin-left: -2px; background: #ffd45c; box-shadow: 0 0 10px #ffd45c; animation: laser 1.6s linear infinite; }
+@keyframes laser { from { transform: translateY(0); opacity: 1; } 70% { opacity: 1; } to { transform: translateY(-32vh); opacity: 0; } }
+body.bg-gx-circuit #scene { background: radial-gradient(60% 60% at 50% 45%, #06342c, transparent 75%), #03100d; }
+body.bg-gx-meteor #scene { background: radial-gradient(60% 50% at 85% 100%, #5a1d3a, transparent 70%), linear-gradient(#05040f, #150a26 70%, #2a0f22); }
+.meteor { position: absolute; width: 190px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, #ff8a3d, #fff4d6); opacity: 0; animation: meteor 4s linear infinite; }
+@keyframes meteor { 0% { transform: translate(0, 0) rotate(35deg); opacity: 0; } 6% { opacity: 1; } 45% { opacity: .9; } 60% { transform: translate(60vw, 42vw) rotate(35deg); opacity: 0; } 100% { transform: translate(60vw, 42vw) rotate(35deg); opacity: 0; } }
+body.bg-live-petals #scene { background: linear-gradient(#241437, #5c2a55 55%, #b25a7c 82%, #3a1a38); }
+.petals b { border-radius: 70% 0 70% 0; background: linear-gradient(135deg, #ffe3ef, #ff8fbe); }
+body.bg-live-bubbles #scene { background: repeating-linear-gradient(104deg, #0000 0 90px, #9fe8ff0d 90px 170px, #0000 170px 260px), linear-gradient(#0d5f8c, #08325c 45%, #031428); }
+.bubbles b { background: radial-gradient(circle at 32% 30%, #ffffffcc, #9fdcff22 40%, #9fdcff0a); border: 1px solid #bfeaff88; box-shadow: none; }
+body.bg-live-rain #scene { background: linear-gradient(#0a0f1c, #17223a 55%, #2b3550); }
+.drops b { width: 1.5px !important; border-radius: 1px; background: linear-gradient(#0000, #cfe0ff); }
+/* Living scenes: the sky by the clock, a sunset, clouds and balloons. */
+.clouds { position: absolute; left: 0; width: 200%; will-change: transform; animation: wave 120s linear infinite; }
+#scene .clouds svg { position: static; display: block; width: 100%; height: auto; }
+.balloon { position: absolute; will-change: transform; animation: bob 7s ease-in-out infinite alternate; }
+#scene .balloon svg { position: static; display: block; width: 100%; height: auto; }
+@keyframes bob { from { transform: translate(-10px, -16px); } to { transform: translate(14px, 20px); } }
+.glint { animation: twinkle 2.6s ease-in-out infinite alternate; }
+/* The light theme: dark words, and the same scenes washed into daylight colours. */
+body.daylight.scenic { --text: #161d2e; --sub: #2c3650; --muted: #47516b; --panel: #ffffffd6; --raised: #fffffff2; --hover: #e4e9f3; --line: #0000002b; --line-soft: #00000017; --field: #ffffffe6; color-scheme: light; }
+body.daylight.scenic .clock, body.daylight.scenic .brand, body.daylight.scenic .tile span { text-shadow: 0 1px 2px #ffffffee, 0 0 14px #ffffffcc; }
+body.daylight.scenic .motto { color: var(--text); text-shadow: 0 1px 6px #fff; }
+body.daylight.scenic .brand h1 span { filter: none; }
+body.daylight #dim { background: #fff; }
+body.daylight.scenic:not(.art) #scene { background: linear-gradient(#c6dbf8, #e9f0fc 52%, #fbe8dd); }
+body.daylight.scenic:not(.art) #scene svg, body.daylight.scenic:not(.art) .ribbon { opacity: .42; }
+body.daylight.scenic:not(.art) .layer, body.daylight.scenic:not(.art) .shoot, body.daylight.scenic:not(.art) .milky { display: none; }
+body.daylight.scenic:not(.art) .snow b { background: #8ea6d6; }
+body.daylight.scenic:not(.art) .drops b { background: linear-gradient(#0000, #5f7fc0); }
+body.daylight.scenic.bg-live-petals #scene { background: linear-gradient(#f6d7e8, #fbeef4 55%, #f3dce6); }
+body.daylight.scenic.bg-live-waves #scene, body.daylight.scenic.bg-live-bubbles #scene { background: linear-gradient(#cfeaf8, #e8f7fd 55%, #bfe0f0); }
+body.daylight.scenic.bg-live-flies #scene { background: linear-gradient(#cfeedd, #eefaf2 55%, #d6ecd9); }
+body.daylight.scenic.bg-image #scene { background: #fff; }
+body.paused #scene * { animation-play-state: paused !important; }
+@media (prefers-reduced-motion: reduce) { #scene * { animation-play-state: paused !important; } }
+body.private #scene { background: radial-gradient(900px 520px at 15% -10%, #8b6cff33, transparent 60%), radial-gradient(800px 500px at 100% 110%, #5b3fd622, transparent 60%); }
+/* The Tor window: the same page, with Tor's own start screen. */
+body.tor #scene { background: radial-gradient(60% 46% at 50% 21%, #2a1c4b 0%, #1a1230 52%, transparent 100%), radial-gradient(110% 70% at 50% 118%, #07050e 0%, transparent 62%), #120d1f; }
+/* The relays: drawn by torfx (below) on a canvas that sits just above the background and under the page. */
+#torfx { display: none; position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+body.tor #torfx { display: block; }
+body.tor #topbar, body.tor .brand, body.tor .motto, body.tor .tagline, body.tor #tiles, body.tor #tdots, body.tor .stats, body.tor #wtoggle, body.tor #kid, body.tor #clock, body.tor .private-card, body.tor #widgets { display: none !important; }
+#torTop, #torBottom { display: none; width: 100%; }
+body.tor #torTop { display: flex; flex-direction: column; align-items: center; text-align: center; margin-bottom: 26px; }
+body.tor #torBottom { display: block; }
+/* The mark: the wolf slides in, and three rings close around it. While Tor starts, the rings pulse one after another. */
+/* The lockup: the Thoren wolf and an onion (Tor's layers) in a frame each. They come in from the sides, pass
+   through each other, a ring spreads from where they met, and they settle either side of the cross. A press
+   plays it again; the pointer tilts the two marks a little, in opposite ways. */
+/* The lockup is drawn on a canvas (see torMark): the Thoren wolf and the Tor onion, each in a double ring, glide
+   together until the rings overlap, a pulse leaves the overlap, and they part again. */
+.tmark { position: relative; z-index: 0; display: block; width: 300px; height: 104px; margin: 0 0 8px; padding: 0; border: 0; border-radius: 26px; background: none; color: var(--accent); cursor: pointer; }
+.tmark:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.tmark canvas { position: absolute; left: 50%; top: 50%; width: min(400px, 100vw); height: 400px; transform: translate(-50%, -50%); pointer-events: none; z-index: -1; }
+.tmark ~ .tname, .tmark ~ h1, .tmark ~ .tsub, .tmark ~ .tstatus { position: relative; z-index: 1; }
+.tmark ~ .tname { animation: trise .8s ease 1.3s both; }
+.tmark ~ h1 { animation: trise .8s ease 1.42s both; }
+.tmark ~ .tsub { animation: trise .8s ease 1.56s both; }
+.tmark ~ .tstatus { animation: trise .8s ease 1.7s both; }
+@keyframes trise { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .tmark ~ * { animation: none !important; } }
+.tcredit { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: 11px; line-height: 1.5; opacity: .75; }.tname { margin: 0 0 4px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+#torTop h1 { margin: 0; font-size: 34px; font-weight: 650; letter-spacing: -.5px; }
+.tsub { margin: 10px 0 0; max-width: 520px; color: var(--sub); font-size: 14px; line-height: 1.55; }
+.tstatus { width: min(340px, 100%); margin-top: 22px; display: flex; flex-direction: column; gap: 9px; min-height: 40px; }
+.tline { display: flex; align-items: center; justify-content: space-between; gap: 14px; font-size: 13px; line-height: 18px; color: var(--text); }
+.tline .tt { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.tline .tt svg { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tline .tv { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tline.bad .tt { color: var(--red, #f0616d); }
+.tline.bad .tt svg { stroke: currentColor; }
+.tbar { height: 2px; border-radius: 1px; background: var(--line); overflow: hidden; }
+.tbar b { display: block; height: 100%; background: var(--accent); transition: width .4s ease; }
+.tbar.bad b { background: var(--red, #f0616d); }
+.tstatus .tnote { max-width: none; text-align: left; }
+.tstatus .tbtn { align-self: flex-start; margin-top: 4px; }
+.tnote { margin: 0; max-width: 480px; color: var(--sub); font-size: 12.5px; line-height: 1.5; }
+.tconsent { width: min(520px, 100%); padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); text-align: left; }
+.tconsent b { display: block; font-size: 15px; margin-bottom: 6px; }
+.tconsent p { margin: 0 0 14px; color: var(--sub); font-size: 13px; line-height: 1.55; }
+.tbtn { height: 36px; padding: 0 18px; border: 0; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 650; font-family: inherit; cursor: pointer; }
+.tbtn:hover { filter: brightness(1.08); }
+.tcards { margin-top: 28px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; }
+.tcard { padding: 16px 16px 18px; border-radius: 14px; border: 1px solid var(--line-soft); background: var(--panel); }
+.tcard svg { width: 22px; height: 22px; fill: none; stroke: var(--accent); stroke-width: 1.6; margin-bottom: 10px; }
+.tcard h3 { margin: 0 0 6px; font-size: 13.5px; font-weight: 650; }
+.tcard p { margin: 0; color: var(--sub); font-size: 12.5px; line-height: 1.55; }
+.tfoot { margin: 18px 0 0; text-align: center; color: var(--muted); font-size: 12px; line-height: 1.5; }
+@media (max-width: 760px) { .tcards { grid-template-columns: 1fr; } }.wrap { width: min(720px, 92vw); margin-top: clamp(24px, 8vh, 96px); display: flex; flex-direction: column; align-items: center; }
+
+.clock { text-align: center; margin-bottom: 32px; font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; }
+.time { display: flex; align-items: baseline; justify-content: center; gap: 8px; font-size: 68px; font-weight: 600; line-height: 1.15; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.time small { font-size: 21px; font-weight: 600; color: var(--sub); letter-spacing: 0; text-transform: uppercase; }
+.greet { margin-top: 6px; color: var(--sub); font-size: 15px; line-height: 1.5; }
+
+.brand { display: flex; align-items: center; gap: 14px; margin-bottom: 24px; }
+.brand img { width: 48px; height: 48px; filter: drop-shadow(0 6px 24px #22c5eb55); }
+.brand h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -.4px; }
+.brand h1 span { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* A text shadow would show through the see-through letters and muddy them. */
+body.scenic .brand h1 span { text-shadow: none; filter: drop-shadow(0 1px 6px #000a); }
+/* Gaming mode: the name gains "Gaming" and a line under it. */
+.tagline, .brand h1 .gx { display: none; }
+.gaming .brand { margin-bottom: 8px; }
+.motto { margin: -16px 0 24px; font-size: 13.5px; letter-spacing: .4px; color: var(--muted); }
+.gaming .motto, .gaming .brand .sec { display: none; }
+body.scenic .motto { color: #fff; text-shadow: 0 1px 8px #000c; }
+.gaming .tagline { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 12px; font-weight: 800; letter-spacing: 4px; white-space: nowrap; animation: tagline .5s var(--ease) both; }
+.tagline i { width: 46px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, var(--accent)); }
+.tagline i:last-child { transform: scaleX(-1); }
+.tagline b { color: var(--muted); }
+body.scenic .tagline b { color: #e6e9f2; text-shadow: 0 1px 8px #000c; }
+.gaming .brand h1 .gx { color: var(--accent); -webkit-text-fill-color: currentColor; background: none; }
+.gaming .brand h1 .gx { display: inline; font-weight: 800; }
+@keyframes neon { to { background-position: -200% 0; } }
+@keyframes tagline { from { opacity: 0; transform: translateY(8px); } }
+body.paused .tagline b, body.paused .brand h1 .gx { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .tagline, .tagline b, .brand h1 .gx { animation: none !important; } }
+form { width: 100%; height: 54px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 20px; border-radius: 27px; background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 0 10px 40px #0006; transition: border-color var(--dur), box-shadow var(--dur); }
+form:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft), 0 10px 40px #0006; }
+form svg { color: var(--muted); }
+#q { flex: 1; height: 100%; border: 0; outline: 0; background: transparent; font-size: 16px; user-select: text; }
+#q::placeholder { color: var(--muted); }
+form button { height: 40px; padding: 0 18px; border-radius: 20px; background: var(--grad); color: var(--on-accent); font-weight: 600; }
+/* The Search button: a lit top edge, a soft glow of its own colour, and it gives when pressed. */
+form button:where(:not(#voice)) { padding: 0 24px; font-weight: 700; letter-spacing: .3px; text-shadow: 0 1px 0 #ffffff40;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 78%, #fff), var(--accent) 48%, color-mix(in srgb, var(--accent) 86%, #000));
+  box-shadow: inset 0 1px 0 #ffffff73, inset 0 -1px 0 #00000026, 0 1px 2px #00000033, 0 4px 14px color-mix(in srgb, var(--accent) 30%, transparent);
+  transition: transform .15s var(--ease), box-shadow .2s, filter .2s; }
+form button:where(:not(#voice)):hover { filter: brightness(1.05) saturate(1.05); transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 #ffffff73, inset 0 -1px 0 #00000026, 0 2px 4px #00000033, 0 8px 22px color-mix(in srgb, var(--accent) 40%, transparent); }
+form button:where(:not(#voice)):active { transform: scale(.96); filter: brightness(.97); }
+form button:focus { outline: 0; }
+form button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent); outline-offset: 3px; }
+form #voice { width: 40px; padding: 0; flex: none; display: flex; align-items: center; justify-content: center; background: transparent; }
+form #voice:hover { background: var(--hover); }
+form #voice:hover svg { color: var(--text); }
+
+#tiles { --tgx: 6px; --tgy: 2px; position: relative; width: min(960px, 94vw); margin-top: 30px; padding: 4px 0; overflow: hidden; }
+#tiles.moving { overflow: visible; }
+/* The sites sit on pages of at most three rows; the strip slides from one to the next. */
+#tiles .strip { display: flex; align-items: flex-start; transition: transform 560ms cubic-bezier(.22, .8, .2, 1); }
+#tiles .pg { flex: none; width: 100%; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: var(--tgy) var(--tgx); opacity: 0; transform: scale(.93); transition: opacity 380ms, transform 560ms cubic-bezier(.22, .8, .2, 1); }
+#tiles .pg.on { opacity: 1; transform: none; }
+#tiles .pg.go .tile { animation: tileIn 520ms cubic-bezier(.22, .8, .2, 1) both; animation-delay: calc(var(--n) * 26ms); }
+@keyframes tileIn { from { opacity: 0; transform: translateY(20px) scale(.88); } }
+body.paused #tiles .strip, body.paused #tiles .pg { transition: none; }
+body.paused #tiles .pg.go .tile { animation: none; }
+#tdots { display: flex; align-items: center; justify-content: center; gap: 8px; height: 28px; margin-top: -10px; }
+#tdots[hidden] { display: none; }
+#tdots .tdot { width: 8px; height: 8px; border-radius: 4px; background: var(--muted); opacity: .45; transition: width 300ms var(--ease), opacity 200ms, background 200ms; }
+#tdots .tdot:hover { opacity: .8; }
+#tdots .tdot.on { width: 24px; background: var(--accent-2); opacity: 1; }
+#tdots .tnav { width: 28px; height: 28px; border-radius: 8px; color: var(--sub); display: flex; align-items: center; justify-content: center; transition: background var(--dur), color var(--dur), opacity var(--dur); }
+#tdots .tnav:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+#tdots .tnav:disabled { opacity: .25; cursor: default; }
+#tdots .tnav svg { width: 16px; height: 16px; }
+.tile { position: relative; width: 92px; display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 12px 4px 10px; border-radius: 16px; text-decoration: none; color: var(--sub); cursor: pointer; transition: background var(--dur), color var(--dur), transform var(--dur) var(--ease); }
+.tile:hover { background: color-mix(in srgb, var(--hover) 70%, transparent); color: var(--text); transform: translateY(-2px); }
+.tile .ic { position: relative; width: 56px; height: 56px; border-radius: 17px; background: var(--raised); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 20px; color: var(--text); overflow: hidden; }
+.tile .ic img { position: absolute; width: 32px; height: 32px; box-sizing: border-box; padding: 3px; border-radius: 8px; background: #e9eef9; }
+.tile .ic svg { width: 24px; height: 24px; }
+body.dropping #add { color: var(--text); }
+body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--accent-soft); animation: dropme .7s ease-in-out infinite alternate; }
+@keyframes dropme { to { transform: scale(1.14); } }
+.tile span { font-size: 12.5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.dragging { opacity: .9; z-index: 5; background: var(--hover); pointer-events: none; transition: none; box-shadow: 0 10px 30px #0008; }
+.tile .more { position: absolute; z-index: 2; top: 5px; right: 7px; width: 22px; height: 22px; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity var(--dur); }
+.tile .more svg { width: 14px; height: 14px; }
+.tile:hover .more { opacity: 1; }
+.hint { width: 100%; text-align: center; color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; margin-top: 30px; }
+.stat { padding: 16px 18px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line-soft); }
+.stat b { display: block; font-size: 24px; font-weight: 700; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.stat span { color: var(--muted); font-size: 12px; }
+.private-card { width: 100%; margin-top: 26px; padding: 18px 20px; border-radius: 16px; background: #8b6cff1a; border: 1px solid #8b6cff44; color: #d8ceff; font-size: 13px; display: none; }
+.private .private-card { display: block; }
+.private-card b { display: block; font-size: 15px; color: #fff; margin-bottom: 4px; }
+/* The page's own buttons, top right. In a narrow window they take their own line instead. */
+#topbar { position: absolute; top: 14px; right: 16px; z-index: 5; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 14px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 1px solid var(--line-soft); box-shadow: 0 8px 24px #0004; font-size: 12px; color: var(--muted); white-space: nowrap; }
+#topbar .status { display: flex; align-items: center; padding: 0 12px 0 8px; margin-right: 4px; border-right: 1px solid var(--line); }
+#topbar a { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 10px; color: var(--sub); cursor: pointer; }
+#topbar a:hover { background: var(--hover); color: var(--text); }
+#topbar a svg { width: 15px; height: 15px; }
+@media (max-width: 1200px) { #topbar { position: static; align-self: flex-end; margin: 10px 12px 0 0; } .wrap { margin-top: 18px; } }
+@media (max-width: 560px) { #topbar .status { display: none; } #topbar a span { display: none; } }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; box-shadow: 0 0 10px var(--green); }
+
+.pop { position: fixed; z-index: 20; display: none; background: var(--raised); border: 1px solid color-mix(in srgb, var(--text) 11%, transparent); border-radius: 14px; box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 7%, transparent), 0 18px 50px #0009; animation: pop .2s cubic-bezier(.2, .9, .25, 1); }
+.pop.on { display: block; }
+#ctx { width: 208px; padding: 6px; }
+#ctx button { width: 100%; height: 32px; padding: 0 10px; border-radius: 8px; text-align: left; }
+#ctx button:hover { background: var(--hover); }
+#ctx button.danger { color: #ff7d8c; }
+#edit h3, #same h3 { margin: 0 0 10px; font-size: 14px; }
+#same { left: 50%; top: 30%; width: min(400px, 92vw); margin-left: calc(min(400px, 92vw) / -2); padding: 20px; }
+#same p { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--sub); overflow-wrap: anywhere; }.cx { width: 28px; height: 28px; border-radius: 8px; color: var(--muted); display: grid; place-items: center; }
+.cx:hover { background: var(--hover); color: var(--text); }
+.cx svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.snap { position: relative; padding: 6px 16px 32px 9px; }
+.snap input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 6px; margin: 0; border-radius: 3px; outline: 0; cursor: pointer; background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--hover) var(--fill, 0%)); }
+.snap input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel, #1c1d22); box-shadow: 0 0 0 1px var(--accent); transition: transform .12s; }
+.snap input::-webkit-slider-thumb:hover { transform: scale(1.12); }
+.snap .ticks { position: absolute; left: 18px; right: 25px; top: 26px; height: 0; }
+.snap .ticks span { position: absolute; left: calc(100% * var(--i)); transform: translateX(-50%); font-size: 11.5px; color: var(--muted); white-space: nowrap; cursor: pointer; transition: color .15s; font-variant-numeric: tabular-nums; }
+.snap .ticks span::before { content: ''; position: absolute; left: 50%; top: -11px; width: 2px; height: 5px; margin-left: -1px; border-radius: 1px; background: var(--line); }
+.snap .ticks span:hover { color: var(--text); }
+.snap .ticks span.on { color: var(--text); font-weight: 650; }
+.tg { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+/* The Customize sheet: full height on the right. */
+#custom { position: fixed; z-index: 30; top: 10px; right: 10px; bottom: 10px; width: 408px; max-width: calc(100vw - 20px); max-height: none; padding: 0; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid var(--line-soft); background: var(--panel); box-shadow: 0 24px 64px #0007, 0 2px 10px #0004; color: var(--text); text-align: left; }
+#custom.on { display: flex; animation: sheetIn .28s cubic-bezier(.2, .9, .25, 1); }
+@keyframes sheetIn { from { opacity: 0; transform: translateX(36px); } }
+.sh-head { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 14px 14px 20px; }
+.sh-head h3 { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -.1px; }
+.sh-head p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+.seg { display: flex; flex: none; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.seg button { flex: 1 1 0; height: 30px; padding: 0 6px; border-radius: 8px; color: var(--sub); font-size: 12.5px; font-weight: 500; white-space: nowrap; transition: color .2s; }
+.seg button:hover { color: var(--text); }
+.seg button.on { color: var(--text); font-weight: 600; }
+.seg.tabs { margin: 0 16px; }
+.cbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 22px; scrollbar-width: thin; }
+.cbody.fresh { animation: bodyIn .3s cubic-bezier(.2, .8, .2, 1); }
+@keyframes bodyIn { from { opacity: 0; transform: translateY(8px); } }
+.sec { margin-top: 18px; }
+.sec h4 { margin: 0 4px; font-size: 13px; font-weight: 600; }
+.sec > p { margin: 2px 4px 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.sec > h4 ~ div, .sec > .wide { margin-top: 10px; }
+.group { overflow: hidden; border-radius: 12px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--raised) 72%, transparent); }
+.group > * + * { border-top: 1px solid var(--line-soft); }
+.srow { gap: 12px; min-height: 54px; padding: 8px 14px; transition: background .2s; }
+.srow:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.lcard.lit { --lit-in: -1px; }
+.srow .ri { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--sub); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.srow .t { flex: 1; min-width: 0; }
+.srow .t b { display: block; font-size: 13px; font-weight: 500; color: var(--text); }
+.srow .t small { display: block; margin-top: 1px; font-size: 11.5px; color: var(--muted); }
+.srow.sub { min-height: 40px; padding-left: 44px; }
+.srow.sub .t b { font-weight: 400; color: var(--sub); }
+.slider { display: block; padding: 12px 14px 15px; }
+.slider .lab { display: flex; justify-content: space-between; margin-bottom: 11px; font-size: 13px; font-weight: 500; }
+.slider output { color: var(--sub); font-variant-numeric: tabular-nums; }
+.group .snap { padding-top: 16px; padding-left: 14px; padding-right: 20px; }
+.cards2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.lcard { display: block; min-width: 0; padding: 6px 6px 9px; border-radius: 13px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--raised) 60%, transparent); text-align: left; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.lcard:hover { transform: translateY(-2px); }
+.lcard .lay { display: block; height: 92px; border-radius: 8px; }
+.lcard b { display: block; margin: 8px 4px 0; font-size: 12.5px; font-weight: 600; }
+.lcard small { display: block; margin: 2px 4px 0; font-size: 11px; line-height: 1.35; color: var(--muted); }
+.lcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.themes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
+.tc { display: block; min-width: 0; padding: 0; border-radius: 11px; text-align: center; cursor: pointer; }
+.tc .mock { position: relative; display: block; aspect-ratio: 16 / 11; overflow: hidden; border-radius: 11px; border: 1px solid var(--line); background: var(--b); transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
+.tc:hover .mock { transform: translateY(-2px); }
+.tc .mock i { position: absolute; display: block; }
+.mock .m-tab { left: 9%; top: 9%; width: 36%; height: 13%; border-radius: 5px 5px 0 0; background: var(--p); }
+.mock .m-bar { left: 0; right: 0; top: 22%; height: 17%; background: var(--p); }
+.mock .m-dot { right: 8%; top: 27.500%; width: 6px; height: 6px; border-radius: 50%; background: var(--a); }
+.mock .m-pill { left: 20%; right: 20%; top: 55%; height: 12%; border-radius: 99px; background: var(--r); }
+.mock .m-line { left: 38%; right: 38%; top: 76%; height: 4px; border-radius: 4px; background: var(--a); }
+.tc.glass .mock { background: linear-gradient(135deg, color-mix(in srgb, var(--a) 62%, #262c48) 0%, #2b3150 52%, color-mix(in srgb, var(--a) 34%, #123440) 100%); }
+.tc.glass .mock .m-tab, .tc.glass .mock .m-bar, .tc.glass .mock .m-pill { opacity: .58; }
+.tc b { display: block; margin-top: 7px; font-size: 11.5px; font-weight: 500; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc.on .mock { border-color: transparent; box-shadow: 0 0 0 2px var(--accent); }
+.tc.on .mock::after { content: ''; position: absolute; right: 7px; bottom: 7px; width: 17px; height: 17px; border-radius: 50%; background: var(--a) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23ffffff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
+.tc.on b { color: var(--text); font-weight: 600; }
+#custom .bggrid { grid-template-columns: repeat(3, 1fr); gap: 14px 11px; padding: 2px; }
+#custom .bgc { font-size: 11.5px; }
+#custom .bgpick h4 { margin: 12px 4px 8px; }
+.wide { width: 100%; height: 38px; margin-top: 12px; border-radius: 10px; background: color-mix(in srgb, var(--raised) 72%, transparent); border: 1px solid var(--line-soft); color: var(--text); font-size: 12.5px; font-weight: 500; }
+.wide:hover { border-color: var(--accent); }
+.sh-foot { display: flex; flex: none; justify-content: flex-end; padding: 10px 16px 12px; border-top: 1px solid var(--line-soft); }
+.sh-foot button { height: 30px; padding: 0 12px; border-radius: 8px; color: var(--accent-2); font-size: 12.5px; font-weight: 600; }
+.sh-foot button:hover { background: var(--hover); }.sw { position: relative; width: 38px; height: 22px; border-radius: 11px; background: var(--hover); transition: background var(--dur); flex: none; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: var(--sub); transition: transform var(--dur) var(--ease); }
+.sw.on { background: var(--accent); }
+.sw.on::after { transform: translateX(16px); background: #fff; }
+.note { color: var(--muted); font-size: 12px; margin-top: 8px; }
+#shade { position: fixed; inset: 0; z-index: 15; background: #0008; display: none; }
+#shade.on { display: block; }
+#edit { left: 50%; top: 30%; width: min(380px, 92vw); margin-left: calc(min(380px, 92vw) / -2); padding: 20px; }
+#edit input { width: 100%; height: 36px; margin-bottom: 10px; padding: 0 11px; border-radius: 9px; background: var(--field); border: 1px solid var(--line); outline: 0; user-select: text; }
+#edit input:focus { border-color: var(--accent); }
+.btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.btns button { height: 34px; padding: 0 18px; border-radius: 9px; background: var(--hover); font-weight: 600; }
+.btns .primary { background: var(--accent); color: var(--on-accent); }
+#err { color: #ff8793; font-size: 12px; min-height: 17px; }
+/* The list that opens under the search box. */
+#sbox { position: relative; width: 100%; z-index: 6; }
+#sg { position: absolute; left: 0; right: 0; top: calc(100% + 10px); display: none; padding: 8px; border-radius: 22px; background: var(--raised); border: 1px solid var(--line); box-shadow: 0 22px 60px #000b; backdrop-filter: blur(20px); z-index: 7; animation: pop .14s var(--ease); }
+#sg.on { display: block; }
+#sg .head { padding: 6px 14px 4px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.sr { display: flex; align-items: center; gap: 14px; min-height: 54px; padding: 6px 12px; border-radius: 14px; cursor: default; }
+.sr:hover { background: color-mix(in srgb, var(--hover) 60%, transparent); }
+.sr.on { background: var(--hover); box-shadow: inset 3px 0 var(--accent); }
+.sr .si { width: 34px; height: 34px; border-radius: 10px; flex: none; display: flex; align-items: center; justify-content: center; background: #ffffff14; color: var(--muted); overflow: hidden; }
+.sr .si svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.sr .si img { width: 22px; height: 22px; border-radius: 5px; }
+.sr .st { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.sr .st b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr .st span { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr.page .st span, .sr.site .st span { color: var(--accent-2); }
+/* With no widgets under it, the counts card must not touch the bottom edge of the window. */
+body:not(:has(#widgets:not([hidden]))) .wrap { padding-bottom: 28px; }
+/* Big windows get room to breathe: everything sits further apart, and the counts and widgets rest
+   at the bottom, with the background showing in between.
+   body[class] outranks the tighter spacing in widgets.css. */
+@media (min-width: 1000px) and (min-height: 820px) {
+  body[class] .clock { margin-bottom: 26px; }
+  body[class] .time { font-size: 60px; }
+  body[class] .greet { margin-top: 2px; }
+  body[class] .wrap { flex: 1 0 auto; margin-top: clamp(28px, 6vh, 96px); }
+  body[class] .brand { margin-bottom: 28px; }
+  body.gaming[class] .brand { margin-bottom: 10px; }
+  body[class] .tagline { margin-bottom: 28px; }
+  body[class] .brand img { width: 56px; height: 56px; }
+  body[class] .brand h1 { font-size: 33px; }
+  body[class] form { flex: none; height: 58px; border-radius: 29px; }
+  body[class] #tiles { margin: 30px 0 4px; --tgx: 14px; --tgy: 4px; }
+  body[class] #tdots { margin-bottom: 24px; }
+  body[class] .stats { flex: none; display: flex; width: auto; gap: 0; margin-top: auto; padding: 8px 6px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line-soft); }
+  body.scenic:not(.live) .stats { backdrop-filter: blur(14px); }
+  body[class] .stat { display: block; padding: 2px 34px; border: 0; border-radius: 0; background: none; backdrop-filter: none; text-align: center; }
+  body[class] .stat + .stat { border-left: 1px solid var(--line); }
+  body[class] .stat b { font-size: 21px; }
+  body[class] #widgets { flex: none; margin: 18px 0 24px; }
+}
+/* Home page arrangements, chosen in Settings: the same parts, placed differently. They share one
+   rhythm: what sits side by side lines up on the same edges, the widgets under it keep to the same
+   width, and the gaming slogan shows only where the name it belongs to does. */
+.hintro, .hmain { display: contents; }
+body:is(.home-minimal, .home-top, .home-corner, .home-tiles, .home-dock, .home-dashboard) .tagline { display: none !important; }
+
+body.home-minimal .brand, body.home-minimal .motto, body.home-minimal .stats, body.home-minimal #wtoggle, body.home-minimal #widgets, body.home-minimal #tiles, body.home-minimal #tdots { display: none !important; }
+html body.home-minimal[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(640px, 90vw); margin-top: 0; padding-bottom: 14vh; }
+html body.home-minimal[class] .time { font-size: 76px; line-height: 1; }
+
+/* One column at a side: everything flush with one edge, in the middle of the height there is. */
+html body:is(.home-left, .home-right)[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(540px, 90vw); margin-top: 0; padding: 24px 0; }
+html body:is(.home-left, .home-right)[class] .clock { margin-bottom: 24px; }
+html body:is(.home-left, .home-right)[class] .time { font-size: 76px; line-height: 1; }
+html body:is(.home-left, .home-right)[class] .brand { margin-bottom: 10px; }
+html body:is(.home-left, .home-right)[class] .motto { margin: 0 0 22px; }
+html body:is(.home-left, .home-right)[class] .tagline { margin-bottom: 22px; }
+html body:is(.home-left, .home-right)[class] .stats { width: 100%; margin: 22px 0 0; }
+html body:is(.home-left, .home-right)[class] #widgets { width: min(1060px, calc(100vw - 2 * clamp(32px, 6vw, 120px))); }
+html body.home-left[class] { align-items: flex-start; }
+html body.home-left[class] #topbar { align-self: flex-end; }
+html body.home-left[class] .wrap { margin-left: clamp(32px, 6vw, 120px); align-items: flex-start; }
+html body.home-left[class] .clock { text-align: left; }
+html body.home-left[class] .time { justify-content: flex-start; }
+html body.home-left[class] .tagline i:first-child { display: none; }
+/* A tile is wider than its picture: it reaches past the edge so the picture sits on it. */
+html body.home-left[class] #tiles { width: calc(100% + 18px); margin: 18px 0 0 -18px; }
+html body.home-left[class] #tiles .pg, html body.home-left[class] #tdots { justify-content: flex-start; }
+html body.home-left[class] #widgets { justify-content: flex-start; margin-left: clamp(32px, 6vw, 120px); }
+html body.home-right[class] { align-items: flex-end; }
+html body.home-right[class] .wrap { margin-right: clamp(32px, 6vw, 120px); align-items: flex-end; }
+html body.home-right[class] .clock { text-align: right; }
+html body.home-right[class] .time { justify-content: flex-end; }
+html body.home-right[class] .tagline i:last-child { display: none; }
+html body.home-right[class] #tiles { width: calc(100% + 18px); margin: 18px -18px 0 0; }
+html body.home-right[class] #tiles .pg, html body.home-right[class] #tdots { justify-content: flex-end; }
+html body.home-right[class] #widgets { justify-content: flex-end; margin-right: clamp(32px, 6vw, 120px); }
+/* A short window: the column tightens, so the widgets stay in reach. */
+@media (max-height: 820px) {
+  html body:is(.home-left, .home-right)[class] .wrap { padding: 10px 0; }
+  html body:is(.home-left, .home-right)[class] .clock { margin-bottom: 12px; }
+  html body:is(.home-left, .home-right)[class] .time { font-size: 50px; }
+  html body:is(.home-left, .home-right)[class] .tagline, html body:is(.home-left, .home-right)[class] .motto { margin-bottom: 12px; }
+  html body:is(.home-left, .home-right)[class] #tiles { margin-top: 8px; }
+  html body:is(.home-left, .home-right)[class] .stats { margin-top: 10px; }
+}
+html body:is(.home-left, .home-right, .home-split)[class] .stat { display: block; flex: 1; padding: 4px 10px; text-align: center; text-wrap: balance; }
+html body:is(.home-left, .home-right, .home-split)[class] .stat b { display: block; }
+
+/* Search up high: the name and the time share one row above it. */
+body.home-top .motto, body.home-top .greet, body.home-top .stats { display: none !important; }
+html body.home-top[class] .wrap { flex: 0 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; width: min(640px, 92vw); margin-top: 30px; }
+html body.home-top[class] .clock { grid-column: 2; grid-row: 1; margin: 0; }
+html body.home-top[class] .time { font-size: 30px; }
+html body.home-top[class] .brand { grid-column: 1; grid-row: 1; justify-self: start; margin: 0; }
+html body.home-top[class] :is(#sbox, #tiles, #tdots, #wtoggle) { grid-column: 1 / -1; justify-self: center; }
+html body.home-top[class] #sbox { margin-top: 18px; }
+html body.home-top[class] #tiles { width: 100%; margin-top: 16px; }
+
+/* Two halves that share the widgets' width: the time and name on one side, searching on the other.
+   A window too narrow for two keeps the centred arrangement. */
+@media (min-width: 901px) {
+  html body.home-split[class] .wrap { flex: 1 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: clamp(24px, 3vw, 44px); align-content: center; width: min(1060px, 92vw); margin-top: 0; padding: 24px 0; }
+  body.home-split .hintro { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; padding-right: clamp(20px, 2.4vw, 36px); border-right: 1px solid var(--line-soft); }
+  body.home-split .hmain { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  html body.home-split[class] .clock { margin: 0 0 22px; text-align: left; }
+  html body.home-split[class] .time { justify-content: flex-start; font-size: 76px; line-height: 1; }
+  html body.home-split[class] .brand { margin: 0 0 10px; gap: 12px; }
+  html body.home-split[class] .brand img { width: 46px; height: 46px; }
+  html body.home-split[class] .brand h1 { font-size: 27px; white-space: nowrap; }
+  html body.home-split[class] .motto, html body.home-split[class] .tagline { margin: 0; }
+  html body.home-split[class] .tagline i:first-child { display: none; }
+  html body.home-split[class] #tiles { width: calc(100% + 18px); margin: 14px 0 0 -18px; }
+  html body.home-split[class] #tiles .pg, html body.home-split[class] #tdots { justify-content: flex-start; }
+  html body.home-split[class] .stats { width: 100%; margin: 16px 0 0; }
+  html body.home-split[class] #wtoggle { align-self: flex-start; }
+  html body.home-split[class] #widgets { width: min(1060px, 92vw); }
+}
+
+/* The lock screen: search in the middle, a big clock in the lower corner, the widgets beside it. */
+body.home-corner .brand, body.home-corner .motto, body.home-corner .stats, body.home-corner #tiles, body.home-corner #tdots, body.home-corner #wtoggle { display: none !important; }
+html body.home-corner[class] .wrap { flex: 1 0 auto; justify-content: center; width: min(640px, 90vw); margin-top: 0; padding-bottom: 8vh; }
+/* In from the corner far enough to clear the companion's button. */
+html body.home-corner[class] .clock { position: absolute; left: 88px; bottom: 24px; margin: 0; text-align: left; }
+html body.home-corner[class] .time { justify-content: flex-start; font-size: clamp(64px, 13vh, 120px); line-height: 1; }
+html body.home-corner[class] #widgets { align-self: flex-end; justify-content: flex-end; width: min(1060px, calc(100vw - 500px)); margin: 0 48px 28px 0; }
+/* With no room beside the widgets, the clock sits just above them, on their edge. */
+@media (max-width: 1360px) {
+  html body.home-corner.compact[class] .wrap { width: min(1060px, 94vw); padding: 24px 0 0; }
+  html body.home-corner.compact[class] #sbox { order: 1; max-width: 640px; margin: auto 0; }
+  html body.home-corner.compact[class] .clock { order: 2; position: static; align-self: flex-start; margin: 0; }
+  html body.home-corner[class] #widgets { align-self: center; justify-content: center; width: min(1060px, 94vw); margin-right: 0; }
+}
+@media (max-width: 900px) {
+  html body.home-corner.compact[class] .clock { align-self: center; text-align: center; }
+  html body.home-corner.compact[class] .time { justify-content: center; }
+}
+
+/* A big clock, with search and your sites resting in a dock at the bottom. */
+body.home-dock .brand, body.home-dock .motto, body.home-dock .stats { display: none !important; }
+html body.home-dock[class] .wrap { flex: 1 0 auto; margin-top: clamp(30px, 11vh, 140px); padding-bottom: 30px; }
+html body.home-dock[class] .time { font-size: clamp(56px, 12vh, 108px); }
+html body.home-dock[class] #sbox { margin-top: auto; max-width: 640px; }
+html body.home-dock[class] #tiles { width: min(640px, 92vw); margin-top: 14px; padding: 6px 8px; border-radius: 20px; background: var(--panel); border: 1px solid var(--line-soft); }
+
+/* Big icons. */
+body.home-tiles .brand, body.home-tiles .motto, body.home-tiles .stats { display: none !important; }
+html body.home-tiles[class] .wrap { width: min(980px, 94vw); }
+html body.home-tiles[class] #sbox { max-width: 640px; }
+html body.home-tiles[class] .tile { width: 138px; gap: 12px; }
+html body.home-tiles[class] .tile .ic { width: 96px; height: 96px; border-radius: 24px; }
+html body.home-tiles[class] .tile .ic img { width: 52px; height: 52px; }
+html body.home-tiles[class] .tile .ic svg { width: 36px; height: 36px; }
+
+/* The widgets up front: they take the height that is left. */
+body.home-dashboard .brand, body.home-dashboard .motto, body.home-dashboard .stats { display: none !important; }
+html body.home-dashboard[class] .wrap { flex: 0 0 auto; width: min(640px, 92vw); margin-top: 22px; padding-bottom: 0; }
+html body.home-dashboard[class] .clock { margin-bottom: 14px; }
+html body.home-dashboard[class] .time { font-size: 38px; }
+html body.home-dashboard[class] #tiles { width: 100%; margin-top: 12px; }
+html body.home-dashboard[class] #widgets { flex: 1 1 0; min-height: 270px; max-height: 540px; width: min(1180px, 94vw); margin: 20px 0 28px; }
+html body.home-dashboard[class] .wcard { height: auto; }
+html body.home-dashboard[class] #w-news { max-width: 640px; }
+/* A tall calendar keeps its days round: spread down the card, not stretched. */
+html body.home-dashboard[class] .cal { grid-auto-rows: 34px; align-content: space-evenly; }
+
+.tile .ic img.pale, #kidsites img.pale { background: #2a3554 !important; }
+/* Gaming mode: the logo comes alive, as in the animation on the way in. */
+.mark { position: relative; display: flex; }
+.gxwolf { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; display: none; filter: drop-shadow(0 4px 10px #0008); }
+body.gaming .mark img { visibility: hidden; }
+body.gaming .gxwolf { display: block; animation: gxfloat 3.2s ease-in-out .7s infinite; }
+.gxwolf .piece { transform-box: fill-box; transform-origin: center; animation: gxfly .5s cubic-bezier(.2, 1.2, .35, 1) backwards; }
+.gxwolf .eye { transform-box: fill-box; transform-origin: center; animation: gxblink 3.6s linear .6s infinite; }
+.gxwolf .rgb { animation: gxrgb 3s linear infinite; }
+@keyframes gxfly { from { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(.4) rotate(var(--r)); } }
+@keyframes gxblink { 0%, 62%, 100% { transform: scaleY(1); } 66% { transform: scaleY(.06); } 70%, 74% { transform: scaleY(1); } 78% { transform: scaleY(.06); } 82% { transform: scaleY(1); } }
+@keyframes gxrgb { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+@keyframes gxfloat { 0%, 100% { transform: none; } 50% { transform: translateY(-4px) scale(1.05); } }
+body.paused .gxwolf, body.paused .gxwolf .eye, body.paused .gxwolf .rgb { animation-play-state: paused; }
+/* The fly-in happens once. */
+body.paused .gxwolf .piece, .gxwolf .piece.landed { animation: none; }
+@media (prefers-reduced-motion: reduce) { .gxwolf, .gxwolf * { animation: none !important; } }
+</style>
+<script>/* Some sites hand out a white logo for dark themes; on the pale square it would look blank.
+   Looked at two frames later, so the check never holds back what is being drawn. */
+document.addEventListener('load', (e) => {
+  const img = e.target;
+  if (img.tagName !== 'IMG') return;
+  requestAnimationFrame(() => requestAnimationFrame(() => { try {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    // Kept in ordinary memory: reading it back from the graphics card was slow.
+    const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0, 16, 16);
+    const d = g.getImageData(0, 0, 16, 16).data;
+    let light = 0, seen = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 60) { light += .2126 * d[i] + .7152 * d[i + 1] + .0722 * d[i + 2]; seen++; }
+    img.classList.toggle('pale', seen > 0 && light / seen > 190);
+  } catch (x) {} })); // a picture straight from another site cannot be looked at
+}, true);</script><script>document.addEventListener('contextmenu', (e) => { const t = e.target; if (t.tagName === 'IMG' && (t.src.endsWith('/logo.png') || !t.closest('a[href]'))) e.preventDefault(); }, true);</script>
+</head>
+<body class="bg-aurora">
+<style>
+body.kid #st, body.kid #sh { display: none; }
+#kid { width: min(640px, 100%); margin: 26px auto 0; }
+#kid[hidden] { display: none; }
+#kidtime { margin: 0 0 12px; font-size: 13px; font-weight: 600; color: var(--sub); text-align: center; }
+#games { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 10px; }
+#games button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text); font-size: 11.5px; line-height: 1.3; cursor: pointer; }
+#games button:hover { border-color: var(--muted); background: var(--raised); }
+#games i { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; background: var(--c); }
+#games svg { width: 26px; height: 26px; fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.kidhead { margin: 18px 0 8px; font-size: 14px; font-weight: 700; color: var(--text); text-shadow: 0 1px 6px #000a; }
+#kidsites { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+#kidsites a { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); color: var(--text); text-decoration: none; font-size: 12.5px; line-height: 1.3; }
+#kidsites a:hover { border-color: var(--muted); background: var(--raised); }
+#kidsites i img { position: absolute; inset: 0; width: 100%; height: 100%; box-sizing: border-box; padding: 3px; border-radius: 8px; background: #e9eef9; }
+#kidsites i { position: relative; overflow: hidden; flex: none; display: flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: var(--c); color: #fff; font-style: normal; font-weight: 700; font-size: 13px; }
+/* Smaller windows are laid out afresh, not squeezed: fewer words, smaller heads, room between lines.
+   html body[class] outranks widgets.css, whatever order the two are read in. */
+@media (max-width: 999px), (max-height: 819px) {
+  html body[class] .brand { margin-bottom: 4px; }
+  html body[class] .motto { margin: 0 0 16px; }
+}
+@media (max-width: 1000px), (max-height: 660px) {
+  html body[class] #topbar { position: absolute; top: 10px; right: 10px; margin: 0; }
+  html body[class] #topbar .status, html body[class] #topbar a span { display: none; }
+  html body[class] #topbar a { padding: 0 7px; }
+}
+/* In a small window the moon would sit behind the search button. */
+@media (max-width: 999px), (max-height: 660px) { #scene .moon { display: none; } }
+@media (max-width: 760px) {
+  html body[class] .stats { gap: 8px; }
+  html body[class] .stat { flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 6px 8px; text-align: center; line-height: 1.3; font-size: 11.5px; }
+}
+@media (max-height: 580px) {
+  html body[class] .wrap { margin-top: 10px; }
+  html body[class] .clock { margin-bottom: 8px; }
+  html body[class] .time { font-size: 32px; }
+  html body[class] .time small { font-size: 13px; }
+  html body[class] .greet, html body[class] .motto { display: none; }
+  html body[class] .brand { margin-bottom: 12px; }
+  html body[class] form { height: 46px; }
+  html body[class] #tiles { margin-top: 10px; }
+}
+@media (max-width: 700px) { #games { grid-template-columns: repeat(4, minmax(0, 1fr)); } #kidsites { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* A calmer home page. The corner keeps only what the toolbar does not already have, and the widgets
+   wait behind a button. */
+html body[class] #topbar { background: none; border: 0; box-shadow: none; }
+html body[class] #topbar .status, html body[class] #topbar a span, html body[class] #sh, html body[class] #st { display: none; }
+html body[class] #topbar a { padding: 0 7px; opacity: .75; }
+html body[class] #topbar a:hover { opacity: 1; }
+#wtoggle { display: inline-flex; align-items: center; gap: 8px; margin: 14px 0 0; height: 32px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--panel) 72%, transparent); color: var(--sub); font: 500 12.5px/1 inherit; letter-spacing: .01em; cursor: pointer; transition: color .15s, border-color .15s, background .15s, transform .1s; }
+#wtoggle svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#wtoggle .chev { width: 13px; height: 13px; opacity: .75; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+#wtoggle[aria-expanded="true"] .chev { transform: rotate(180deg); }
+#wtoggle:hover { color: var(--text); border-color: var(--muted); background: color-mix(in srgb, var(--panel) 92%, transparent); }
+#wtoggle:active { transform: translateY(1px); }
+#wtoggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The widgets rise in one after another when you ask for them, and sink away when you hide them. */
+@keyframes wIn { from { opacity: 0; transform: translateY(18px) scale(.97); } }
+@keyframes wOut { to { opacity: 0; transform: translateY(10px) scale(.98); } }
+body.reveal #widgets:not([hidden]) .wcard { animation: wIn .55s cubic-bezier(.2, .8, .2, 1) backwards; }
+body.reveal #widgets .wcard:nth-child(2) { animation-delay: .08s; }
+body.reveal #widgets .wcard:nth-child(3) { animation-delay: .16s; }
+#widgets.leaving .wcard { animation: wOut .2s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) { body.reveal #widgets .wcard, #widgets.leaving .wcard { animation: none; } }
+/* Normal mode keeps the real logo; its eyes close for a moment now and then. */
+body:not(.gaming) .gxwolf { display: block; filter: none; }
+body:not(.gaming) .gxwolf .piece, body:not(.gaming) .gxwolf ellipse, body:not(.gaming) .gxwolf .eye path + path { display: none; }
+body:not(.gaming) .gxwolf .eye path:first-of-type { fill: #f7b928; stroke: #a8650a; stroke-width: 3; stroke-linejoin: round; }
+body:not(.gaming) .gxwolf .rgb { animation: none; }
+body:not(.gaming) .gxwolf .eye { opacity: 0; animation: lid 4.4s ease-in-out 1s infinite; }
+@keyframes lid { 0%, 82%, 100% { opacity: 0; transform: scaleY(.15); } 85%, 90% { opacity: 1; transform: scaleY(1); } 92.5% { opacity: 0; transform: scaleY(.15); } 94.5%, 97% { opacity: 1; transform: scaleY(1); } 99% { opacity: 0; transform: scaleY(.15); } }
+#wtoggle[hidden], body.kid #wtoggle, body.private #wtoggle { display: none; }
+</style>
+<div id="scene"></div><canvas id="torfx" aria-hidden="true"></canvas>
+<nav id="topbar"><span class="status"><span class="dot"></span><span id="prot">Thoren Shields on</span></span>
+  <a id="cz" title="Customize"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Customize</span></a>
+  <a id="gm" title="Games"><svg viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 5 5.500c-.2 2.600-.9 5-3 5-1.600 0-2.400-1.700-3.700-2.800H8.700C7.400 15.800 6.600 17.500 5 17.500c-2.100 0-2.800-2.400-3-5A5 5 0 0 1 7 7z"/><path d="M7.500 9.500v3M6 11h3"/></svg><span>Games</span></a>
+  <a id="sh" title="Shields"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.500-3.400 8.300-8 9-4.600-.7-8-4.500-8-9V6z"/></svg><span>Shields</span></a>
+  <a id="st" title="Settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M10.300 3h3.400l.4 2.5 1.700 1 2.4-.9 1.700 2.900-2 1.600v2l2 1.600-1.700 2.900-2.4-.9-1.700 1-.4 2.500h-3.400l-.4-2.5-1.700-1-2.4.9-1.700-2.900 2-1.600v-2l-2-1.600 1.700-2.9 2.4.9 1.7-1z"/></svg><span>Settings</span></a>
+</nav>
+<div class="wrap">
+  <div class="hintro">
+  <div class="clock" id="clock" style="display:none"><div class="time"><span id="time"></span><small id="ampm"></small></div><div class="greet" id="greet"></div></div>
+  <div class="brand"><span class="mark"><img src="/logo.png" alt=""></span><h1>Thoren <em class="gx" style="font-style:normal">Gaming </em><span><i class="sec" style="font-style:normal">Security </i>Browser</span></h1></div>
+  <p class="motto">The wolf never sleeps.</p>
+  <div class="tagline"><i></i><b>PLAY HARD. BROWSE SAFE.</b><i></i></div>
+  </div>
+  <div id="torTop">
+    <button type="button" class="tmark" id="tlogo" title="Thoren x Tor" aria-label="Thoren and Tor"><canvas aria-hidden="true"></canvas></button>
+    <p class="tname">Thoren &times; Tor</p>
+    <h1>Tor window</h1>
+    <p class="tsub">Private browsing that goes through the Tor network. Sites see a Tor relay, not this PC, and nothing from this window is kept.</p>
+    <div class="tstatus" id="tstatus"></div>
+  </div>
+  <div class="hmain">
+  <div id="sbox"><form id="f"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="q" autofocus spellcheck="false" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="sg"><button type="button" id="voice" title="Speak instead of typing" aria-label="Voice typing"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><button type="submit">Search</button></form><div id="sg" role="listbox"></div></div>
+  <div id="torBottom">
+    <div class="tcards">
+      <div class="tcard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="6" r="2"/><circle cx="19" cy="12" r="2"/><path d="M6.700 11l3.600-3.600M13.700 7.300L17.300 11"/></svg><h3>Three relays, not one</h3><p>Each page is wrapped in layers of encryption and passed through three Tor relays. No single relay knows both who you are and where you go.</p></div>
+      <div class="tcard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.500-6 10-6 10 6 10 6-3.500 6-10 6-10-6-10-6z"/><path d="M4 20L20 4"/></svg><h3>Your address stays hidden</h3><p>Sites see the address of a Tor exit relay instead of yours. Choose New Tor paths on the Tor button to get a different one.</p></div>
+      <div class="tcard"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/></svg><h3>What Tor does not do</h3><p>It cannot hide what you type into a site, so do not sign in to accounts that name you. Thoren is not Tor Browser: a site can still tell Thoren from other browsers.</p></div>
+    </div>
+    <p class="tfoot">History, cookies and site data are deleted when you close this window. Thoren's own helpers that would contact a server from this PC, such as updates and site icons, are switched off here.</p><p class="tcredit">Onion logo by The Tor Project, used under CC BY 3.0. Tor is a trademark of The Tor Project, Inc.</p>
+  </div>  <div class="private-card"><b>Private tab</b>Nothing from this tab is saved: no cookies, site data or cache stay after you close it, and it never shows up in your history or under recently visited. Shields and Site Watch still protect you. Your internet provider and the sites you visit can still see your traffic.</div>
+  <div id="kid" hidden><p id="kidtime"></p><h2 class="kidhead">Games</h2><div id="games"></div><h2 class="kidhead" id="sitehead">Safe websites</h2><div id="kidsites"></div></div>
+  <div id="tiles"></div>
+  <div id="tdots" hidden></div>
+  <div class="stats" style="display:none">
+    <div class="stat"><b id="blocked">0</b><span>ads and trackers blocked, all time</span></div>
+    <div class="stat"><b id="list">0</b><span>Shields block rules</span></div>
+    <div class="stat"><b id="threats">0</b><span>dangerous sites known</span></div>
+  </div>
+  <button type="button" id="wtoggle" aria-expanded="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg><span id="wlabel"></span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+  </div>
+</div>
+<div id="widgets" hidden><section class="wcard" id="w-weather"></section><section class="wcard" id="w-cal"></section><section class="wcard" id="w-news"></section></div>
+
+<div class="pop" id="ctx"></div>
+<div class="pop" id="custom"></div>
+<div id="shade"></div>
+<div class="pop" id="same"><h3 id="sameTitle"></h3><p id="sameText"></p><div class="btns"><button id="sameNo"></button><button class="primary" id="sameYes">Save it too</button></div></div>
+<div class="pop" id="edit">
+  <h3 id="editTitle">Add site</h3>
+  <input id="eName" placeholder="Name (optional)" spellcheck="false" maxlength="80">
+  <input id="eUrl" placeholder="Address, for example youtube.com" spellcheck="false">
+  <div id="err"></div>
+  <div class="btns"><button id="eCancel">Cancel</button><button class="primary" id="eSave">Save</button></div>
+</div>
+<script>document.documentElement.classList.add('homeview');</script>
+<script src="/scenes.js"></script>
+<script src="/layouts.js"></script>
+<script src="/fluid.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (m) => window.ipc.postMessage(JSON.stringify(m));
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const PRIVATE = !!new URLSearchParams(location.search).get('private');
+if (PRIVATE) { document.body.classList.add('private'); document.title = 'New private tab'; }
+const PLUS = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>';
+const DOTS = '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>';
+let S = null, shown = '', dragging = false, editing = '', justDragged = false;
+
+const mode = () => S.settings.newtab_sites;
+function sites() {
+  if (mode() === 'shortcuts') return S.settings.shortcuts;
+  if (mode() === 'bookmarks') return S.settings.bookmarks.slice(0, 24);
+  if (mode() === 'recent' && !PRIVATE) return (S.recent || []).slice(0, 16);
+  return [];
+}
+function tile(b, i) {
+  let o = ''; try { o = new URL(b.url).origin; } catch (e) {}
+  const letter = esc((b.title || '?').charAt(0).toUpperCase());
+  // The logo kept on this PC, else the usual place on the site.
+  const logo = (S.siteIcons && S.siteIcons[o]) || (o ? o + '/favicon.ico' : '');
+  return '<a class="tile" draggable="false" data-i="' + i + '" href="' + esc(b.url) + '" title="' + esc(b.title + '\n' + b.url) + '">' +
+    (mode() !== 'bookmarks' ? '<button class="more" data-more title="Options">' + DOTS + '</button>' : '') +
+    '<div class="ic">' + letter + (logo ? '<img src="' + esc(logo) + '" onerror="this.remove()" alt="" draggable="false">' : '') + '</div><span>' + esc(b.title) + '</span></a>';
+}
+/* ---- background. Everything is drawn here or comes from this PC; nothing is downloaded. */
+let painted = '';
+function stars() {
+  let seed = 7, out = '';
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 260; i++) {
+    const big = i % 23 === 0;
+    out += '<circle cx="' + (rnd() * 1600).toFixed(1) + '" cy="' + (rnd() * 900).toFixed(1) + '" r="' + (big ? 1.9 : 0.4 + rnd()).toFixed(2) + '" fill="#fff" opacity="' + (big ? 0.95 : 0.25 + rnd() * 0.6).toFixed(2) + '"/>';
+  }
+  return out;
+}
+const SVG = (body, align) => '<svg viewBox="0 0 1600 900" preserveAspectRatio="' + (align || 'xMidYMax slice') + '">' + body + '</svg>';
+const SCENES = {
+  mountains: () => SVG('<circle cx="1220" cy="190" r="58" fill="#fdf3e1" opacity=".92"/><circle cx="1220" cy="190" r="110" fill="#fdf3e1" opacity=".10"/>' +
+    '<path fill="#5b4781" d="M0 650 180 520 330 600 520 430 700 590 880 480 1060 610 1260 450 1430 580 1600 500V900H0Z"/>' +
+    '<path fill="#372d62" d="M0 740 220 590 400 700 620 560 820 720 1040 590 1230 730 1420 620 1600 700V900H0Z"/>' +
+    '<path fill="#171334" d="M0 820 160 730 350 820 560 700 780 840 990 740 1200 850 1400 760 1600 830V900H0Z"/>'),
+  space: () => SVG(stars() + '<circle cx="1330" cy="700" r="150" fill="#241c4d"/><circle cx="1285" cy="660" r="150" fill="#04050d" opacity=".55"/><ellipse cx="1330" cy="700" rx="250" ry="42" fill="none" stroke="#8b9cff" stroke-width="5" opacity=".45" transform="rotate(-16 1330 700)"/>', 'xMidYMid slice'),
+  sunset: () => SVG('<circle cx="800" cy="560" r="105" fill="#ffd98a" opacity=".95"/><rect x="0" y="594" width="1600" height="306" fill="#1b1238" opacity=".92"/>' +
+    [610, 634, 664, 704, 756].map((y, i) => '<rect x="' + (690 - i * 34) + '" y="' + y + '" width="' + (220 + i * 68) + '" height="' + (4 + i) + '" rx="3" fill="#ffb25e" opacity="' + (0.6 - i * 0.09).toFixed(2) + '"/>').join(''), 'xMidYMid slice'),
+};
+/* ---- the living scenes. The clock is this PC's own, so it is your time; nothing is asked online. */
+const ART = ['live-sky', 'live-sunset', 'live-clouds', 'live-balloons'];
+const blend = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
+/* Hour, the sky from top to horizon, the far hills, the near ones. */
+const HOUR_SKY = [[0, '#030512', '#0b1440', '#1c2a5e', '#101a3c', '#070d22'], [5, '#0d1440', '#3a3470', '#b0628a', '#2a2550', '#141130'], [6.5, '#3d5a9e', '#e58a86', '#ffc98a', '#5b4a72', '#2b2444'],
+  [9, '#3f86cf', '#85bfee', '#d8efff', '#4f7d9c', '#2c5468'], [13, '#2a74c9', '#64abe9', '#c6e6ff', '#4a8a86', '#285a52'], [16.5, '#3f72b8', '#8fb0d8', '#ffe0a8', '#5c6f8a', '#324456'],
+  [18, '#3b3a86', '#d9628a', '#ffb25e', '#4d2f62', '#241638'], [19.5, '#141a4a', '#4a3580', '#a5588a', '#221c48', '#100d28'], [21, '#05081c', '#101a48', '#243266', '#121c40', '#080f26'], [24, '#030512', '#0b1440', '#1c2a5e', '#101a3c', '#070d22']];
+function skyAt(hour) {
+  const next = HOUR_SKY.findIndex((r) => r[0] > hour), a = HOUR_SKY[next - 1], b = HOUR_SKY[next];
+  const t = (hour - a[0]) / (b[0] - a[0]);
+  return a.slice(1).map((c, i) => blend(c, b[i + 1], t));
+}
+const hills = (far, near) => '<path fill="' + far + '" d="M0 690Q200 600 420 670T840 640T1240 680T1600 630V900H0Z"/><path fill="' + near + '" d="M0 790Q260 710 520 780T1040 750T1600 780V900H0Z"/>';
+const skyFill = (top, mid, low) => '<defs><linearGradient id="skyg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + top + '"/><stop offset=".55" stop-color="' + mid + '"/><stop offset=".82" stop-color="' + low + '"/></linearGradient></defs><rect width="1600" height="900" fill="url(#skyg)"/>';
+/* One band of clouds, drawn twice side by side so its drift has no seam. */
+function clouds(seed, count, fill, opacity, top, seconds) {
+  const rnd = random(seed);
+  let one = '';
+  for (let i = 0; i < count; i++) {
+    const x = (i + rnd() * 0.6) * (1600 / count), y = 70 + rnd() * 140, w = 60 + rnd() * 90;
+    one += '<g transform="translate(' + x.toFixed(0) + ' ' + y.toFixed(0) + ')"><ellipse rx="' + w.toFixed(0) + '" ry="' + (w * 0.3).toFixed(0) + '"/><circle cx="' + (-w * 0.25).toFixed(0) + '" cy="' + (-w * 0.22).toFixed(0) + '" r="' + (w * 0.34).toFixed(0) + '"/><circle cx="' + (w * 0.2).toFixed(0) + '" cy="' + (-w * 0.3).toFixed(0) + '" r="' + (w * 0.44).toFixed(0) + '"/></g>';
+  }
+  return '<div class="clouds" style="top:' + top + '%;opacity:' + opacity + ';animation-duration:' + seconds + 's"><svg viewBox="0 0 3200 300"><g fill="' + fill + '">' + one + '<g transform="translate(1600 0)">' + one + '</g></g></svg></div>';
+}
+const daylit = () => document.body.classList.contains('daylight');
+function liveSky() {
+  const now = new Date(), hour = now.getHours() + now.getMinutes() / 60, day = hour >= 6 && hour < 18;
+  let [top, mid, low, far, near] = skyAt(hour);
+  // In the light theme the dark hours stay a soft twilight.
+  if (daylit() && !day) [top, mid, low, far, near] = [top, mid, low, far, near].map((c) => blend(c, '#e8ecfb', 0.55));
+  const p = ((hour - (day ? 6 : 18) + 24) % 24) / 12, x = 150 + 1300 * p, y = 690 - Math.sin(Math.PI * p) * 520;
+  const low_sun = day && (p < 0.14 || p > 0.86);
+  const body = day ? '<circle cx="' + x + '" cy="' + y + '" r="120" fill="' + (low_sun ? '#ff9a4d' : '#fff3b0') + '" opacity=".22"/><circle cx="' + x + '" cy="' + y + '" r="54" fill="' + (low_sun ? '#ffb05c' : '#fff6c2') + '"/>'
+    : '<circle cx="' + x + '" cy="' + y + '" r="90" fill="#cdd8ff" opacity=".14"/><circle cx="' + x + '" cy="' + y + '" r="40" fill="#eef2ff"/><circle cx="' + (x + 14) + '" cy="' + (y - 8) + '" r="9" fill="#d3dbf3"/>';
+  const dark = hour < 5 || hour >= 20;
+  return SVG(skyFill(top, mid, low) + body, 'xMidYMid slice') + (dark && !daylit() ? layer(starLayer(61, 150, 0.9), 'animation-duration:4s') : '') +
+    clouds(71, 6, day ? '#ffffff' : blend(mid, '#ffffff', 0.25), day ? 0.8 : 0.35, 6, 150) + clouds(73, 4, day ? '#ffffff' : blend(low, '#ffffff', 0.2), day ? 0.55 : 0.25, 24, 95) + SVG(hills(far, near));
+}
+Object.assign(SCENES, {
+  'live-sky': liveSky,
+  'live-sunset': () => {
+    const shine = [0, 1, 2, 3, 4, 5, 6].map((i) => '<rect class="glint" style="animation-delay:-' + (i * 0.4).toFixed(1) + 's" x="' + (740 - i * 26) + '" y="' + (650 + i * 30) + '" width="' + (120 + i * 52) + '" height="' + (5 + i) + '" rx="4" fill="#ffc273"/>').join('');
+    return SVG(skyFill('#2f2163', '#c94f7c', '#ffb866') + '<circle cx="800" cy="630" r="200" fill="#ffd98a" opacity=".18"/><circle cx="800" cy="630" r="112" fill="#ffe0a0"/><rect y="640" width="1600" height="260" fill="#3a2355"/>' + shine) +
+      clouds(81, 5, '#ff9a9a', 0.5, 14, 170) + clouds(83, 4, '#7a3d7e', 0.55, 30, 120) + wave('#2b1a4a99', 20, 19, 'normal') + wave('#1d1136cc', 13, 12, 'reverse');
+  },
+  'live-clouds': () => SVG(skyFill('#3f86d6', '#8cc6f2', '#dff2ff') + '<circle cx="1280" cy="180" r="130" fill="#fff6c2" opacity=".25"/><circle cx="1280" cy="180" r="62" fill="#fff6c2"/>', 'xMidYMid slice') +
+    clouds(91, 6, '#ffffff', 0.95, 8, 140) + clouds(93, 5, '#ffffff', 0.7, 28, 90) + SVG(hills('#7cbf78', '#4f9d5d')),
+  'live-balloons': () => {
+    const one = (left, top, size, colour, stripe, seconds, delay) => '<div class="balloon" style="left:' + left + '%;top:' + top + '%;width:' + size + 'px;animation-duration:' + seconds + 's;animation-delay:' + delay + 's"><svg viewBox="0 0 100 150"><path fill="' + colour + '" d="M50 4C22 4 6 25 6 50c0 28 28 46 36 60h16c8-14 36-32 36-60C94 25 78 4 50 4z"/><path fill="' + stripe + '" d="M50 4c-12 6-19 24-19 46 0 25 9 46 14 60h10c5-14 14-35 14-60C69 28 62 10 50 4z"/><path stroke="#5a4632" stroke-width="1.5" fill="none" d="M43 110l2 18M57 110l-2 18"/><rect x="41" y="128" width="18" height="14" rx="3" fill="#7a5a3a"/></svg></div>';
+    return SVG(skyFill('#5f6fc0', '#e9a2a8', '#ffdca6'), 'xMidYMid slice') + clouds(97, 5, '#fff1ea', 0.6, 40, 160) +
+      one(10, 18, 110, '#ff6b6b', '#ffd23f', 8, 0) + one(78, 12, 84, '#4fb6e8', '#ffffff', 10, -3) + one(66, 46, 58, '#ffd23f', '#ff8fab', 7, -5) + one(22, 52, 44, '#8b6cff', '#d6c9ff', 9, -2) + SVG(hills('#6d4f7d', '#48325c'));
+  },
+});
+/* The same numbers every time, so a scene does not rearrange itself between visits. */
+const random = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+function starLayer(seed, count, size) {
+  const rnd = random(seed);
+  let out = '';
+  for (let i = 0; i < count; i++) out += '<circle cx="' + (rnd() * 1600).toFixed(1) + '" cy="' + (rnd() * 900).toFixed(1) + '" r="' + (size * (0.5 + rnd())).toFixed(2) + '" fill="#fff"/>';
+  return out;
+}
+const layer = (body, style) => '<div class="layer twinkle" style="' + style + '">' + SVG(body, 'xMidYMid slice') + '</div>';
+const RIDGE = '<path fill="#04101c" d="M0 780 190 690 340 760 560 650 760 770 980 680 1200 780 1420 700 1600 760V900H0Z"/>';
+const wave = (colour, height, seconds, direction) => {
+  let d = 'M0 60Q150 15 300 60';
+  for (let x = 600; x <= 2400; x += 300) d += 'T' + x + ' 60';
+  return '<div class="wave" style="height:' + height + '%;animation-duration:' + seconds + 's;animation-direction:' + direction + '"><svg viewBox="0 0 2400 200" preserveAspectRatio="none"><path fill="' + colour + '" d="' + d + 'V200H0Z"/></svg></div>';
+};
+function snowLayer(seed, count, size, seconds, opacity, kind) {
+  const rnd = random(seed);
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    const x = (rnd() * 100).toFixed(2), y = rnd() * 50, d = (size * (0.6 + rnd() * 0.8)).toFixed(1);
+    // Drawn twice, half a layer apart, so the fall repeats without a seam.
+    for (const top of [y, y + 50]) out += '<b style="left:' + x + '%;top:' + top.toFixed(2) + '%;width:' + d + 'px;height:' + d + 'px"></b>';
+  }
+  return '<div class="snow ' + (kind || '') + '" style="opacity:' + opacity + ';animation-duration:' + seconds + 's">' + out + '</div>';
+}
+Object.assign(SCENES, {
+  'live-lights': () => layer(starLayer(11, 130, 0.9), 'opacity:.7;animation-duration:5s') + '<div class="ribbon r1"></div><div class="ribbon r2"></div><div class="ribbon r3"></div>' + SVG(RIDGE),
+  'live-stars': () => layer(starLayer(3, 120, 0.7), 'animation-duration:2.8s') + layer(starLayer(5, 90, 1), 'animation-duration:4.1s;animation-delay:-2s') +
+    layer(starLayer(9, 30, 1.7), 'animation-duration:5.5s;animation-delay:-3s') + '<div class="shoot" style="left:8%;top:12%"></div><div class="shoot" style="left:46%;top:6%;animation-delay:-3.4s;animation-duration:9s"></div>',
+  'live-waves': () => SVG('<circle cx="1240" cy="180" r="52" fill="#eef4ff" opacity=".9"/>') + wave('#3f79ad99', 36, 17, 'normal') + wave('#1f5a8ccc', 29, 12, 'reverse') + wave('#0b3358', 21, 9, 'normal'),
+  'live-snow': () => SVG('<path fill="#8195bb" d="M0 790Q300 700 640 800T1600 770V900H0Z"/><path fill="#52678f" d="M0 850Q420 780 860 860T1600 840V900H0Z"/>') +
+    snowLayer(21, 55, 3, 24, 0.6) + snowLayer(33, 35, 5, 16, 0.8) + snowLayer(47, 16, 8, 11, 0.95),
+  'live-flies': () => {
+    const rnd = random(17);
+    let out = layer(starLayer(29, 60, 0.8), 'opacity:.6;animation-duration:6s') + SVG(RIDGE);
+    for (let i = 0; i < 34; i++) {
+      out += '<div class="fly" style="left:' + (rnd() * 98).toFixed(1) + '%;top:' + (38 + rnd() * 58).toFixed(1) + '%;animation-duration:' + (8 + rnd() * 9).toFixed(1) + 's,' + (1.6 + rnd() * 2.4).toFixed(1) +
+        's;animation-delay:-' + (rnd() * 9).toFixed(1) + 's,-' + (rnd() * 3).toFixed(1) + 's"></div>';
+    }
+    return out;
+  },
+});
+/* Night sky: a moon, three ranges of moonlit mountains and a pine wood along the bottom. */
+function range(rnd, base, rise, wide, lit, shade) {
+  const at = [[-60, base]];
+  for (let x = -60, up = true; x < 1660 || !up; up = !up) {
+    x += wide * (0.6 + rnd() * 0.8);
+    at.push([Math.round(x), Math.round(up ? base - rise * (0.45 + rnd() * 0.55) : base - rise * rnd() * 0.2)]);
+  }
+  let faces = '<path fill="' + shade + '" d="M' + at.join('L') + 'V900H-60Z"/>';
+  for (let i = 1; i + 1 < at.length; i += 2) {
+    const top = at[i], left = at[i - 1], foot = Math.round(top[0] + (rnd() - 0.25) * wide * 0.6);
+    faces += '<path fill="' + lit + '" d="M' + left + 'L' + top + 'L' + foot + ',900L' + left[0] + ',900Z"/>';
+  }
+  return faces;
+}
+SCENES['live-night'] = () => {
+  const rnd = random(211);
+  let pines = 'M0 900V884';
+  for (let x = 0; x < 1600;) {
+    const w = 7 + rnd() * 9, h = 16 + rnd() * rnd() * 54, ground = 884 + rnd() * 6;
+    pines += 'L' + x.toFixed(0) + ' ' + ground.toFixed(0) + 'L' + (x + w).toFixed(0) + ' ' + (ground - h).toFixed(0) + 'L' + (x + w * 2).toFixed(0) + ' ' + ground.toFixed(0);
+    x += w * 2;
+  }
+  const moon = '<defs><radialGradient id="halo"><stop offset=".3" stop-color="#cdd8ff" stop-opacity=".2"/><stop offset="1" stop-color="#cdd8ff" stop-opacity="0"/></radialGradient></defs><circle cx="1270" cy="208" r="140" fill="url(#halo)"/><circle cx="1270" cy="208" r="46" fill="#eef2ff"/>' +
+    '<g fill="#d3dbf3"><circle cx="1254" cy="194" r="9"/><circle cx="1287" cy="222" r="12"/><circle cx="1262" cy="231" r="5"/><circle cx="1288" cy="190" r="4"/></g>';
+  return '<div class="milky"></div>' + [[201, 170, 0.55, 6, 0], [203, 60, 0.9, 4.2, -2], [207, 14, 1.6, 3.4, -1]].map(([seed, count, size, seconds, delay]) =>
+    layer(starLayer(seed, count, size), 'animation-name:soft;animation-duration:' + seconds + 's;animation-delay:' + delay + 's')).join('') +
+    '<div class="shoot" style="left:12%;top:14%;animation-duration:11s;animation-delay:-2s"></div><div class="shoot" style="left:52%;top:8%;animation-duration:17s;animation-delay:-9s"></div>' +
+    SVG('<g class="moon">' + moon + '</g>' + range(rnd, 790, 200, 135, '#22346a', '#192757') + range(rnd, 842, 150, 115, '#142249', '#0f1a3a') + range(rnd, 884, 90, 160, '#0a1228', '#080e20') + '<path fill="#040813" d="' + pines + 'V900Z"/>');
+};
+/* Mountains drawn as lines, low in the middle so the planet shows. */
+function wireframe(seed, tall, fill, line) {
+  const rnd = random(seed), at = [[0, 200]];
+  for (let x = 0, up = true; x < 1600; up = !up) {
+    x = Math.min(1600, x + 55 + rnd() * 70);
+    const room = Math.max(0, Math.min(1, (Math.abs(x - 800) - 210) / 420));
+    at.push([Math.round(x), Math.round(200 - room * tall * (up ? 0.55 + rnd() * 0.45 : 0.2 + rnd() * 0.2))]);
+  }
+  let inner = '';
+  for (let i = 1; i < at.length - 1; i++) inner += 'M' + at[i] + 'L' + Math.round(at[i][0] + (rnd() - 0.5) * 90) + ',200M' + at[i] + 'L' + Math.round(at[i + 1][0]) + ',200';
+  const stroke = ' stroke="' + line + '" vector-effect="non-scaling-stroke" fill="none"';
+  return '<svg viewBox="0 0 1600 200" preserveAspectRatio="none" width="100%" height="100%"><path fill="' + fill + '" d="M' + at.join('L') + 'L1600,200Z"/>' +
+    '<path d="' + inner + '"' + stroke + ' stroke-opacity=".3" stroke-width="1"/><path d="M' + at.join('L') + '"' + stroke + ' stroke-opacity=".85" stroke-width="1.3"/></svg>';
+}
+/* ---- gaming backgrounds */
+function city(seed, base, tall, colour, lit) {
+  const rnd = random(seed);
+  let walls = '', windows = '';
+  for (let x = -10; x < 1600;) {
+    const w = 50 + rnd() * 90, h = base + rnd() * tall, top = 900 - h;
+    walls += '<rect x="' + x.toFixed(0) + '" y="' + top.toFixed(0) + '" width="' + w.toFixed(0) + '" height="' + h.toFixed(0) + '" fill="' + colour + '"/>';
+    if (rnd() > 0.6) walls += '<rect x="' + (x + w / 2).toFixed(0) + '" y="' + (top - 34).toFixed(0) + '" width="3" height="34" fill="' + colour + '"/>';
+    for (let wy = top + 14; wy < 880; wy += 22) for (let wx = x + 9; wx < x + w - 12; wx += 18) {
+      if (rnd() < lit) windows += '<rect x="' + wx.toFixed(0) + '" y="' + wy.toFixed(0) + '" width="7" height="10" fill="' + ['#ffd66b', '#6be7ff', '#ff6bd0'][Math.floor(rnd() * rnd() * 3)] + '"/>';
+    }
+    x += w + 4;
+  }
+  return [walls, windows];
+}
+function hexes(seed, share) {
+  const rnd = random(seed), r = 46, w = r * Math.sqrt(3);
+  let out = '';
+  for (let row = 0; row * r * 1.5 < 960; row++) for (let col = 0; col * w < 1700; col++) {
+    const cx = col * w + (row % 2 ? w / 2 : 0), cy = row * r * 1.5, pick = rnd();
+    if (share && pick > share) continue;
+    const points = [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i + Math.PI / 6, s = r - 4; return (cx + s * Math.cos(a)).toFixed(1) + ',' + (cy + s * Math.sin(a)).toFixed(1); }).join(' ');
+    out += '<polygon points="' + points + '" ' + (share ? 'fill="' + (pick < share / 3 ? '#ff3d7f' : '#22c5eb') + '" fill-opacity=".28" stroke="#7fe6ff" stroke-width="2"' : 'fill="none" stroke="#3a6ea8" stroke-width="1.4" stroke-opacity=".45"') + '/>';
+  }
+  return out;
+}
+function embers(seed, count, size, seconds, opacity, kind) {
+  const rnd = random(seed);
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    const x = (rnd() * 100).toFixed(2), y = rnd() * 50, d = (size * (0.6 + rnd() * 0.8)).toFixed(1);
+    // Drawn twice, half a layer apart, so the climb repeats without a seam.
+    for (const top of [y, y + 50]) out += '<b style="left:' + x + '%;top:' + top.toFixed(2) + '%;width:' + d + 'px;height:' + d + 'px"></b>';
+  }
+  return '<div class="rise ' + (kind || '') + '" style="opacity:' + opacity + ';animation-duration:' + seconds + 's">' + out + '</div>';
+}
+const rainColumns = () => Math.ceil(innerWidth / 34);
+Object.assign(SCENES, {
+  'gx-grid': () => {
+    let lines = '';
+    for (let i = -16; i <= 16; i++) lines += '<path d="M' + (800 + i * 22) + ' 0L' + (800 + i * 200) + ' 300" stroke="#8b62ff" stroke-width="1" stroke-opacity=".55" fill="none" vector-effect="non-scaling-stroke"/>';
+    let moving = '';
+    for (let i = 0; i < 12; i++) moving += '<i style="animation-delay:-' + (i * 0.5) + 's"></i>';
+    return layer(starLayer(41, 110, 0.6), 'animation-duration:5s;bottom:32vh') + '<div class="planetbox"><div class="planet"></div></div>' +
+      '<div class="peaks">' + wireframe(12, 150, '#171036', '#8a5cff') + '</div><div class="peaks" style="height:15vh">' + wireframe(29, 185, '#0b0920', '#2fd9f5') + '</div>' +
+      '<div class="floor"><svg viewBox="0 0 1600 300" preserveAspectRatio="none">' + lines + '</svg>' + moving + '</div><div class="horizon"></div>';
+  },
+  'gx-city': () => {
+    const far = city(8, 220, 300, '#1b1750', 0.12), near = city(23, 90, 250, '#0a0a1f', 0.16);
+    return layer(starLayer(13, 80, 0.7), 'opacity:.7;animation-duration:5s') + SVG('<circle cx="1280" cy="170" r="54" fill="#ffd9f2"/><circle cx="1280" cy="170" r="104" fill="#ff8ad8" opacity=".14"/>' + far[0] + far[1]) +
+      '<div class="car" style="top:30%;background:linear-gradient(90deg,transparent,#6be7ff)"></div><div class="car" style="top:44%;animation-duration:11s;animation-delay:-4s;background:linear-gradient(90deg,transparent,#ff6bd0)"></div>' +
+      SVG(near[0]) + '<div class="layer twinkle" style="animation-duration:3.4s">' + SVG(near[1]) + '</div>';
+  },
+  'gx-rain': () => {
+    const rnd = random(5);
+    let out = '';
+    const columns = rainColumns();
+    for (let c = 0; c < columns; c++) {
+      let text = '';
+      const length = 10 + Math.floor(rnd() * 22);
+      for (let i = 0; i < length; i++) text += (rnd() < 0.35 ? String(Math.floor(rnd() * 10)) : String.fromCharCode(0x30a1 + Math.floor(rnd() * 80))) + '\n';
+      out += '<div class="code" style="left:' + (c * 34 + 8) + 'px;opacity:' + (0.3 + rnd() * 0.65).toFixed(2) + ';animation-duration:' + (6 + rnd() * 9).toFixed(1) + 's;animation-delay:-' + (rnd() * 14).toFixed(1) + 's">' + text + '</div>';
+    }
+    return out;
+  },
+  'gx-warp': () => {
+    const rnd = random(31);
+    let out = layer(starLayer(37, 100, 0.7), 'opacity:.6;animation-duration:4s');
+    for (let i = 0; i < 96; i++) {
+      const colour = ['#ffffff', '#8fd8ff', '#b69bff'][i % 3];
+      out += '<div class="ray" style="transform:rotate(' + (i * 137.5 % 360).toFixed(1) + 'deg)"><b style="background:linear-gradient(90deg,transparent,' + colour + ');animation-duration:' + (1.4 + rnd() * 1.9).toFixed(2) + 's;animation-delay:-' + (rnd() * 3.3).toFixed(2) + 's"></b></div>';
+    }
+    return out;
+  },
+  'gx-hex': () => SVG(hexes(3, 0), 'xMidYMid slice') + [[11, 0.035, 3.2, 0], [29, 0.03, 4.6, -2], [47, 0.025, 5.8, -4]].map(([seed, share, seconds, delay]) =>
+    '<div class="layer clear"><div class="layer pulse" style="animation-duration:' + seconds + 's;animation-delay:' + delay + 's">' + SVG(hexes(seed, share), 'xMidYMid slice') + '</div></div>').join(''),
+  'gx-embers': () => embers(51, 34, 3, 26, 0.55) + embers(63, 24, 4.5, 17, 0.8) + embers(77, 10, 7, 12, 0.95) +
+    SVG('<path fill="#0a0303" d="M0 830 140 780 230 815 380 740 470 800 640 770 760 840 930 760 1040 815 1190 735 1300 800 1450 770 1600 830V900H0Z"/>'),
+  'gx-rgb': () => [['#ff2d78', '-20vmax', '-25vmax', 13, 0], ['#8b5cff', '35%', '-30vmax', 17, -6], ['#16d6c6', '55%', '35%', 15, -3], ['#2f6bff', '-10vmax', '40%', 19, -9]].map(([colour, left, top, seconds, delay]) =>
+    '<div class="blob" style="left:' + left + ';top:' + top + ';background:radial-gradient(closest-side,' + colour + 'aa,transparent);animation-duration:' + seconds + 's;animation-delay:' + delay + 's"></div>').join('') + '<div class="slats"></div>',
+  'gx-arcade': () => {
+    const rnd = random(19);
+    let stars = '', hills = '', ground = '';
+    for (let i = 0; i < 70; i++) stars += '<rect x="' + (Math.floor(rnd() * 200) * 8) + '" y="' + (Math.floor(rnd() * 60) * 8) + '" width="8" height="8" fill="' + (i % 7 ? '#fff' : '#ffd66b') + '"/>';
+    // Blocky hills: each column is a whole number of 40 pixel blocks.
+    for (const [colour, seed, low, high] of [['#3b2a7a', 61, 4, 8], ['#241a54', 87, 2, 6]]) {
+      const r = random(seed);
+      let h = low + 1;
+      for (let x = 0; x < 1600; x += 40) {
+        h = Math.max(low, Math.min(high, h + Math.floor(r() * 3) - 1));
+        hills += '<rect x="' + x + '" y="' + (760 - h * 40) + '" width="41" height="' + (h * 40) + '" fill="' + colour + '"/>';
+      }
+    }
+    for (let x = 0; x < 1600; x += 40) for (let row = 0; row < 4; row++) ground += '<rect x="' + x + '" y="' + (760 + row * 40) + '" width="41" height="41" fill="' + (row === 0 ? ((x / 40) % 2 ? '#29c56f' : '#22b062') : (x / 40 + row) % 2 ? '#3a2140' : '#2e1a34') + '"/>';
+    const moon = ['..XXXX..', '.XXXXXX.', 'XXXXoXXX', 'XXXXXXXX', 'XXoXXXXX', 'XXXXXoXX', '.XXXXXX.', '..XXXX..'].map((line, y) => [...line].map((c, x) => c === '.' ? '' : '<rect x="' + (1220 + x * 18) + '" y="' + (110 + y * 18) + '" width="19" height="19" fill="' + (c === 'o' ? '#d9c9a0' : '#fff2c9') + '"/>').join('')).join('');
+    return '<div class="layer twinkle" style="animation-duration:2.2s;animation-timing-function:steps(3)">' + SVG(stars, 'xMidYMid slice') + '</div>' + SVG(moon + hills + ground);
+  },
+});
+
+/* Pixel pictures: every X is one square. */
+const pixels = (rows, x, y, size, colour) => rows.map((line, j) => [...line].map((c, i) => c === 'X' ? '<rect x="' + (x + i * size) + '" y="' + (y + j * size) + '" width="' + size + '" height="' + size + '" fill="' + colour + '"/>' : '').join('')).join('');
+const ALIEN = ['..X.....X..', '...X...X...', '..XXXXXXX..', '.XX.XXX.XX.', 'XXXXXXXXXXX', 'X.XXXXXXX.X', 'X.X.....X.X', '...XX.XX...'];
+const SHIP = ['.....X.....', '....XXX....', '....XXX....', '.XXXXXXXXX.', 'XXXXXXXXXXX', 'XXXXXXXXXXX', 'XXX.....XXX'];
+/* Printed circuit tracks: straight runs with a bend, ending in a round pad. */
+function tracks(seed, count, colour, width) {
+  const rnd = random(seed), step = 40;
+  let out = '';
+  for (let i = 0; i < count; i++) {
+    const x = Math.floor(rnd() * 40) * step, y = Math.floor(rnd() * 23) * step;
+    const dx = (rnd() < 0.5 ? -1 : 1) * (2 + Math.floor(rnd() * 4)) * step, bend = (rnd() < 0.5 ? -1 : 1) * step * (1 + Math.floor(rnd() * 2)), on = (1 + Math.floor(rnd() * 3)) * step;
+    const endX = x + dx + Math.abs(bend) * Math.sign(dx) + on * Math.sign(dx);
+    out += '<path d="M' + x + ' ' + y + 'h' + dx + 'l' + Math.abs(bend) * Math.sign(dx) + ' ' + bend + 'h' + on * Math.sign(dx) + '" fill="none" stroke="' + colour + '" stroke-width="' + width + '"/>' +
+      '<circle cx="' + x + '" cy="' + y + '" r="' + width * 2 + '" fill="' + colour + '"/><circle cx="' + endX + '" cy="' + (y + bend) + '" r="' + width * 2 + '" fill="' + colour + '"/>';
+  }
+  return out;
+}
+Object.assign(SCENES, {
+  'gx-vortex': () => layer(starLayer(57, 150, 0.8), 'opacity:.8;animation-duration:4.5s') + '<div class="hole"><div class="halo"></div><div class="lens"></div><div class="tilt"><div class="disk"></div><div class="dop"></div></div><div class="core"></div><div class="tilt front"><div class="disk"></div><div class="dop"></div></div></div>',
+  'gx-aliens': () => {
+    let rows = '';
+    [['#ff3d9a', 590], ['#b45cff', 650], ['#22e5ff', 710]].forEach(([colour, y], r) => {
+      let line = '';
+      for (let x = 90; x < 1500; x += 130) line += pixels(ALIEN, x, y, 4, colour);
+      rows += '<div class="layer march" style="animation-delay:-' + (r * 0.4) + 's">' + SVG(line) + '</div>';
+    });
+    return layer(starLayer(67, 130, 0.9), 'opacity:.8;animation-duration:3s') + rows + SVG(pixels(SHIP, 778, 822, 4, '#eaf0ff') + '<rect x="0" y="866" width="1600" height="4" fill="#3dff8a"/>') + '<div class="laser"></div>';
+  },
+  'gx-circuit': () => SVG(tracks(71, 90, '#12705a', 2), 'xMidYMid slice') + [[83, 3.4, 0, '#3dffb0'], [97, 4.8, -2, '#22e5ff'], [101, 6.1, -4, '#d8ff5c']].map(([seed, seconds, delay, colour]) =>
+    '<div class="layer clear"><div class="layer pulse" style="animation-duration:' + seconds + 's;animation-delay:' + delay + 's">' + SVG(tracks(seed, 9, colour, 3), 'xMidYMid slice') + '</div></div>').join(''),
+  'gx-meteor': () => {
+    const rnd = random(91);
+    let out = layer(starLayer(73, 160, 0.8), 'opacity:.8;animation-duration:4s');
+    for (let i = 0; i < 14; i++) out += '<div class="meteor" style="left:' + (rnd() * 100 - 30).toFixed(1) + '%;top:' + (rnd() * 55 - 10).toFixed(1) + '%;animation-duration:' + (3 + rnd() * 4).toFixed(2) + 's;animation-delay:-' + (rnd() * 7).toFixed(2) + 's"></div>';
+    return out + SVG('<circle cx="1400" cy="1010" r="270" fill="#3b1530"/><circle cx="1400" cy="1010" r="270" fill="none" stroke="#ff7a5c" stroke-width="5" opacity=".6"/><circle cx="1300" cy="830" r="30" fill="#2a0e22"/><circle cx="1450" cy="800" r="18" fill="#2a0e22"/>');
+  },
+  'live-petals': () => SVG('<path fill="#2c1230" d="M0 800Q260 690 560 790T1100 760T1600 790V900H0Z"/><path fill="#1c0b22" d="M0 860Q380 790 800 862T1600 840V900H0Z"/>') +
+    snowLayer(103, 30, 7, 26, 0.55, 'petals') + snowLayer(107, 20, 11, 18, 0.8, 'petals') + snowLayer(109, 9, 16, 13, 0.95, 'petals'),
+  'live-bubbles': () => embers(113, 22, 8, 30, 0.6, 'bubbles') + embers(127, 12, 16, 22, 0.75, 'bubbles') + embers(131, 5, 30, 17, 0.8, 'bubbles') +
+    SVG('<path fill="#020c19" d="M0 840Q90 800 150 830Q170 740 190 830Q300 790 420 860Q640 800 860 862Q1060 815 1240 850Q1270 720 1292 848Q1330 760 1345 846Q1480 800 1600 836V900H0Z"/>'),
+  'live-rain': () => {
+    const town = city(29, 90, 230, '#0c1222', 0.08);
+    return SVG(town[0] + town[1]) + snowLayer(137, 70, 14, 1.5, 0.28, 'drops') + snowLayer(139, 45, 22, 1.05, 0.45, 'drops') + snowLayer(149, 22, 32, 0.75, 0.6, 'drops');
+  },
+});
+
+/* While gaming mode is on, the gaming backgrounds replace the usual one. With several picked,
+   each new tab takes the next; one you have just ticked shows straight away. */
+let turn = '', before = null;
+function gamingScene(cfg) {
+  const list = (cfg.gx_background || '').split(',').filter((v) => v && (v !== 'image' || S.wallpaper));
+  const added = before && list.find((v) => !before.includes(v));
+  before = list;
+  if (!list.length) return '';
+  if (added) {
+    turn = added;
+    try { localStorage.setItem('gxTurn', list.indexOf(added)); } catch (e) {}
+  } else if (!list.includes(turn)) {
+    let n = 0;
+    try { n = +localStorage.getItem('gxTurn') || 0; } catch (e) {}
+    turn = list[n % list.length];
+  }
+  return turn;
+}
+
+/* Movement stops while you are in another program, on another tab, or with animations turned off. */
+let awake = true;
+/* The wolf from the gaming animation, with eyes that run through the colours. */
+(() => {
+  const WOLF = [['M58 22L180 110L112 160L80 206Z', 0], ['M92 82L150 122L100 158Z', 1], ['M194 110L256 94V196L238 210L128 164Z', 2], ['M116 176L230 226L218 272L172 240L96 214Z', 0], ['M84 222L130 262L196 300L150 316L46 318L88 284Z', 1],
+    ['M66 336L158 330L218 306L226 396L170 428L126 380Z', 0], ['M256 212L240 226L228 300L238 404L256 414Z', 2], ['M226 422L256 430V462L234 448Z', 1], ['M180 438L222 428L228 456L256 474V494Z', 0]];
+  const half = (colours) => WOLF.map(([d, c], i) => '<path class="piece" fill="' + colours[c] + '" d="' + d + '" style="--dx:' + (-60 - (i * 37) % 90) + 'px;--dy:' + ((i * 53) % 170 - 85) + 'px;--r:' + ((i * 71) % 90 - 45) + 'deg;animation-delay:' + (i * .03) + 's"/>').join('');
+  const eye = '<g class="rgb"><g class="eye"><ellipse cx="171" cy="272" rx="70" ry="40" fill="#ff2d55" opacity=".34"/><path d="M128 242L212 278L166 296Z" fill="#ff5b7a"/><path d="M150 256L196 276L168 282Z" fill="#ffffff"/></g></g>';
+  const mirror = 'translate(512 0) scale(-1 1)';
+  document.querySelector('.mark').insertAdjacentHTML('beforeend', '<svg class="gxwolf" viewBox="12 14 488 488" aria-hidden="true"><g>' + half(['#ffd23f', '#ffbf26', '#ffe681']) + '</g><g transform="' + mirror + '">' + half(['#f0a51a', '#dd8c0b', '#ffc531']) + '</g>' + eye + '<g transform="' + mirror + '">' + eye + '</g></svg>');
+  document.querySelector('.gxwolf').addEventListener('animationend', (e) => { if (e.animationName === 'gxfly') e.target.classList.add('landed'); });
+})();
+function setMotion() {
+  const still = !awake || document.hidden || !!(S && S.settings.animations === false);
+  document.body.classList.toggle('paused', still);
+  if (window.ThorenScenes) ThorenScenes.hold(still);
+}
+window.__awake = (on) => { awake = on; setMotion(); };
+document.addEventListener('visibilitychange', setMotion);
+/* A lower frame rate makes each animation move in steps. Left alone at "Smoothest", so that
+   performance mode's own cap is not undone. */
+let paced = '', stepped = false;
+function pace(cfg) {
+  const fps = +cfg.wallpaper_fps || 0, key = painted + '|' + fps;
+  if (moving) moving.fps = fps || 30;
+  if (key === paced || (!fps && !stepped)) return;
+  paced = key;
+  stepped = !!fps;
+  for (const a of $('scene').getAnimations({ subtree: true })) {
+    const { duration } = a.effect.getTiming();
+    if (typeof duration === 'number' && duration) a.effect.updateTiming({ easing: fps ? 'steps(' + Math.max(1, Math.round(duration * fps / 1000)) + ', end)' : 'linear' });
+  }
+}
+// The themes with dark words on pale colours (pages.rs checks this list against its palettes).
+const LIGHT_THEMES = ['light', 'paper', 'sky', 'mint', 'frost', 'pearl'];
+// The scene that is moving on the canvas, if one is.
+let moving = null;
+function paintScene(cfg) {
+  // An added theme brings its own scene, and that is shown in gaming mode too: it is what was picked.
+  const themed = cfg.theme_scene !== false && (S.themeShop || []).some((t) => t.id === cfg.theme && t.scene === cfg.newtab_background);
+  let name = PRIVATE ? 'private' : (S.gaming && !themed && gamingScene(cfg)) || cfg.newtab_background;
+  // See-through with its background switched off: the glass is the picture.
+  if (!PRIVATE && cfg.glass && !cfg.glass_scene) name = 'plain';
+  if (name === 'image' && !S.wallpaper) name = 'live-night';
+  if (name.startsWith('fx-') && window.ThorenScenes && !ThorenScenes.names.includes(name.slice(3))) name = 'plain';
+  const fx = name.startsWith('fx-') && window.ThorenScenes ? name.slice(3) : '';
+  const scenic = !!SCENES[name] || !!fx || name === 'image';
+  SCENES['live-embers'] ||= SCENES['gx-embers'];
+  const light = !PRIVATE && LIGHT_THEMES.includes(cfg.theme);
+  // The live sky is drawn again every five minutes, and any scene when the theme turns light or dark.
+  const key = name + (name === 'image' ? S.wallpaper : name === 'gx-rain' ? rainColumns() : name === 'live-sky' ? Math.floor(Date.now() / 300000) : '') + (light ? '|day' : '');
+  document.body.classList.toggle('daylight', light);
+  document.body.classList.toggle('art', ART.includes(name));
+  if (key !== painted) {
+    // A new background eases in; the first one is simply there.
+    if (painted) $('scene').animate([{ opacity: 0 }, {}], { duration: 420, easing: 'ease' });
+    painted = key;
+    for (const c of [...document.body.classList]) if (c.startsWith('bg-')) document.body.classList.remove(c);
+    document.body.classList.toggle('live', name.startsWith('live-') || name.startsWith('gx-') || !!fx);
+    if (!PRIVATE) document.body.classList.add('bg-' + name);
+    document.body.classList.toggle('scenic', scenic);
+    const art = name === 'image' ? '<img src="/wallpaper?v=' + S.wallpaper + '" alt="">' : fx ? '<canvas></canvas>' : SCENES[name] ? SCENES[name]() : '';
+    if (moving) { moving.stop(); moving = null; }
+    $('scene').innerHTML = art + '<div id="dim"></div>';
+    if (fx) moving = ThorenScenes.mount($('scene').querySelector('canvas'), fx, { full: true, fps: +cfg.wallpaper_fps || 30 });
+  }
+  $('dim').style.opacity = scenic ? cfg.newtab_dim / 100 : 0;
+  pace(cfg);
+}
+setInterval(() => { if (S && !document.hidden && painted.startsWith('live-sky')) paintScene(S.settings); }, 60000);
+/* Code rain is drawn column by column, so a window made wider needs more of them. */
+let redraw = 0;
+addEventListener('resize', () => {
+  clearTimeout(redraw);
+  redraw = setTimeout(() => { if (S && painted.startsWith('gx-rain')) paintScene(S.settings); if (S && !dragging) render(); }, 150);
+});
+function render() {
+  if (!S) return;
+  const cfg = S.settings;
+  if (S.awake !== undefined) awake = S.awake;
+  setMotion();
+  paintScene(cfg);
+  if (window.renderWidgets) renderWidgets();
+  document.body.classList.toggle('gaming', !!S.gaming);
+  // The arrangement picked in Settings. Private, kid and Tor pages keep their own.
+  const home = PRIVATE || document.body.classList.contains('kid') || (S.tor && S.tor.on) ? 'center' : cfg.home_layout || 'center';
+  for (const [h] of ThorenLayouts.HOMES) document.body.classList.toggle('home-' + h, h !== 'center' && home === h);
+  const torOn = !!(S.tor && S.tor.on);
+  document.body.classList.toggle('tor', torOn);
+  if (torOn) renderTor(S.tor);
+  renderKid();
+  $('clock').style.display = cfg.newtab_clock ? '' : 'none';
+  document.querySelector('.stats').style.display = cfg.newtab_stats ? '' : 'none';
+  $('wtoggle').hidden = false;
+  $('wlabel').textContent = cfg.newtab_widgets ? 'Hide widgets' : 'Show widgets';
+  $('wtoggle').setAttribute('aria-expanded', cfg.newtab_widgets ? 'true' : 'false');
+  if (cfg.newtab_widgets) $('widgets').classList.remove('leaving');
+  $('q').placeholder = 'Search with ' + (S.engineName || 'Google') + ' or type an address';
+  const fmt = (n) => n >= 1000 ? (n / 1000).toFixed(n >= 10000 ? 0 : 1) + 'k' : String(n);
+  $('blocked').textContent = fmt(S.shields.allTime || S.shields.total || 0);
+  $('list').textContent = fmt(S.shields.listSize || 0);
+  $('threats').textContent = fmt(S.threats || 0);
+  if (window.companion) companion.sync(S);
+  if (dragging) return;
+  const list = sites(), per = perPage(), key = mode() + per + JSON.stringify(list) + JSON.stringify(S.siteIcons || {});
+  if (key === shown) return;
+  shown = key;
+  const items = list.map(tile);
+  if (mode() === 'shortcuts' && list.length < 48) items.push('<a class="tile" id="add"><div class="ic">' + PLUS + '</div><span>Add site</span></a>');
+  if (mode() === 'recent' && !list.length) {
+    $('tiles').innerHTML = '<div class="hint">' + (PRIVATE ? 'Recently visited sites are hidden in private tabs.' : 'Sites you visit from now on will show up here.') + '</div>';
+    pages = 1; pageAt = 0;
+  } else {
+    pages = Math.max(1, Math.ceil(items.length / per));
+    // A site just added is shown: its page comes forward.
+    if (mode() === 'shortcuts' && lastCount >= 0 && list.length > lastCount) pageAt = Math.floor((list.length - 1) / per);
+    pageAt = Math.min(pageAt, pages - 1);
+    let strip = '';
+    for (let p = 0; p < pages; p++) {
+      strip += '<div class="pg' + (p === pageAt ? ' on' : '') + '">' + items.slice(p * per, (p + 1) * per).map((h, n) => h.replace('class="tile"', 'class="tile" style="--n:' + n + '"')).join('') + '</div>';
+    }
+    $('tiles').innerHTML = '<div class="strip" style="transform:translateX(' + (-100 * pageAt) + '%)">' + strip + '</div>';
+  }
+  lastCount = list.length;
+  $('tiles').style.display = mode() === 'off' ? 'none' : '';
+  dots();
+}
+/* ---- pages of sites: three rows each, however many fit across */
+let pageAt = (() => { try { return Math.max(0, +localStorage.getItem('sitesPage') || 0); } catch (e) { return 0; } })(), pages = 1, lastCount = -1, wheelAt = 0;
+function perPage() {
+  const box = $('tiles'), gap = parseFloat(getComputedStyle(box).getPropertyValue('--tgx')) || 6;
+  const width = box.clientWidth || Math.min(960, innerWidth * 0.94);
+  return Math.max(1, Math.floor((width + gap) / (92 + gap))) * 3;
+}
+const LEFT = '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>', RIGHT = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
+function dots() {
+  const bar = $('tdots');
+  bar.hidden = pages < 2 || mode() === 'off';
+  if (bar.hidden) { $('tiles').style.height = ''; return; }
+  let h = '<button class="tnav" data-go="-1" title="Previous page" aria-label="Previous page"' + (pageAt === 0 ? ' disabled' : '') + '>' + LEFT + '</button>';
+  for (let p = 0; p < pages; p++) h += '<button class="tdot' + (p === pageAt ? ' on' : '') + '" data-page="' + p + '" title="Page ' + (p + 1) + '" aria-label="Page ' + (p + 1) + '"></button>';
+  h += '<button class="tnav" data-go="1" title="Next page" aria-label="Next page"' + (pageAt === pages - 1 ? ' disabled' : '') + '>' + RIGHT + '</button>';
+  bar.innerHTML = h;
+  // Every page is as tall as the first, so the page below does not move when pages change.
+  requestAnimationFrame(() => { const first = document.querySelector('#tiles .pg'); if (first) $('tiles').style.height = (first.offsetHeight + 8) + 'px'; });
+}
+function goPage(n) {
+  n = Math.max(0, Math.min(pages - 1, n));
+  if (n === pageAt) return;
+  pageAt = n;
+  // The page you left it on comes back the next time.
+  if (!PRIVATE) try { localStorage.setItem('sitesPage', n); } catch (e) {}
+  const strip = document.querySelector('#tiles .strip');
+  if (!strip) return;
+  strip.style.transform = 'translateX(' + (-100 * n) + '%)';
+  document.querySelectorAll('#tiles .pg').forEach((el, i) => {
+    el.classList.toggle('on', i === n);
+    if (i === n) { el.classList.remove('go'); void el.offsetWidth; el.classList.add('go'); setTimeout(() => el.classList.remove('go'), 1100); }
+  });
+  dots();
+}
+$('tdots').addEventListener('click', (e) => {
+  const d = e.target.closest('[data-page]'), g = e.target.closest('[data-go]');
+  if (d) goPage(+d.dataset.page); else if (g && !g.disabled) goPage(pageAt + +g.dataset.go);
+});
+$('tiles').addEventListener('wheel', (e) => {
+  if (pages < 2 || dragging || Date.now() - wheelAt < 520) return;
+  const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+  if (Math.abs(d) < 8) return;
+  wheelAt = Date.now(); goPage(pageAt + (d > 0 ? 1 : -1));
+}, { passive: true });
+addEventListener('keydown', (e) => {
+  if (pages < 2 || e.target.closest && e.target.closest('input, textarea, [contenteditable]') || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key === 'ArrowRight') goPage(pageAt + 1); else if (e.key === 'ArrowLeft') goPage(pageAt - 1);
+});
+/* A tab dragged out of the strip: "Add site" lights up, and letting go there adds that page. */
+window.dragSite = (on) => {
+  document.body.classList.toggle('dropping', on);
+  const label = document.querySelector('#add span');
+  if (label) label.textContent = on ? 'Drop here' : 'Add site';
+};
+window.dropSite = (x, y) => {
+  dragSite(false);
+  const el = document.elementFromPoint(x, y);
+  return !!S && mode() === 'shortcuts' && !!(el && el.closest('#tiles'));
+};
+/* The dropped page. One that is saved already, or from a saved site, is asked about first. */
+window.takeSite = (url, title) => {
+  const siteName = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
+  const plain = (u) => u.replace(/\/+$/, '');
+  const list = S.settings.shortcuts || [];
+  const same = list.find((s) => plain(s.url) === plain(url));
+  const kin = same || list.find((s) => siteName(s.url) === siteName(url));
+  const save = () => post({ cmd: 'sc-save', orig: '', title, url });
+  if (!kin) { save(); return; }
+  closePops();
+  $('sameTitle').textContent = same ? 'Already saved' : 'You already have ' + siteName(url);
+  $('sameText').textContent = same
+    ? '"' + (same.title || siteName(url)) + '" is this same page, and it is already on your new tab page.'
+    : 'Saved before: "' + (kin.title || kin.url) + '". Save this page as well?\n' + url.slice(0, 120);
+  $('sameNo').textContent = same ? 'OK' : 'Do not save';
+  $('sameYes').hidden = !!same;
+  $('sameNo').onclick = closePops;
+  $('sameYes').onclick = () => { closePops(); save(); };
+  $('shade').classList.add('on'); $('same').classList.add('on');
+};
+/* The background choices, in two groups. */
+const BACKGROUNDS = [
+  ['Theme scenes', [['fx-forest', 'Firefly forest'], ['fx-ocean', 'Moonlit sea'], ['fx-aurora', 'Aurora sky'], ['fx-space', 'Deep space'], ['fx-embers', 'Campfire'], ['fx-sky', 'Clear day'], ['fx-mint', 'Leaves'], ['fx-synthwave', 'Synthwave'], ['fx-rain', 'Neon rain'], ['fx-sakura', 'Sakura night'], ['fx-snow', 'Snow night']]],
+  ['Animated', [['live-sky', 'Live sky (your time)'], ['live-sunset', 'Golden sunset'], ['live-clouds', 'Sunny clouds'], ['live-balloons', 'Balloons'], ['live-night', 'Night sky'], ['live-lights', 'Northern lights'], ['live-stars', 'Starfield'], ['live-waves', 'Ocean waves'], ['live-snow', 'Snowfall'], ['live-flies', 'Fireflies'], ['live-petals', 'Cherry blossom'], ['live-bubbles', 'Deep sea'], ['live-rain', 'Rainy night'], ['live-embers', 'Embers']]],
+  ['Simple', [['aurora', 'Aurora'], ['mountains', 'Mountains'], ['space', 'Space'], ['sunset', 'Sunset'], ['grid', 'Grid'], ['image', 'My picture'], ['plain', 'None']]],
+];
+const bgTile = (v) => v === 'image' && S.wallpaper ? '<i class="mine" style="background-image:url(/wallpaper?v=' + S.wallpaper + ')"></i>' : '<i></i>';
+const bgPicker = (attr, current) => '<div class="bgpick">' + BACKGROUNDS.map(([group, list]) => '<h4>' + group + '</h4><div class="bggrid">' +
+  list.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (current === v ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div>').join('') + '</div>';
+/* Gaming mode has its own backgrounds, so while it is on Customize offers those. */
+const GAMING_BACKGROUNDS = [['live-night', 'Night sky'], ['gx-grid', 'Neon grid'], ['gx-city', 'Night city'], ['gx-rain', 'Code rain'], ['gx-warp', 'Warp speed'], ['gx-hex', 'Hex core'], ['gx-embers', 'Embers'], ['gx-rgb', 'RGB flow'], ['gx-arcade', 'Pixel arcade'], ['gx-vortex', 'Black hole'], ['gx-aliens', 'Alien march'], ['gx-circuit', 'Circuit board'], ['gx-meteor', 'Meteor storm'], ['image', 'My picture']];
+const gamingPicker = (attr, chosen) => {
+  const on = (chosen || '').split(',');
+  return '<div class="bgpick"><div class="bggrid">' + GAMING_BACKGROUNDS.map(([v, l]) => '<button ' + attr + ' data-v="' + v + '" class="bgc' + (on.includes(v) ? ' on' : '') + '">' + bgTile(v) + l + '</button>').join('') + '</div></div>';
+};
+/* A kids profile: its games, and the time left today. */
+const KID_GAMES = [
+  ['wolf', 'Wolf run', '#f59e0b', 'M7 10a1.7 1.7 0 1 0 0-.1M17 10a1.7 1.7 0 1 0 0-.1M10 6.500a1.7 1.7 0 1 0 0-.1M14 6.500a1.7 1.7 0 1 0 0-.1M12 12c-3 0-5 3-4 5s3 1 4 1 3 1 4-1-1-5-4-5z'],
+  ['memory', 'Memory match', '#8b5cf6', 'M4 6h7v12H4zM13 6h7v12h-7zM16.500 10v4'],
+  ['snake', 'Snake', '#10b981', 'M4 18h5v-6h6V6h5'],
+  ['stack', 'Block stack', '#06b6d4', 'M4 14h5v5H4zM9 14h5v5H9zM14 14h5v5h-5zM9 9h5v5H9z'],
+  ['merge', 'Merge tiles', '#3d7bff', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+  ['hopper', 'Sky hopper', '#eab308', 'M12 7a5 5 0 1 0 .1 0M14 11h.1M17 13l4 1-4 2'],
+  ['road', 'Road crossing', '#22c55e', 'M5 3v18M19 3v18M12 4v3M12 10v4M12 17v3'],
+  ['three', 'Three in a row', '#ec4899', 'M9 3v18M15 3v18M3 9h18M3 15h18'],
+  ['bricks', 'Brick breaker', '#f43f5e', 'M3 5h8v4H3zM13 5h8v4h-8zM12 13.500a1.5 1.500 0 1 0 .1 0M7 20h10'],
+  ['duel', 'Paddle duel', '#0ea5e9', 'M5 6v7M19 11v7M12 12h.1'],
+  ['virus', 'Virus buster', '#ef4444', 'M12 7a5 5 0 1 0 .1 0M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18'],
+  ['mines', 'Mine finder', '#64748b', 'M7 21V4l11 4-11 4'],
+  ['rocks', 'Space rocks', '#a855f7', 'M12 4l6 15-6-3-6 3z'],
+  ['defender', 'Star defender', '#14b8a6', 'M12 4v4M6 20l6-8 6 8zM4 6h.1M20 6h.1'],
+];
+function renderKid() {
+  const kid = S.kid;
+  $('kid').hidden = !kid;
+  document.body.classList.toggle('kid', !!kid);
+  if (!kid) return;
+  $('kidtime').textContent = kid.stop ? (kid.stop === 'time' ? 'Time is up for today.' : 'It is not browser time.')
+    : kid.left === null || kid.left === undefined ? '' : kid.left + (kid.left === 1 ? ' minute' : ' minutes') + ' left today';
+  const sites = kid.stop ? [] : kid.sites || [], tints = ['#2563eb', '#0f766e', '#7c3aed', '#c2410c', '#be185d'];
+  // Its own logo, as on the other tiles; the initial only shows while there is none.
+  const listed = sites.map(([name, url, logo], i) => '<a href="' + url + '"><i style="--c:' + tints[i % tints.length] + '">' + name.charAt(0) + '<img alt="" draggable="false" src="' + esc(logo || new URL(url).origin + '/favicon.ico') + '" onerror="this.remove()"></i>' + esc(name) + '</a>').join('');
+  $('sitehead').hidden = !sites.length;
+  if ($('kidsites').dataset.k !== listed) { $('kidsites').dataset.k = listed; $('kidsites').innerHTML = listed; }
+  if ($('games').childElementCount) return;
+  // In name order, so that a game is easy to find.
+  $('games').innerHTML = [...KID_GAMES].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name, colour, path]) => '<button type="button" data-game="' + id + '"><i style="--c:' + colour + '"><svg viewBox="0 0 24 24"><path d="' + path + '"/></svg></i>' + name + '</button>').join('');
+  $('games').onclick = (e) => { const b = e.target.closest('[data-game]'); if (b) post({ cmd: 'kid-game', game: b.dataset.game }); };
+}
+/* What the open panel shows, to redraw it when that is changed elsewhere (sidebar, Settings). */
+let customShows = '';
+const backgroundsNow = () => [!!S.gaming, S.settings.gx_background, S.settings.newtab_background].join();
+let ctab = 'page', FPS = [];
+/* How fast this screen redraws, found by counting frames: 60, 144, 180 and so on. Only ever upwards, since
+   a window that is in the background draws slowly and that is not the screen's speed. */
+let screenHz = 60;
+function measureHz() {
+  let n = 0, t0 = 0;
+  const frame = (t) => {
+    if (!t0) t0 = t;
+    n++;
+    if (t - t0 < 600) return requestAnimationFrame(frame);
+    const hz = (n - 1) / ((t - t0) / 1000);
+    const seen = [60, 75, 90, 100, 120, 144, 165, 180, 240, 360].reduce((a, b) => (Math.abs(b - hz) < Math.abs(a - hz) ? b : a));
+    if (seen > screenHz) { screenHz = seen; if ($('custom').classList.contains('on')) renderCustom(); }
+  };
+  requestAnimationFrame(frame);
+}
+measureHz();
+/* The Customize sheet. Rows, cards and tiles share one look; .lit ones follow the pointer with light. */
+const ROW_ART = {
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.500-3.400 8.300-8 9-4.600-.7-8-4.500-8-9V6z"/>',
+  paw: '<circle cx="7" cy="10" r="1.700"/><circle cx="12" cy="7" r="1.700"/><circle cx="17" cy="10" r="1.700"/><path d="M12 12.500c-2.500 0-4.500 2.200-4.500 4.200 0 2.400 2.600 1.300 4.500 1.300s4.500 1.1 4.500-1.300c0-2-2-4.200-4.500-4.200z"/>',
+  grid: '<rect x="4" y="4" width="7" height="7" rx="1.500"/><rect x="13" y="4" width="7" height="7" rx="1.500"/><rect x="4" y="13" width="7" height="7" rx="1.500"/><rect x="13" y="13" width="7" height="7" rx="1.500"/>',
+  glass: '<rect x="4" y="4" width="12" height="12" rx="3"/><rect x="8" y="8" width="12" height="12" rx="3"/>',
+  picture: '<rect x="3" y="4" width="18" height="16" rx="2.500"/><circle cx="9" cy="10" r="1.800"/><path d="M21 16l-5-5-9 9"/>',
+  blur: '<path d="M12 3.500s6 6.200 6 10.500a6 6 0 0 1-12 0c0-4.3 6-10.500 6-10.500z"/>',
+};
+const rowArt = (name) => '<svg class="ri" viewBox="0 0 24 24" aria-hidden="true">' + ROW_ART[name] + '</svg>';
+const BUILT_IN = [['graphite', 'Graphite', '#16171a', '#232529', '#2c2f34', '#f5a524'], ['thoren', 'Blue', '#070a13', '#10162a', '#18213a', '#3d7bff'], ['midnight', 'Midnight', '#000000', '#0d0d10', '#17171c', '#8b6cff'], ['light', 'Light', '#d9dee7', '#f3f4f7', '#e9ecf1', '#3d7bff']];
+function renderCustom() {
+  const c = S.settings;
+  customShows = backgroundsNow();
+  const section = (title, about, body) => '<section class="sec"><h4>' + title + '</h4>' + (about ? '<p>' + about + '</p>' : '') + body + '</section>';
+  const group = (rows) => '<div class="group">' + rows + '</div>';
+  const row = (art, title, about, on, attrs, sub) => '<div class="tg srow' + (sub ? ' sub' : '') + '" ' + attrs + '>' + (art ? rowArt(art) : '') +
+    '<span class="t"><b>' + title + '</b>' + (about ? '<small>' + about + '</small>' : '') + '</span><div class="sw' + (on ? ' on' : '') + '"></div></div>';
+  const toggle = (art, k, title, about) => row(art, title, about, c[k], 'data-tg="' + k + '"');
+  const widget = (v, title) => row('', title, '', c.widgets.split(',').includes(v), 'data-widget="' + v + '"', true);
+
+  // Home: what is on the new tab page.
+  const sites = { shortcuts: 'Your own list. Add, edit, remove and drag to reorder.', bookmarks: 'Your first 24 bookmarks.', recent: 'Thoren keeps a short list of recent sites on this PC. Private tabs are never listed.', off: 'Only the search box.' }[c.newtab_sites];
+  const page = section('Sites under the search box', sites, '<div class="seg" data-glide="sites">' + [['shortcuts', 'My sites'], ['bookmarks', 'Bookmarks'], ['recent', 'Recent'], ['off', 'Hidden']].map(([v, l]) => '<button type="button" data-k="newtab_sites" data-v="' + v + '" class="' + (c.newtab_sites === v ? 'on' : '') + '">' + l + '</button>').join('') + '</div>') +
+    section('On the page', '', group(toggle('clock', 'newtab_clock', 'Clock and greeting', 'The time, big, with the date') + toggle('shield', 'newtab_stats', 'Protection stats', 'What Shields has blocked for you') +
+      toggle('paw', 'newtab_companion', 'Companion', 'Your pet in the corner') + toggle('grid', 'newtab_widgets', 'Widgets', 'Weather, calendar and news') +
+      (c.newtab_widgets ? widget('weather', 'Weather') + widget('calendar', 'Calendar') + widget('news', 'News') : '')));
+
+  // Layout: how the home page, the browser and the sidebar are arranged.
+  const card = (drawing, name, note, on, press) => '<button type="button" class="lcard lit' + (on ? ' on' : '') + '" ' + press + ' aria-pressed="' + on + '"><span class="lay">' + ThorenLayouts.thumb(drawing) + '</span><b>' + name + '</b><small>' + note + '</small></button>';
+  const cards = (list) => '<div class="cards2">' + list.join('') + '</div>';
+  const layout = section('New tab page', 'Where the clock, search and your sites sit', cards(ThorenLayouts.HOMES.map(([id, name, note]) => card('home-' + id, name, note, (c.home_layout || 'center') === id, 'data-home="' + id + '"')))) +
+    section('Browser', 'Tabs and bars', cards((S.layouts || []).map((l) => card(l.id, l.name, l.note, Object.entries(l.values).every(([k, v]) => String(c[k]) === String(v)), 'data-browser="' + l.id + '"')))) +
+    (S.win ? section('Sidebar', c.side_on ? 'Your apps and tools' : 'Picking one turns it on', cards(ThorenLayouts.SIDES.map(([v, name, note, drawing]) => card(drawing, name, note, c.side_on && (c.side_style || 'icons') === v, 'data-side="' + v + '"'))) + group(toggle('blur', 'gx_autohide', 'Hide until needed', 'Slides out at the window\'s edge'))) : '');
+
+  // Theme: see-through for any of them, then the themes themselves.
+  const slide = (id, title, value) => '<label class="slider"><span class="lab">' + title + '<output id="' + id + 'v">' + value + '%</output></span><input type="range" class="fx" id="' + id + '" min="0" max="100" step="1" value="' + value + '"></label>';
+  const see = section('See-through', 'Works with every theme. The Glass themes switch it on.', group(toggle('glass', 'glass', 'See-through window', 'Your desktop shows through Thoren') +
+    (c.glass ? slide('seer', 'How see-through', c.glass_level) + slide('tintr', 'Tint', c.glass_tint) + toggle('blur', 'glass_blur', 'Blur', 'Soften what shows through') + toggle('picture', 'glass_scene', 'Background behind the glass', 'Show the new tab picture through it') + toggle('glass', 'glass_solid_away', 'Solid when I switch away', 'Off keeps it see-through behind other windows') : '')));
+  const shop = S.themeShop || [];
+  const tile = (id, name, bg, panel, raised, accent, glass) => '<button type="button" class="tc' + (c.theme === id ? ' on' : '') + (glass ? ' glass' : '') + '" data-usetheme="' + id + '" aria-pressed="' + (c.theme === id) + '">' +
+    '<span class="mock" style="--b:' + bg + ';--p:' + panel + ';--r:' + raised + ';--a:' + accent + '"><i class="m-tab"></i><i class="m-bar"></i><i class="m-dot"></i><i class="m-pill"></i><i class="m-line"></i></span><b>' + name + '</b></button>';
+  const tiles = (list) => '<div class="themes3">' + list.join('') + '</div>';
+  const extra = (pick) => shop.filter(pick).map((t) => tile(t.id, t.name, t.bg, t.panel, t.raised, t.accent, t.glass));
+  const moving = (t) => (t.scene || '').startsWith('fx-');
+  const theme = see +
+    section('Thoren', '', tiles(BUILT_IN.map(([id, name, bg, panel, raised, accent]) => tile(id, name, bg, panel, raised, accent)))) +
+    section('Glass', 'See-through from the start', tiles(extra((t) => t.glass))) +
+    section('Moving', 'With a living scene on the new tab page', tiles(extra((t) => !t.glass && moving(t)))) +
+    section('Calm', '', tiles(extra((t) => !t.glass && !moving(t))));
+
+  // Background: the scene or picture behind the new tab page.
+  const stops = [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < (S.screenHz || screenHz) - 1).map((r) => [String(r), String(r)]).concat([['max', 'Max']]);
+  FPS = stops.map((st) => st[0]);
+  const at = Math.max(0, FPS.indexOf(String(c.wallpaper_fps)));
+  const rates = '<div class="snap"><input type="range" min="0" max="' + (stops.length - 1) + '" step="1" value="' + at + '" data-fps style="--fill:' + (at / (stops.length - 1) * 100) + '%"><div class="ticks">' + stops.map(([v, l], i) => '<span data-fpsgo="' + i + '" class="' + (i === at ? 'on' : '') + '" style="--i:' + i / (stops.length - 1) + '">' + l + '</span>').join('') + '</div></div>';
+  const look = section(S.gaming ? 'Gaming background' : 'Background', S.gaming ? 'Tick several in the gaming sidebar to let them take turns.' : '',
+      (S.gaming ? gamingPicker('data-k="gx_background"', c.gx_background) : bgPicker('data-k="newtab_background"', c.newtab_background)) +
+      '<button type="button" class="wide" data-choose>' + (S.wallpaper ? 'Change my picture' : 'Choose a picture from this PC') + '</button>') +
+    section('Darken', 'Scenes and pictures', group('<label class="slider"><span class="lab">How much<output id="dimv">' + c.newtab_dim + '%</output></span><input type="range" class="fx" id="dimr" min="0" max="80" step="5" value="' + c.newtab_dim + '"></label>')) +
+    section('Frame rate', 'Your screen runs at ' + (S.screenHz || screenHz) + ' Hz. A lower number gives the graphics card less to do.', group(rates));
+
+  const keepScroll = ($('custom').querySelector('.cbody') || {}).scrollTop || 0;
+  const scrolledTab = $('custom').dataset.tab;
+  $('custom').dataset.tab = ctab;
+  $('custom').innerHTML = '<header class="sh-head"><div><h3>Customize</h3><p>Your new tab page and browser</p></div><button type="button" class="cx" data-cclose aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>' +
+    '<nav class="seg tabs" data-glide="custom">' + [['page', 'Home'], ['layout', 'Layout'], ['theme', 'Theme'], ['look', 'Background']].map(([id, name]) => '<button type="button" data-ctab="' + id + '" class="' + (ctab === id ? 'on' : '') + '">' + name + '</button>').join('') + '</nav>' +
+    '<div class="cbody' + (scrolledTab === ctab ? '' : ' fresh') + '">' + { page, layout, theme, look }[ctab] + '</div>' +
+    '<footer class="sh-foot"><button type="button" data-more>All settings</button></footer>';
+  $('custom').querySelector('.cbody').scrollTop = scrolledTab === ctab ? keepScroll : 0;
+  ThorenFill($('custom'));
+  for (const g of $('custom').querySelectorAll('[data-glide]')) ThorenGlide(g, g.dataset.glide);
+}let reopenAt = location.hash.match(/^#custom=([a-z]+)\.(\d+)$/);
+async function load() {
+  try { S = await (await fetch('/api/state', { cache: 'no-store' })).json(); } catch (e) { return; }
+  if (!S.settings) return;
+  render();
+  if (reopenAt) {
+    const [, tab, at] = reopenAt;
+    reopenAt = null;
+    history.replaceState(null, '', location.pathname);
+    ctab = tab;
+    renderCustom();
+    $('custom').classList.add('on');
+    measureHz();
+    $('custom').scrollTop = +at;
+  }
+  if ($('custom').classList.contains('on') && customShows !== backgroundsNow()) renderCustom();
+}
+const later = () => setTimeout(load, 200);
+/* The relays behind a Tor window. A quiet field of dots, which are the relays, drifting slowly. Every few seconds
+   a circuit is built from the logo: through a guard, a middle relay and an exit, to the site. The packet starts
+   wrapped in three layers (the rings round it) and sheds one at every relay, which is what Tor does. Drawn at 30
+   frames a second, and stopped when the page is hidden, the tab is not in front or animations are off. */
+const torfx = (() => {
+  const cv = document.getElementById('torfx'), g = cv.getContext('2d');
+  let w = 0, h = 0, dpr = 1, nodes = [], pos = [], circs = [], ripples = [], rgb = [163, 113, 224], phase = 'needs', running = false, last = 0, nextAt = 0, cost = 0, t0 = performance.now() / 1000;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const col = (a) => 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')';
+  const ease = (u) => 0.5 - Math.cos(Math.PI * clamp(u, 0, 1)) / 2;
+  function size() {
+    w = innerWidth; h = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5);
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = clamp(Math.round(w * h / 15000), 26, 84), cell = Math.sqrt(w * h / n);
+    nodes = [];
+    for (let y = cell / 2; y < h + cell / 2; y += cell) for (let x = cell / 2; x < w + cell / 2; x += cell) {
+      nodes.push({ bx: x + rnd(-cell * .38, cell * .38), by: y + rnd(-cell * .38, cell * .38), ax: rnd(5, 15), ay: rnd(5, 15), sp: rnd(.05, .13), ph: rnd(0, 6.28), r: rnd(1, 1.9), lit: 0 });
+    }
+    pos = nodes.map(() => [0, 0]); circs = []; ripples = [];
+  }
+  const mid = (x) => clamp((Math.abs(x - w / 2) / (w / 2) - .1) / .4, .3, 1);
+  /* A circuit: a client, a guard, a middle relay, an exit and the site. All off to one side, away from the text,
+     and never from the logo. */
+  function build(t) {
+    const away = (x) => Math.abs(x - w / 2) >= 330, starts = [];
+    for (let i = 0; i < nodes.length; i++) if (away(pos[i][0])) starts.push(i);
+    if (!starts.length) return;
+    const first = starts[Math.floor(Math.random() * starts.length)], used = new Set([first]), side = Math.sign(pos[first][0] - w / 2);
+    const pts = [{ x: pos[first][0], y: pos[first][1], n: first }];
+    let cur = pos[first], back = [0, 0];
+    for (let k = 0; k < 4; k++) {
+      const best = [];
+      for (let i = 0; i < nodes.length; i++) {
+        if (used.has(i) || !away(pos[i][0]) || Math.sign(pos[i][0] - w / 2) !== side) continue;
+        const dx = pos[i][0] - cur[0], dy = pos[i][1] - cur[1], d = Math.hypot(dx, dy);
+        if (d < 110 || d > 330 || (k > 0 && dx * back[0] + dy * back[1] < 0)) continue;
+        best.push(i);
+      }
+      if (!best.length) return;
+      const i = best[Math.floor(Math.random() * best.length)];
+      used.add(i); back = [pos[i][0] - cur[0], pos[i][1] - cur[1]]; cur = pos[i];
+      pts.push({ x: cur[0], y: cur[1], n: i });
+    }
+    nodes[first].lit = 1;
+    const segs = [];
+    let total = 0;
+    for (let k = 1; k < pts.length; k++) {
+      const a = pts[k - 1], b = pts[k], dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy), bend = (k % 2 ? 1 : -1) * len * .1;
+      const s = { a, b, cx: (a.x + b.x) / 2 - dy / len * bend, cy: (a.y + b.y) / 2 + dx / len * bend, len, d: clamp(len / 240, .55, 1.4) };
+      s.from = total; total += s.d; segs.push(s);
+    }
+    circs.push({ segs, total, start: t, hit: 0 });
+  }
+  const bez = (s, u) => { const v = 1 - u; return [v * v * s.a.x + 2 * v * u * s.cx + u * u * s.b.x, v * v * s.a.y + 2 * v * u * s.cy + u * u * s.b.y]; };
+  function stroke(s, u0, u1, alpha, width) {
+    g.beginPath();
+    const steps = Math.max(2, Math.ceil((u1 - u0) * 18));
+    for (let i = 0; i <= steps; i++) { const p = bez(s, u0 + (u1 - u0) * i / steps); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }
+    g.strokeStyle = col(alpha); g.lineWidth = width; g.stroke();
+  }
+  function frame(now) {
+    const t = now / 1000 - t0, dim = phase === 'failed' ? .45 : 1;
+    g.clearRect(0, 0, w, h);
+    nodes.forEach((n, i) => { pos[i][0] = n.bx + Math.cos(t * n.sp + n.ph) * n.ax; pos[i][1] = n.by + Math.sin(t * n.sp * 1.3 + n.ph) * n.ay; n.lit *= .965; });
+    // links between neighbours
+    g.lineWidth = 1;
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const dx = pos[i][0] - pos[j][0], dy = pos[i][1] - pos[j][1];
+      if (Math.abs(dx) > 170 || Math.abs(dy) > 170) continue;
+      const d = Math.hypot(dx, dy); if (d > 170) continue;
+      const a = (1 - d / 170) * .13 * mid((pos[i][0] + pos[j][0]) / 2) * dim;
+      g.strokeStyle = col(a); g.beginPath(); g.moveTo(pos[i][0], pos[i][1]); g.lineTo(pos[j][0], pos[j][1]); g.stroke();
+    }
+    // circuits
+    for (const c of circs) {
+      const el = t - c.start, head = el * 1.0, fade = clamp(1 - (el - c.total - .8) / 1.8, 0, 1);
+      for (let k = 0; k < c.segs.length; k++) {
+        const s = c.segs[k], u = clamp((head - s.from) / s.d, 0, 1);
+        if (u <= 0) continue;
+        stroke(s, 0, ease(u), .5 * fade, 1.2);
+        if (u >= 1 && c.hit <= k) {
+          c.hit = k + 1;
+          if (s.b.n >= 0) { nodes[s.b.n].lit = 1; ripples.push({ x: s.b.x, y: s.b.y, t, last: k === c.segs.length - 1 }); }
+        }
+        if (u < 1 && fade > 0) {
+          const p = bez(s, ease(u)), layers = Math.max(0, 3 - k);
+          for (let r = 1; r <= layers; r++) { g.beginPath(); g.arc(p[0], p[1], 2 + r * 2.4, 0, 6.2832); g.strokeStyle = col(.55 - r * .1); g.lineWidth = 1; g.stroke(); }
+          g.beginPath(); g.arc(p[0], p[1], 2.2, 0, 6.2832); g.fillStyle = col(.95); g.fill();
+        }
+      }
+    }
+    circs = circs.filter((c) => t - c.start < c.total + 2.8);
+    // a relay that took a hop glows, then settles
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i], a = (.3 * mid(pos[i][0]) + n.lit * .7) * dim;
+      g.beginPath(); g.arc(pos[i][0], pos[i][1], n.r + n.lit * 1.6, 0, 6.2832); g.fillStyle = col(a); g.fill();
+    }
+    ripples = ripples.filter((r) => t - r.t < 1.3);
+    for (const r of ripples) {
+      const age = (t - r.t) / 1.3;
+      g.beginPath(); g.arc(r.x, r.y, 4 + age * (r.last ? 34 : 22), 0, 6.2832); g.strokeStyle = col(.5 * (1 - age) * (1 - age)); g.lineWidth = 1; g.stroke();
+    }
+    // the next circuit
+    const gap = { ready: 3.4, starting: 1.5, downloading: 1.8, needs: 5, failed: 0 }[phase];
+    if (gap && t >= nextAt && circs.length < 2) { build(t); nextAt = t + gap + rnd(0, 1.2); }
+  }
+  function loop(now) {
+    if (!running) return;
+    if (document.hidden || document.body.classList.contains('paused')) { setTimeout(() => requestAnimationFrame(loop), 400); return; }
+    if (now - last >= 32) { last = now; const s0 = performance.now(); frame(now); cost = cost * .9 + (performance.now() - s0) * .1; }
+    requestAnimationFrame(loop);
+  }
+  function accent() {
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(), m = /^#([0-9a-f]{6})$/i.exec(v);
+    if (m) rgb = [parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4), 16)];
+  }
+  addEventListener('resize', () => { if (running || reduce) { size(); if (reduce) frame(performance.now()); } });
+  return {
+    set(p) {
+      phase = p;
+      if (running) return;
+      running = true; accent(); size();
+      if (reduce) { frame(performance.now()); running = false; return; }
+      requestAnimationFrame(loop);
+    },
+    // for tests
+    // a press on the logo sends one now
+    pulse() { if (running) build(performance.now() / 1000 - t0); },
+    stats() { return { nodes: nodes.length, circuits: circs.length, ripples: ripples.length, w, h, ms: +cost.toFixed(2) }; },
+  };
+})();/* The Thoren and Tor lockup. It is drawn on a canvas so the two marks can really merge: they glide together until
+   their rings overlap, a pulse leaves the overlap, then they glide apart. Nothing is hidden and shown again.
+   The onion makes the wolf cry as it comes close; when they merge the wolf's eyes ignite, and the fire cools
+   as they part. Hovering the lockup (or tabbing to it) brings the marks together; a press sends one more pulse. */
+const torMark = (() => {
+  // The onion is the Tor Project's logo (CC BY 3.0): its outline and the layers inside it, without the letters.
+  const TOR = {
+    shell: 'M101.7,46.3c-2.9-2.6-6.5-4.8-10.3-6.9c-1.7-0.9-6.9-5-5.1-10.8l-13.1-5.4l-0.9,0.7 c4.4,7.9,2.1,12.1-0.1,13.5c-4.4,3-10.8,6.8-13.9,10.1c-6.1,6.3-7.9,12.3-7.3,20.1c0.6,10.1,7.9,18.5,17.8,21.8 c4.3,1.4,8.3,1.6,12.7,1.6c7.1,0,14.5-1.9,19.8-6.3c5.7-4.7,9-11.8,9-19.1C110.3,58.3,107.2,51.3,101.7,46.3z M99.8,83.2 c-4.9,4-13.7,6.8-18.4,6.6c-5.2-0.3-10.3-1.1-14.8-3.3c-7.9-3.8-13.1-12.1-13.5-18.8C52.4,54,59,50.1,65.1,45.1 c3.4-2.8,8.2-4.2,10.9-9.2c0.5-1.1,0.8-3.5,0.2-6c-0.3-0.9-1.5-3.9-2-4.6l9.8,4.3c-1.2,4.5,2.5,9.2,5.5,10.9 c3,1.7,7.7,4.9,10.6,7.5c5.1,4.5,7.7,10.9,7.7,17.6C107.8,72.3,105,78.9,99.8,83.2z',
+    layers: [
+    'M176.9,70.8l-2.4,9.6c3.4-6.8,8.9-11.9,15.2-16.4c-4.6,5.3-8.8,10.6-11.3,16 c4.3-6.1,10.1-9.4,16.6-11.7c-8.7,7.7-15.6,16.1-20.8,24.4l-4.2-1.8C170.7,84.2,173.2,77.4,176.9,70.8L176.9,70.8z',
+    'M173.7,92.3l2.9,1.5c-0.3,1.9,0.1,6.1,2,7.1c8.4,5.2,16.2,10.8,19.3,16.5c11,19.9-7.7,38.4-24,36.6 c8.8-6.5,11.4-19.9,8.1-34.6c-1.3-5.7-3.4-10.9-7.1-16.8C173.3,99.9,173.9,96.3,173.7,92.3L173.7,92.3z',
+    'M170.5,101.8c-0.6,3.1-1.3,8.7-4,10.8c-1.1,0.8-2.3,1.6-3.5,2.4c-4.9,3.3-9.7,6.4-11.9,14.3 c-0.5,1.7-0.1,3.5,0.3,5.2c1.2,4.9,4.6,10.1,7.3,13.2c0,0.1,0.5,0.5,0.5,0.6c2.2,2.6,2.9,3.4,11.3,5.3l-0.2,0.9 c-5.1-1.3-9.2-2.6-11.9-5.6c0-0.1-0.5-0.5-0.5-0.5c-2.8-3.2-6.3-8.6-7.5-13.7c-0.5-2-0.9-3.6-0.3-5.7 c2.3-8.2,7.3-11.5,12.3-14.9c1.1-0.7,2.5-1.4,3.6-2.3C168.3,110.3,169.4,105.6,170.5,101.8L170.5,101.8z',
+    'M172.7,114.8c0.1,3.5-0.3,5.3,0.6,7.8c0.5,1.5,2.4,3.5,2.9,5.5c0.7,2.6,1.5,5.5,1.5,7.3 c0,2-0.1,5.8-1,9.8c-0.7,3.3-2.2,6.2-4.8,7.8c-2.7-0.5-5.8-1.5-7.6-3.1c-3.6-3.1-6.7-8.3-7.1-12.8c-0.3-3.7,3.1-9.2,7.9-11.9 c4-2.4,5-5,5.9-9.4c-1.2,3.8-2.4,6.9-6.3,9c-5.7,3-8.6,7.9-8.3,12.7c0.4,6.1,2.8,10.2,7.6,13.5c2,1.4,5.8,2.9,8.2,3.3v-0.3 c1.8-0.3,4.1-3.3,5.3-7.2c1-3.6,1.4-8.1,1.3-11c-0.1-1.7-0.8-5.3-2.2-8.6c-0.7-1.8-1.9-3.6-2.6-4.9 C173.1,120.8,173.1,118,172.7,114.8z',
+    'M172.1,128.5c0.1,2.4,1,5.4,1.4,8.5c0.3,2.3,0.2,4.6,0.1,6.6c-0.1,2.3-0.8,6.5-1.9,8.6 c-1-0.5-1.4-1-2.1-1.8c-0.8-1.1-1.4-2.3-1.9-3.6c-0.4-1-0.9-2.2-1.1-3.5c-0.3-2-0.2-5.2,2.1-8.4c1.8-2.6,2.2-2.8,2.8-5.7 c-0.8,2.6-1.4,2.9-3.3,5.1c-2.1,2.4-2.4,6-2.4,8.9c0,1.2,0.5,2.6,1,3.8c0.5,1.3,1,2.7,1.7,3.7c1.1,1.6,2.5,2.6,3.2,2.7 c0,0,0,0,0,0c0,0,0,0,0,0v-0.1c1.3-1.5,2.1-2.9,2.4-4.4c0.3-1.8,0.4-3.5,0.6-5.6c0.2-1.8,0.1-4.1-0.4-6.5 C173.7,133.8,172.6,130.7,172.1,128.5L172.1,128.5z',
+    'M172.5,99c0.1,3.5,0.3,10,1.3,12.6c0.3,0.9,2.8,4.7,4.5,9.4c1.2,3.2,1.5,6.2,1.7,7.1 c0.8,3.8-0.2,10.3-1.5,16.4c-0.7,3.3-3,7.4-5.6,9l-0.5,0.9c1.5-0.1,5.1-3.6,6.4-8.1c2.2-7.5,3-11,2-19.4 c-0.1-0.8-0.5-3.6-1.8-6.5c-1.9-4.5-4.6-8.8-4.9-9.7C173.4,109.3,172.6,103.1,172.5,99L172.5,99z',
+    'M173.7,92.6c-0.2,3.6-0.2,6.4,0.4,9.1c0.7,2.9,4.5,7.1,6.1,11.9c3,9.2,2.2,21.2,0.1,30.5 c-0.8,3.3-4.6,8.1-8.5,9.6l2.8,0.7c1.5-0.1,5.5-3.8,7.1-8c2.5-6.7,3-14.6,2-23c-0.1-0.8-1.4-8-2.7-11 c-1.8-4.5-4.7-7.7-5.7-10.5c-0.8-2.1-1.1-7.7-0.6-8.8L173.7,92.6z'
+    ],
+  };
+  const btn = document.getElementById('tlogo'), cv = btn.querySelector('canvas'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const R = 46, REST = 128, MERGED = 64, FAR = 360, WS = 52, PI2 = Math.PI * 2;
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  const inOut = (p) => (p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+  const out3 = (p) => 1 - Math.pow(1 - p, 3);
+  const rnd = (lo, hi) => lo + Math.random() * (hi - lo);
+  const onion = new Path2D(), shift = new DOMMatrix([1, 0, 0, 1, -92, -63.999774]);
+  onion.addPath(new Path2D(TOR.shell));
+  for (const p of TOR.layers) onion.addPath(new Path2D(p), shift);
+  const OX = 85, OY = 52, OS = 0.54;
+  // the two eyes in the 256 px wolf logo, as offsets from its centre
+  const EYE = [[-44, 8], [42, 8]];
+  // the two pale eye shapes of the logo (offsets from its centre), so the eyes themselves can heat up
+  const EYESHAPE = [[[-63, 1], [-28, 13], [-48, 15]], [[60, 1], [25, 13], [46, 15]]];
+  const wolf = new Image();
+  wolf.src = '/logo.png';
+  let rgb = [176, 138, 224];
+  const colour = () => {
+    const c = document.createElement('canvas').getContext('2d');
+    c.fillStyle = getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#b08ae0';
+    const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c.fillStyle);
+    if (m) rgb = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+  };
+  const col = (a) => 'rgba(' + rgb[0] + ',' + rgb[1] + ',' + rgb[2] + ',' + a.toFixed(3) + ')';
+  const warm = (a) => 'rgba(255,170,70,' + a.toFixed(3) + ')';
+  const mix = (A, B, t) => A.map((v, i) => Math.round(v + (B[i] - v) * t));
+  // a flame cools from white-yellow through orange to a dull red
+  const flameRgb = (s) => (s < .3 ? mix([255, 165, 50], [248, 80, 18], s / .3) : mix([248, 80, 18], [170, 20, 22], Math.min(1, (s - .3) / .7)));
+
+  // d is the distance between the two centres. It only ever moves along an eased path, never jumps.
+  let W = 0, H = 0, dpr = 1, d = reduce ? REST : FAR, from = d, to = d, t0 = 0, dur = 1;
+  let phase = reduce ? 'idle' : 'in', until = 0, nextAuto = 0, hover = false;
+  let clock = 0, last = 0, glow = 0, heat = 0, pulses = [], flames = [], tears = [], acc = [0, 0, 0, 0];
+  const go = (target, ms) => { from = d; to = target; t0 = clock; dur = ms; };
+  const fire = () => { pulses.push(clock); glow = 1; };
+  if (!reduce) go(MERGED, 1700);
+
+  const geom = () => {
+    const cx = (W || 400) / 2, cy = (H || 400) / 2;
+    return {
+      cx, cy, ax: cx - d / 2, bx: cx + d / 2,
+      a: out3(clamp((FAR - d) / 150, 0, 1)),
+      m: inOut(clamp((2 * R - d) / (2 * R - MERGED), 0, 1)),
+      sc: (1 + .05 * inOut(clamp((2 * R - d) / (2 * R - MERGED), 0, 1))) * WS / 256,
+    };
+  };
+
+  const step = () => {
+    const done = clock - t0 >= dur;
+    d = from + (to - from) * inOut(clamp((clock - t0) / dur, 0, 1));
+    if (phase === 'in' || phase === 'approach') {
+      if (done) { fire(); phase = 'merged'; until = clock + 1400; }
+    } else if (phase === 'merged') {
+      if (!hover && clock > until) { phase = 'leave'; go(REST, 1600); }
+    } else if (phase === 'leave') {
+      if (done) { phase = 'idle'; nextAuto = clock + 9000; }
+    } else if (hover || clock > nextAuto) { phase = 'approach'; go(MERGED, 1200); }
+  };
+
+  // Tears and flames. The tears start as the onion comes close and give way to fire once the marks merge.
+  const live = (dt) => {
+    const g = geom(), prox = inOut(clamp((REST - d) / (REST - MERGED), 0, 1));
+    heat = phase === 'merged' ? Math.min(1, heat + dt / 450) : Math.max(0, heat - dt / 1800);
+    const tearRate = 2.6 * prox * (1 - heat) * g.a;
+    for (let i = 0; i < 2; i++) {
+      const ex = g.ax + EYE[i][0] * g.sc, ey = g.cy + EYE[i][1] * g.sc;
+      acc[i] += tearRate * dt / 1000;
+      while (acc[i] >= 1) { acc[i] -= 1; tears.push({ dx: ex - g.ax + rnd(-.6, .6), dy: ey - g.cy + 1.6, t: clock, life: rnd(1000, 1500), side: i ? 1 : -1 }); }
+      acc[i + 2] += 55 * heat * heat * dt / 1000;
+      while (acc[i + 2] >= 1) { acc[i + 2] -= 1; flames.push({ x: ex + rnd(-3, 3), y: ey - rnd(1, 3), t: clock, life: rnd(450, 850), r: rnd(1.8, 3.2), vx: rnd(-3, 3), vy: -rnd(18, 40), s: rnd(0, 6.3) }); }
+    }
+    flames = flames.filter((p) => clock - p.t < p.life);
+    tears = tears.filter((p) => clock - p.t < p.life);
+  };
+
+  const circle = (x, y, r) => { ctx.beginPath(); ctx.arc(x, y, r, 0, PI2); };
+  const frame = (x, y, a, dir, k) => {
+    ctx.lineWidth = 1.2; ctx.strokeStyle = col(.5 * a); circle(x, y, R); ctx.stroke();
+    ctx.lineWidth = 1.3; ctx.strokeStyle = col(.85 * a); circle(x, y, R - 8); ctx.stroke();
+    ctx.save();
+    ctx.lineWidth = 1; ctx.strokeStyle = col(.35 * a); ctx.setLineDash([1.2, 5.6]); ctx.lineDashOffset = -clock * .004 * dir * k;
+    circle(x, y, R - 4); ctx.stroke();
+    ctx.restore();
+    const an = clock * .0004 * dir * k + (dir > 0 ? 0 : 2);
+    ctx.fillStyle = col(.9 * a); circle(x + (R + 4) * Math.cos(an), y + (R + 4) * Math.sin(an), 1.9); ctx.fill();
+  };
+
+  const draw = () => {
+    if (!W) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const g = geom(), { cx, cy, ax, bx, a, m } = g;
+    const k = btn.classList.contains('work') ? 2.4 : 1;
+
+    // the pulse: two soft bands spreading from where the rings overlap; the second is a little behind, fainter, and warm
+    for (const t of pulses) {
+      for (let e = 0; e < 2; e++) {
+        const s = (clock - t - e * 190) / 2200;
+        if (s <= 0 || s >= 1) continue;
+        const r = 34 + 140 * out3(s), w = 8 + 20 * s, f = Math.pow(1 - s, 2) * (e ? .5 : 1), c = e ? warm : col;
+        const gr = ctx.createRadialGradient(cx, cy, Math.max(0, r - w), cx, cy, r + w);
+        gr.addColorStop(0, c(0)); gr.addColorStop(.5, c(.2 * f)); gr.addColorStop(1, c(0));
+        ctx.fillStyle = gr; circle(cx, cy, r + w); ctx.fill();
+        ctx.lineWidth = 1; ctx.strokeStyle = c(.32 * f); circle(cx, cy, r); ctx.stroke();
+      }
+    }
+
+    frame(ax, cy, a, 1, k);
+    frame(bx, cy, a, -1, k);
+
+    // where the two rings overlap: a faint fill and brighter rims, so the overlap reads as one shape
+    if (d < 2 * R && a > 0) {
+      ctx.save();
+      circle(ax, cy, R); ctx.clip();
+      const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+      gr.addColorStop(0, col((.24 * m + .3 * glow) * a)); gr.addColorStop(1, col((.05 * m + .08 * glow) * a));
+      ctx.fillStyle = gr; circle(bx, cy, R); ctx.fill();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = col(.95 * a); circle(bx, cy, R); ctx.stroke();
+      ctx.restore();
+      ctx.save();
+      circle(bx, cy, R); ctx.clip();
+      ctx.lineWidth = 1.6; ctx.strokeStyle = col(.95 * a); circle(ax, cy, R); ctx.stroke();
+      ctx.restore();
+    }
+
+    // the wolf (it gives off a little warmth while the eyes burn) and the onion
+    ctx.save();
+    ctx.globalAlpha = a; ctx.translate(ax, cy); ctx.scale(1 + .05 * m, 1 + .05 * m);
+    if (heat > .01) { ctx.shadowColor = 'rgba(255,150,40,' + (.55 * heat).toFixed(3) + ')'; ctx.shadowBlur = 12 * heat * dpr; }
+    if (wolf.complete && wolf.naturalWidth) ctx.drawImage(wolf, -WS / 2, -WS / 2, WS, WS);
+    ctx.restore();
+    ctx.save();
+    ctx.translate(bx, cy); ctx.scale((1 + .05 * m) * OS, (1 + .05 * m) * OS); ctx.translate(-OX, -OY);
+    ctx.fillStyle = col(.96 * a); ctx.fill(onion);
+    ctx.restore();
+
+    // tears: a thin wet line from the eye and a drop running down the cheek
+    for (const p of tears) {
+      const s = (clock - p.t) / p.life, al = (1 - Math.pow(s, 3)) * a;
+      const x = ax + p.dx + p.side * 3.2 * s, y = cy + p.dy + 21 * Math.pow(s, 1.7);
+      ctx.lineWidth = 1.3; ctx.strokeStyle = 'rgba(150,205,255,' + (.42 * al).toFixed(3) + ')';
+      ctx.beginPath(); ctx.moveTo(ax + p.dx, cy + p.dy); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = 'rgba(170,215,255,' + (.98 * al).toFixed(3) + ')'; circle(x, y, 1.9); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,' + (.7 * al).toFixed(3) + ')'; circle(x - .4, y - .5, .5); ctx.fill();
+    }
+
+    // fire: flames that rise from the eyes and cool, and an ember in each eye
+    if (heat > .01 || flames.length) {
+      ctx.save();
+      for (const p of flames) {
+        const s = (clock - p.t) / p.life, sec = (s * p.life) / 1000, r = p.r * (1 - .6 * s) * 1.8;
+        const x = p.x + p.vx * sec + Math.sin(p.s + s * 5) * 1.3 * s, y = p.y + p.vy * sec;
+        const c = flameRgb(s).join(','), al = Math.pow(1 - s, 1.2) * .72 * a;
+        const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, 'rgba(' + c + ',' + al.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + c + ',0)');
+        ctx.fillStyle = gr; circle(x, y, r); ctx.fill();
+      }
+      if (heat > .01) {
+        // the eyes heat up like metal: the eye shapes of the logo turn from pale gold to a deep amber, with a soft glow
+        for (let i = 0; i < 2; i++) {
+          const q = EYESHAPE[i];
+          ctx.save();
+          ctx.shadowColor = 'rgba(255,140,30,' + (.9 * heat).toFixed(3) + ')'; ctx.shadowBlur = 7 * dpr;
+          ctx.fillStyle = 'rgba(255,104,16,' + heat.toFixed(3) + ')';
+          ctx.beginPath();
+          q.forEach((v, n) => { const x = ax + v[0] * g.sc, y = cy + v[1] * g.sc; if (n) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+          ctx.closePath(); ctx.fill();
+          ctx.restore();
+        }
+      }      ctx.restore();
+    }
+    // the cross turns away while the marks merge and comes back as they part
+    const xa = a * clamp((d - 86) / (REST - 86), 0, 1);
+    if (xa > .01) {
+      ctx.save();
+      ctx.translate(cx, cy); ctx.rotate((1 - xa) * 1.2);
+      ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(200,192,222,' + (.8 * xa).toFixed(3) + ')';
+      ctx.beginPath(); ctx.moveTo(-6, -6); ctx.lineTo(6, 6); ctx.moveTo(6, -6); ctx.lineTo(-6, 6); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  const advance = (dt) => {
+    clock += dt; glow = Math.max(0, glow - dt / 900); step(); live(dt);
+    pulses = pulses.filter((t) => clock - t < 2600);
+  };
+  const tick = (now) => {
+    requestAnimationFrame(tick);
+    const dt = Math.min(50, now - last); last = now;
+    if (!cv.clientWidth || document.body.classList.contains('paused') || document.hidden) return;
+    advance(dt); draw();
+  };
+  const size = () => {
+    W = cv.clientWidth; H = cv.clientHeight; dpr = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    colour(); draw();
+  };
+  new ResizeObserver(size).observe(cv);
+  wolf.addEventListener('load', draw);
+
+  const enter = () => { hover = true; };
+  const leave = () => { hover = false; until = Math.max(until, clock + 600); };
+  btn.addEventListener('pointerenter', enter);
+  btn.addEventListener('pointerleave', leave);
+  btn.addEventListener('focus', enter);
+  btn.addEventListener('blur', leave);
+  btn.addEventListener('click', () => {
+    if (!reduce) {
+      if (phase === 'idle') { phase = 'approach'; go(MERGED, 1200); }
+      else if (phase === 'merged') fire();
+    }
+    torfx.pulse();
+  });
+  if (!reduce) { last = performance.now(); requestAnimationFrame(tick); }
+  return {
+    // for tests: run the clock by hand and redraw
+    advance(ms) { for (let t = 0; t < ms; t += 16) advance(16); draw(); },
+    state() { return { d: +d.toFixed(1), phase, heat: +heat.toFixed(2), tears: tears.length, flames: flames.length, pulses: pulses.length, w: W, h: H }; },
+  };
+})();function renderTor(T) {
+  torfx.set(T.phase);
+  document.title = 'New Tor tab';
+  const pct = Math.max(0, Math.min(100, T.percent || 0));
+  const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.500"/></svg>', cross = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+  // One line (what is happening, and how far) over a thin bar. The same height in every state, so nothing jumps.
+  const line = (cls, icon, label, right, bar) => '<div class="tline ' + cls + '"><span class="tt">' + icon + esc(label) + '</span><span class="tv">' + esc(right) + '</span></div><div class="tbar ' + cls + '"><b style="width:' + bar + '%"></b></div>';
+  let html;
+  if (T.phase === 'needs') html = '<div class="tconsent"><b>Tor is not on this PC yet</b><p>A Tor window needs the Tor program. Thoren can download it from the Tor Project, about 24 MB. Before it is used, it is checked against the fingerprint the Tor Project published for that exact file. Nothing is downloaded until you press the button.</p><button class="tbtn" data-tor="install">Download and start Tor</button></div>';
+  else if (T.phase === 'downloading') html = line('', '', 'Downloading Tor', pct + '%', pct);
+  else if (T.phase === 'starting') html = line('', '', 'Connecting to the Tor network', pct + '%', pct) + (T.note ? '<p class="tnote">' + esc(T.note) + '</p>' : '');
+  else if (T.phase === 'ready') html = line('ok', check, 'Connected to the Tor network', 'Tor ' + (T.version || ''), 100);
+  else html = line('bad', cross, 'Tor is not running', '', 0) + '<p class="tnote">' + esc(T.note || '') + '</p><button class="tbtn" data-tor="retry">Try again</button>';
+  $('tlogo').classList.toggle('work', T.phase === 'starting' || T.phase === 'downloading');
+  const box = $('tstatus');
+  if (box.dataset.k !== html) { box.dataset.k = html; box.innerHTML = html; }
+  $('q').placeholder = 'Search with Google or type an address';
+}
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-tor]');
+  if (b) post({ cmd: b.dataset.tor === 'install' ? 'tor-install' : 'tor-retry' });
+});window.__refresh = load;
+/* Which tab of the Customize panel is open and how far down, sent with a choice so the panel can stay
+   there if the page is drawn again. */
+const customAt = () => $('custom').classList.contains('on') ? ctab + '.' + Math.round($('custom').scrollTop) : null;
+function change(key, value) { S.settings[key] = value; post({ cmd: 'nt-set', key, value, at: customAt() }); render(); renderCustom(); later(); }
+
+function closePops() { for (const id of ['ctx', 'custom', 'edit', 'same', 'shade']) $(id).classList.remove('on'); }
+function openEdit(b) {
+  closePops();
+  editing = b && mode() === 'shortcuts' ? b.url : '';
+  $('editTitle').textContent = editing ? 'Edit site' : 'Add site';
+  $('eName').value = editing ? b.title : ''; $('eUrl').value = editing ? b.url : ''; $('err').textContent = '';
+  $('shade').classList.add('on'); $('edit').classList.add('on');
+  setTimeout(() => (editing ? $('eName') : $('eUrl')).focus(), 30);
+}
+function save() {
+  const url = $('eUrl').value.trim();
+  if (!url || /\s/.test(url) || !url.includes('.') || (url.includes('://') && !/^https?:\/\//i.test(url))) { $('err').textContent = 'Enter a web address, like youtube.com.'; return; }
+  post({ cmd: 'sc-save', orig: editing, title: $('eName').value, url });
+  closePops(); later();
+}
+function openCtx(i, x, y) {
+  const b = sites()[i]; if (!b) return;
+  closePops();
+  const items = [['newtab', 'Open in new tab']];
+  if (mode() === 'shortcuts') items.push(['edit', 'Edit'], ['remove', 'Remove', 'danger']);
+  else if (mode() === 'recent') items.push(['keep', 'Add to My sites'], ['forget', 'Remove from list', 'danger']);
+  const m = $('ctx');
+  m.innerHTML = items.map(([a, l, c]) => '<button data-a="' + a + '" class="' + (c || '') + '">' + l + '</button>').join('');
+  m.classList.add('on');
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px';
+  m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px';
+  m.onclick = (e) => {
+    const a = e.target.dataset.a; if (!a) return;
+    closePops();
+    if (a === 'newtab') post({ cmd: 'open', url: b.url });
+    else if (a === 'edit') openEdit(b);
+    else if (a === 'remove') { post({ cmd: 'sc-remove', url: b.url }); S.settings.shortcuts = S.settings.shortcuts.filter((x) => x.url !== b.url); render(); later(); }
+    else if (a === 'keep') { post({ cmd: 'sc-save', orig: '', title: b.title, url: b.url }); later(); }
+    else if (a === 'forget') { post({ cmd: 'recent-remove', url: b.url }); S.recent = S.recent.filter((x) => x.url !== b.url); render(); later(); }
+  };
+}
+
+/* Drag your own sites to reorder them; the others slide out of the way. */
+$('tiles').addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.tile[data-i]');
+  if (!el || e.button !== 0 || e.target.closest('[data-more]') || mode() !== 'shortcuts') return;
+  const box = $('tiles'), x0 = e.clientX, y0 = e.clientY, from = +el.dataset.i;
+  const r0 = el.getBoundingClientRect(), gx = x0 - r0.left, gy = y0 - r0.top;
+  let on = false, tx = 0, ty = 0;
+  const place = (x, y) => { const r = el.getBoundingClientRect(); tx += x - gx - r.left; ty += y - gy - r.top; el.style.transform = 'translate(' + tx + 'px,' + ty + 'px)'; };
+  const move = (ev) => {
+    if (!(ev.buttons & 1)) { up(); return; } // the button came up somewhere we did not hear it
+    if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 7) return; on = dragging = true; box.classList.add('moving'); el.classList.add('dragging'); }
+    place(ev.clientX, ev.clientY);
+    const over = document.elementFromPoint(ev.clientX, ev.clientY);
+    const t = over && over.closest('.tile[data-i]');
+    if (!t || t === el || t.getAnimations().length) return;
+    const all = [...box.querySelectorAll('.tile[data-i]')], before = new Map(all.map((n) => [n, n.getBoundingClientRect()]));
+    t.parentNode.insertBefore(el, all.indexOf(t) > all.indexOf(el) ? t.nextSibling : t);
+    for (const n of all) {
+      if (n === el) continue;
+      const a = before.get(n), b = n.getBoundingClientRect();
+      if (a.left !== b.left || a.top !== b.top) n.animate([{ transform: 'translate(' + (a.left - b.left) + 'px,' + (a.top - b.top) + 'px)' }, { transform: 'none' }], { duration: 180, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
+    place(ev.clientX, ev.clientY);
+  };
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    if (!on) return;
+    dragging = false; justDragged = true; setTimeout(() => { justDragged = false; }, 60);
+    box.classList.remove('moving'); el.classList.remove('dragging'); el.style.transform = '';
+    const to = [...box.querySelectorAll('.tile[data-i]')].indexOf(el);
+    if (to !== from) { const [m] = S.settings.shortcuts.splice(from, 1); S.settings.shortcuts.splice(to, 0, m); post({ cmd: 'sc-move', from, to }); later(); }
+    shown = ''; render();
+  };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+});
+$('tiles').addEventListener('click', (e) => {
+  const more = e.target.closest('[data-more]'), t = e.target.closest('.tile');
+  if (!t) return;
+  if (justDragged) { e.preventDefault(); return; }
+  if (t.id === 'add') { e.preventDefault(); openEdit(null); }
+  else if (more) { e.preventDefault(); e.stopPropagation(); const r = more.getBoundingClientRect(); openCtx(+t.dataset.i, r.left, r.bottom + 4); }
+  else if (t.href) { e.preventDefault(); if (e.ctrlKey) post({ cmd: 'open', url: t.href }); else post({ cmd: 'navigate', text: t.href }); }
+});
+$('tiles').addEventListener('auxclick', (e) => { const t = e.target.closest('.tile[data-i]'); if (t && e.button === 1) { e.preventDefault(); post({ cmd: 'open', url: t.href }); } });
+document.addEventListener('contextmenu', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  e.preventDefault();
+  const t = e.target.closest('.tile[data-i]');
+  if (t) openCtx(+t.dataset.i, e.clientX, e.clientY); else closePops();
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#ctx')) $('ctx').classList.remove('on');
+  if (!e.target.closest('#custom') && !e.target.closest('#cz')) $('custom').classList.remove('on');
+});
+$('custom').addEventListener('click', (e) => {
+  if (e.target.closest('[data-cclose]')) { closePops(); e.stopPropagation(); return; }
+  const tab = e.target.closest('[data-ctab]');
+  if (tab) { ctab = tab.dataset.ctab; renderCustom(); e.stopPropagation(); return; }
+  if (e.target.closest('[data-more]')) { post({ cmd: 'drawer', name: 'settings' }); closePops(); e.stopPropagation(); return; }
+  const go = e.target.closest('[data-fpsgo]');
+  if (go) { change('wallpaper_fps', FPS[+go.dataset.fpsgo]); e.stopPropagation(); return; }
+  const pickSide = e.target.closest('[data-side]');
+  if (pickSide) {
+    if (!S.settings.side_on) change('side_on', true);
+    change('side_style', pickSide.dataset.side);
+    e.stopPropagation(); return;
+  }
+  const pickHome = e.target.closest('[data-home]'), pickBrowser = e.target.closest('[data-browser]'), pickTheme = e.target.closest('[data-usetheme]');
+  if (pickHome) {
+    change('home_layout', pickHome.dataset.home);
+    if (pickHome.dataset.home === 'dashboard') change('newtab_widgets', true);
+    e.stopPropagation(); return;
+  }
+  if (pickBrowser) { post({ cmd: 'layout-apply', name: pickBrowser.dataset.browser }); setTimeout(() => load().then(renderCustom), 250); e.stopPropagation(); return; }
+  if (pickTheme) { post({ cmd: 'theme-use', name: pickTheme.dataset.usetheme, at: customAt() }); setTimeout(() => load().then(renderCustom), 250); e.stopPropagation(); return; }
+  const k = e.target.closest('[data-k]'), t = e.target.closest('[data-tg]');
+  // "My picture" without a picture yet opens the file chooser first.
+  if (e.target.closest('[data-choose]') || (k && k.dataset.v === 'image' && !S.wallpaper)) { post({ cmd: 'bg-choose' }); closePops(); later(); }
+  else if (k) change(k.dataset.k, k.dataset.v);
+  else if (t) change(t.dataset.tg, !S.settings[t.dataset.tg]);
+  else if (e.target.closest('[data-widget]')) {
+    const v = e.target.closest('[data-widget]').dataset.widget, on = S.settings.widgets.split(',');
+    change('widgets', ['weather', 'calendar', 'news'].filter((x) => (x === v) !== on.includes(x)).join(','));
+  }
+  e.stopPropagation();
+});
+$('custom').addEventListener('input', (e) => {
+  if (e.target.dataset.fps !== undefined) {
+    const i = +e.target.value, n = +e.target.max;
+    e.target.style.setProperty('--fill', (n ? i / n * 100 : 0) + '%');
+    e.target.parentNode.querySelectorAll('.ticks span').forEach((s, j) => s.classList.toggle('on', j === i));
+  }
+  if (e.target.id === 'dimr') { S.settings.newtab_dim = +e.target.value; paintScene(S.settings); $('dimv').textContent = e.target.value + '%'; }
+  // The window changes as the slider is dragged: only its look, at once.
+  if (e.target.id === 'seer') { $('seerv').textContent = e.target.value + '%'; S.settings.glass_level = +e.target.value; ThorenLive(post, 'glass_level', +e.target.value); }
+  if (e.target.id === 'tintr') { $('tintrv').textContent = e.target.value + '%'; S.settings.glass_tint = +e.target.value; ThorenLive(post, 'glass_tint', +e.target.value); } });
+$('custom').addEventListener('change', (e) => { if (e.target.id === 'seer' || e.target.id === 'tintr') post({ cmd: 'glass-done' }); if (e.target.dataset.fps !== undefined) change('wallpaper_fps', FPS[+e.target.value]); if (e.target.id === 'dimr') { post({ cmd: 'nt-set', key: 'newtab_dim', value: +e.target.value }); later(); } });
+$('cz').onclick = () => { if (!S) return; if ($('custom').classList.contains('on')) closePops(); else { closePops(); renderCustom(); $('custom').classList.add('on'); measureHz(); } };
+$('eCancel').onclick = closePops;
+$('shade').onclick = closePops;
+$('eSave').onclick = save;
+$('edit').addEventListener('keydown', (e) => { if (e.key === 'Enter') save(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePops(); });
+
+// The list under the search box: this PC's history, bookmarks and sites, and, if switched on in
+// Settings, ideas from the search engine.
+const SGI = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  go: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+  page: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/>',
+};
+let sgLocal = [], sgOnline = [], sgRows = [], sgPick = -1, sgSeq = 0, sgOwn = '', sgHead = '', sgTimer = 0;
+const sgSvg = (k) => '<svg viewBox="0 0 24 24">' + (SGI[k] || SGI.search) + '</svg>';
+function sgMerge() {
+  const seen = new Set(sgLocal.map((r) => r.show.toLowerCase()));
+  sgRows = sgLocal.concat(sgOnline.filter((t) => !seen.has(t.toLowerCase())).slice(0, 5).map((t) => ({ kind: 'search', main: t, side: '', url: t, show: t })));
+  sgDraw();
+}
+function sgDraw() {
+  const q = $('q'), box = $('sg');
+  if (!sgRows.length) { box.classList.remove('on'); box.innerHTML = ''; q.setAttribute('aria-expanded', 'false'); return; }
+  box.innerHTML = (sgHead ? '<div class="head">' + esc(sgHead) + '</div>' : '') + sgRows.map((r, i) => {
+    const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'site';
+    const icon = page && r.host ? '<img src="https://' + esc(r.host) + '/favicon.ico" alt="" draggable="false" onerror="this.parentNode.innerHTML=sgSvg(\'page\')">' : sgSvg(r.kind === 'go' ? 'go' : 'search');
+    return '<div class="sr ' + (page ? 'page ' : '') + esc(r.kind) + (i === sgPick ? ' on' : '') + '" role="option" data-i="' + i + '"><div class="si">' + icon + '</div><div class="st"><b>' + esc(r.main) + '</b>' + (r.side ? '<span>' + esc(r.side) + '</span>' : '') + '</div></div>';
+  }).join('');
+  box.classList.add('on'); q.setAttribute('aria-expanded', 'true');
+}
+function sgClose() { sgLocal = []; sgOnline = []; sgRows = []; sgPick = -1; sgDraw(); }
+function sgAsk() {
+  const text = $('q').value;
+  if (!text.trim()) { sgClose(); post({ cmd: 'nt-suggest-end' }); return; }
+  sgSeq++;
+  post({ cmd: 'nt-suggest', text, seq: sgSeq });
+}
+window.ntSuggest = (o) => {
+  if (o.seq !== sgSeq || document.activeElement !== $('q') || !$('q').value.trim()) return;
+  sgHead = o.head || ''; sgOnline = [];
+  sgLocal = o.rows.map((r) => {
+    const page = r.kind === 'history' || r.kind === 'bookmark' || r.kind === 'site';
+    return Object.assign({}, r, { main: page ? (r.title || r.show) : r.show, side: page ? r.show : r.title });
+  });
+  sgPick = o.picked == null ? -1 : o.picked; sgOwn = $('q').value;
+  sgMerge();
+};
+// The sidebar is about to slide, and this page will be moved and resized once. What is on it stays
+// where it is on screen and then glides to its new place, in step with the sidebar. `moved` is how
+// far the page's left edge goes, in screen pixels.
+window.__ntGlide = (moved, ms) => {
+  const parts = [...document.querySelectorAll('.wrap, #widgets, #topbar, .cchipbtn, #cchipx')];
+  const middle = (el) => { const r = el.getBoundingClientRect(); return r.left + r.width / 2; };
+  const before = parts.map(middle), shift = moved / devicePixelRatio;
+  const glide = () => parts.forEach((el, i) => {
+    const off = before[i] - (shift + middle(el));
+    if (el.getClientRects().length && Math.abs(off) >= 1) el.animate([{ translate: off + 'px 0' }, { translate: '0 0' }], { duration: ms, easing: 'cubic-bezier(.22, .8, .24, 1)' });
+  });
+  addEventListener('resize', glide, { once: true });
+  setTimeout(() => removeEventListener('resize', glide), 600);
+};
+// Another new tab takes over this page: it starts empty.
+window.__ntReset = () => { $('q').value = ''; sgClose(); dragSite(false); };
+/* "Drop here" never stays behind: a pointer moving over the page with no button held means no tab is
+   being dragged. */
+addEventListener('pointermove', (e) => { if (!e.buttons && document.body.classList.contains('dropping')) dragSite(false); }, { passive: true });
+window.ntOnline = (o) => {
+  if (o.seq !== sgSeq || document.activeElement !== $('q') || !$('q').value.trim()) return;
+  sgOnline = o.items; sgMerge();
+};
+// The row that Enter or a click opens: the one you see.
+function sgOpen(i, tab) {
+  const r = sgRows[i];
+  if (!r) return false;
+  sgClose();
+  if (tab) post({ cmd: 'open', url: r.url }); else post({ cmd: 'navigate', text: r.url });
+  return true;
+}
+$('q').addEventListener('input', () => {
+  sgOwn = $('q').value; sgPick = -1; clearTimeout(sgTimer);
+  if (!sgOwn.trim()) { sgClose(); post({ cmd: 'nt-suggest-end' }); return; }
+  sgTimer = setTimeout(sgAsk, 60);
+});
+$('q').addEventListener('focus', sgAsk);
+$('q').addEventListener('blur', () => { sgClose(); post({ cmd: 'nt-suggest-end' }); });
+$('q').addEventListener('keydown', (e) => {
+  if (!sgRows.length) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    // One more stop than rows: back to what was typed.
+    const n = sgRows.length + 1, at = sgPick < 0 ? n - 1 : sgPick;
+    const next = (at + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+    sgPick = next === n - 1 ? -1 : next;
+    $('q').value = sgPick < 0 ? sgOwn : sgRows[sgPick].show;
+    sgDraw();
+  } else if (e.key === 'Escape') {
+    e.stopPropagation(); if (sgPick >= 0) $('q').value = sgOwn; sgClose();
+  }
+});
+// On press, so the box keeps the keyboard.
+$('sg').addEventListener('pointerdown', (e) => {
+  const row = e.target.closest('.sr'); e.preventDefault();
+  if (row && e.button !== 2) sgOpen(+row.dataset.i, e.button === 1 || e.ctrlKey);
+});
+$('voice').addEventListener('click', (e) => { if (!e.isTrusted) return; $('q').focus(); $('q').select(); post({ cmd: 'voice' }); });
+$('f').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const v = $('q').value.trim();
+  // The first row stands for the typed text; Enter on a row that was arrowed to opens that row.
+  if (sgPick >= 0 && sgOpen(sgPick, false)) return;
+  if (v) { sgClose(); post({ cmd: 'navigate', text: v }); }
+});
+$('wtoggle').onclick = () => {
+  const w = $('widgets');
+  if (S.settings.newtab_widgets) {
+    w.classList.add('leaving');
+    setTimeout(() => change('newtab_widgets', false), 200);
+  } else {
+    document.body.classList.add('reveal');
+    setTimeout(() => w.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 150);
+    setTimeout(() => document.body.classList.remove('reveal'), 1500);
+    change('newtab_widgets', true);
+  }
+};
+$('sh').onclick = () => post({ cmd: 'drawer', name: 'shields' });
+$('st').onclick = () => post({ cmd: 'drawer', name: 'settings' });
+$('gm').onclick = () => post({ cmd: 'drawer', name: 'arcade' });
+
+function tick() {
+  const d = new Date(), h = d.getHours();
+  const parts = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' }).formatToParts(d);
+  $('time').textContent = parts.filter((p) => p.type !== 'dayPeriod').map((p) => p.value).join('').trim();
+  $('ampm').textContent = (parts.find((p) => p.type === 'dayPeriod') || {}).value || '';
+  $('greet').textContent = (h < 5 ? 'Good night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + ' · ' + d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+}
+tick(); setInterval(tick, 5000);
+load();
+setInterval(load, 3000);
+addEventListener('focus', load);
+</script>
+<script src="/widgets.js"></script>
+<script src="/companion.js"></script>
+<script src="/switches.js"></script>
+<script>ThorenSwitches('#custom .sw');</script>
+</body></html>
