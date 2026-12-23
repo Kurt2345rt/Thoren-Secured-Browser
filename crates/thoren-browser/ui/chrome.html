@@ -1032,13 +1032,35 @@ $('wmax').onclick = () => post({ cmd: 'maximize' });
 $('wclose').onclick = () => post({ cmd: 'winclose' });
 
 // Back and Forward: a press goes one page. Holding one (or a right click) lists where you have been,
-// so any of those pages is one click away.
+// so any of those pages is one click away. Still holding, the pointer can slide onto a row, and
+// letting go there goes to it, as in other browsers.
 for (const [id, dir] of [['back', 'back'], ['fwd', 'forward']]) {
   const b = $(id);
-  let timer = 0, held = false;
-  const list = () => { held = true; post({ cmd: 'nav-list', dir, left: b.getBoundingClientRect().left }); };
-  b.addEventListener('pointerdown', (e) => { held = false; clearTimeout(timer); if (e.button === 0) timer = setTimeout(list, 420); });
-  for (const over of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(over, () => clearTimeout(timer));
+  // `finger`: the left button's pointer while it is down. `away`: it has slid off the button.
+  let timer = 0, held = false, finger = null, away = false;
+  const list = () => {
+    held = true;
+    // The mouse stays with this button until it is let go, wherever the pointer goes.
+    if (finger !== null) b.setPointerCapture(finger);
+    post({ cmd: 'nav-list', dir, left: b.getBoundingClientRect().left });
+  };
+  b.addEventListener('pointerdown', (e) => {
+    held = false; away = false; clearTimeout(timer);
+    finger = e.button === 0 ? e.pointerId : null;
+    if (finger !== null) timer = setTimeout(list, 420);
+  });
+  b.addEventListener('pointermove', (e) => {
+    if (finger === null || !held) return;
+    const r = b.getBoundingClientRect();
+    away = away || e.clientY < r.top || e.clientY > r.bottom;
+    if (away) post({ cmd: 'nav-point', x: e.clientX, y: e.clientY });
+  });
+  b.addEventListener('pointerup', (e) => {
+    clearTimeout(timer);
+    if (finger !== null && away) post({ cmd: 'nav-point', x: e.clientX, y: e.clientY, drop: true });
+    finger = null;
+  });
+  for (const over of ['pointercancel', 'pointerleave']) b.addEventListener(over, () => clearTimeout(timer));
   b.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); clearTimeout(timer); if (!held) list(); });
   b.onclick = () => { if (!held) post({ cmd: dir }); held = false; };
 }

@@ -37,7 +37,7 @@ Each service below sees your internet address, as any website does.
 
 - Websites you visit, and your search engine (Google unless you change it).
 - Updates: Thoren asks GitHub whether there is a newer version. You can turn this off.
-- Ad and tracker lists: downloaded from EasyList and Fanboy.
+- Thoren Shields' block lists (ads, trackers and malware sites): downloaded from EasyList, Fanboy, uBlock Origin's and Brave's lists on GitHub, and the URLhaus list on GitLab. You can turn list updates off.
 - New tab widgets: the weather place you type goes to Open-Meteo, its country to date.nager.at, and news comes from the sites you pick.
 - Translation, only when you ask: page text, and text read from the screen, goes to MyMemory; selected text goes to Bing Translator.
 - Search suggestions (off unless you turn it on): what you type goes to your search engine as you type.

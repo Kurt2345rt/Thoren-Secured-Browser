@@ -295,6 +295,8 @@ pub enum Ev {
     /// A tab's own history, asked for by holding Back or Forward: the tab, which way, where the
     /// button is and the engine's answer.
     NavList(u32, bool, f64, String),
+    /// A page just put on screen has drawn: what was kept over it can go.
+    Drawn(u32),
     /// Where the picture that was right-clicked is on the page (ocr.rs).
     OcrRect(u32, String),
     /// What video the tab shows, asked before casting it (cast.rs).
@@ -567,6 +569,8 @@ struct App {
     clear_tabs: std::collections::HashSet<u32>,
     /// Screens that were made again, kept until the new ones have drawn.
     retiring: Vec<(Retired, Instant)>,
+    /// What a switch of tabs left on screen until the next page has drawn.
+    cover: Option<Cover>,
     /// Tabs that went from one of Thoren's see-through pages to a website, and which page it was.
     from_own: std::collections::HashMap<u32, String>,
     /// How far down the new tab's Customize panel was when a choice was made there, and when.
@@ -802,6 +806,28 @@ fn hwnd_of(window: &Window) -> windows::Win32::Foundation::HWND {
     windows::Win32::Foundation::HWND(window.hwnd() as _)
 }
 
+/// Puts the logo on a program window: Alt+Tab and the taskbar take the large one, the title bar the
+/// small one. It is read from the program file: this code runs from a DLL, which holds no logo (the
+/// window library looks there, found nothing, and Windows showed a blank program).
+pub(crate) fn set_logo(window: windows::Win32::Foundation::HWND) {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::HiDpi::{GetDpiForWindow, GetSystemMetricsForDpi};
+    use windows::Win32::UI::WindowsAndMessaging::{LoadImageW, SendMessageW, ICON_BIG, ICON_SMALL, IMAGE_ICON, LR_DEFAULTCOLOR, SM_CXICON, SM_CXSMICON, WM_SETICON};
+    unsafe {
+        let Ok(program) = GetModuleHandleW(None) else { return };
+        let dpi = GetDpiForWindow(window);
+        for (which, metric) in [(ICON_BIG, SM_CXICON), (ICON_SMALL, SM_CXSMICON)] {
+            let side = GetSystemMetricsForDpi(metric, dpi);
+            // 1: the number build.rs gives the logo (package.ps1 copies it into the program).
+            if let Ok(icon) = LoadImageW(Some(program.into()), PCWSTR(1 as *const u16), IMAGE_ICON, side, side, LR_DEFAULTCOLOR) {
+                SendMessageW(window, WM_SETICON, Some(WPARAM(which as usize)), Some(LPARAM(icon.0 as isize)));
+            }
+        }
+    }
+}
+
 /// Puts a style sheet into a page at once, where its theme.css is, with nothing loaded again.
 fn theme_script(css: &str) -> String {
     format!(
@@ -906,6 +932,17 @@ fn clear_page(url: &str) -> bool {
 /// How long a screen that was made again keeps the old one over it, so the new one can draw.
 const RETIRE: Duration = Duration::from_millis(450);
 
+/// Pages left in a switch of tabs, kept over the ones coming until those have drawn.
+pub(crate) struct Cover {
+    tabs: Vec<u32>,
+    /// The page of a tab just closed.
+    closed: Option<memory::Page>,
+    pub(crate) until: Instant,
+}
+
+/// The longest a page being left stays over the next one, when that one is slow to draw.
+const COVER: Duration = Duration::from_millis(250);
+
 /// A screen that was replaced and is about to go.
 pub(crate) enum Retired {
     View(#[allow(dead_code)] WebView),
@@ -957,7 +994,7 @@ fn flagged(u: &str, nav: &NavShared) -> bool {
     !host.is_empty()
         && nav.site_watch.load(Ordering::Relaxed)
         && !nav.allowed.read().unwrap().iter().any(|a| web::is_within(&host, a))
-        && (nav.blocked.iter().any(|b| web::is_within(&host, b)) || web::classify(&host).is_some())
+        && (nav.blocked.iter().any(|b| web::is_within(&host, b)) || web::classify(&host).is_some() || filters::harmful(u))
 }
 
 /// Decides whether a page may open. Runs for every top-level navigation.
@@ -1002,6 +1039,11 @@ fn nav_decide(id: u32, u: &str, nav: &NavShared, proxy: &Proxy) -> bool {
         }
         if let Some(t) = web::classify(&host) {
             let _ = proxy.send_event(Ev::Warn(id, u.to_string(), t.reason, t.level));
+            return false;
+        }
+        // URLhaus and uBlock Origin's list of harmful sites (filters.rs).
+        if filters::harmful(u) {
+            let _ = proxy.send_event(Ev::Warn(id, u.to_string(), "This address is on a list of places that spread malware or run scams. Opening it could infect your PC or steal from you.".to_string(), 2));
             return false;
         }
     }
@@ -1172,7 +1214,7 @@ impl App {
         for t in &self.tabs {
             self.place_page(t);
             let visible = self.page_visible(t.id);
-            let _ = t.view.set_visible(visible);
+            let _ = t.view.set_visible(visible || self.covers(t.id));
             // While something slides, place_page has cut it to what shows.
             if visible && !self.pages_sliding() {
                 let size = self.page_rect(t.id).size.to_logical::<f64>(scale);
@@ -1183,7 +1225,7 @@ impl App {
         // moving that tab would otherwise leave it lying over whatever came next.
         if let Some(home) = &self.home {
             let owner = home.owner();
-            if !self.tabs.iter().any(|t| t.id == owner && t.view.is_home() && self.page_visible(t.id)) {
+            if !self.tabs.iter().any(|t| t.id == owner && t.view.is_home() && (self.page_visible(t.id) || self.covers(t.id))) {
                 let _ = home.view().set_visible(false);
             }
         }
@@ -1415,6 +1457,7 @@ impl App {
         let through = clear_page(url) && self.see_through();
         let (r, g, b, _) = self.bg();
         let leaving = route.clone();
+        let page_script = guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), self.settings.b("youtube_skip"), &self.off_sites(), &self.settings.ads_ok);
         let builder = WebViewBuilder::new_with_web_context(&mut self.ctx)
             .with_bounds(bounds)
             .with_initialization_script_for_main_only(amp, true)
@@ -1433,6 +1476,8 @@ impl App {
             .with_initialization_script_for_main_only(clarity::SCRIPT, true)
             .with_initialization_script_for_main_only(volume::SCRIPT, false)
             .with_initialization_script_for_main_only(devices::SCRIPT, true)
+            .with_initialization_script_for_main_only(guard::early_script(&page_script), false)
+            .with_initialization_script_for_main_only(self.shared.early_fixes(url), false)
             // Thoren's own pages show the window the tab is in, also after it moves.
             .with_custom_protocol("thoren".into(), move |_, req| pages::serve(&req, &multiwindow::assets_for(&shown_in, &assets)))
             .with_ipc_handler(move |req: thoren_engine::http::Request<String>| {
@@ -1454,7 +1499,10 @@ impl App {
                     let _ = p3.send_event(Ev::OpenFile(id, vec![path]));
                     return NewWindowResponse::Deny;
                 }
-                let how = guard::Move { new_window: true, sized: features.size.is_some(), clicked: nav_w.tabs.was_clicked(id, &u) || nav_w.tabs.acted_within(id, Duration::from_millis(1500)), just_opened: false };
+                // Only a clicked link counts. Any click used to, which let a streaming site open an
+                // ad window from a click anywhere on the page. Sign-in, payment and share windows
+                // are still allowed (guard.rs), and a blocked one can be opened from the toolbar.
+                let how = guard::Move { new_window: true, sized: features.size.is_some(), clicked: nav_w.tabs.was_clicked(id, &u), just_opened: false };
                 nav_w.tabs.opening(id);
                 if shared_w.stops(&nav_w.tabs.source(id), &u, how) {
                     let _ = p3.send_event(Ev::RedirectBlocked(id, u));
@@ -1608,7 +1656,7 @@ impl App {
         let calm_script = guard::ScriptSlot::default();
         perf::apply(&view, &calm_script, self.perf_wanted());
         let trap_script = guard::ScriptSlot::default();
-        guard::set_script(&view, &trap_script, guard::page_script(self.settings.b("overlay_guard"), self.settings.b("block_ads"), self.settings.b("youtube_skip"), &self.off_sites(), &self.settings.ads_ok));
+        guard::set_script(&view, &trap_script, page_script);
         // A page's own request is checked like any other; ours is marked as ours.
         match opener {
             Some(from) => self.nav.tabs.opened_by(id, from, url),
@@ -1623,6 +1671,11 @@ impl App {
     }
 
     fn select(&mut self, id: u32) {
+        self.select_over(id, None);
+    }
+
+    /// Brings a tab to the front. `closed`: the page of the tab just closed, when it was in front.
+    fn select_over(&mut self, id: u32, closed: Option<memory::Page>) {
         self.end_card();
         if self.tab_index(id).is_none() {
             return;
@@ -1634,6 +1687,7 @@ impl App {
         // The page about to be given the keyboard was not clicked on: the sidebar stays as it is.
         self.keep_side_panel();
         let before = self.active;
+        let was: Vec<u32> = self.tabs.iter().filter(|t| self.page_visible(t.id)).map(|t| t.id).collect();
         self.active = id;
         if before != id {
             self.hide_link();
@@ -1674,9 +1728,7 @@ impl App {
         for i in others.into_iter().filter_map(|id| self.tab_index(id)).collect::<Vec<_>>() {
             self.wake_tab(i);
         }
-        for t in &self.tabs {
-            let _ = t.view.set_visible(self.page_visible(t.id));
-        }
+        self.swap_pages(&was, closed);
         // A newly made page lands on top of everything; a floating sidebar goes back above it.
         self.layout();
         self.apply_gaming();
@@ -1695,6 +1747,75 @@ impl App {
     }
 
 
+
+    /// Puts the pages of the tab now in front on screen; `was` were there until now. What is being
+    /// left stays over the new pages until they have drawn: hidden first, it let the window's own
+    /// colour (or, behind a see-through theme, the desktop) flash between the two.
+    fn swap_pages(&mut self, was: &[u32], closed: Option<memory::Page>) {
+        // While an earlier switch has not drawn yet, what is seen is still what that one left.
+        let (seen, closed) = match self.cover.take() {
+            Some(c) => (c.tabs, c.closed),
+            None => (was.to_vec(), closed),
+        };
+        let coming: Vec<u32> = self.tabs.iter().map(|t| t.id).filter(|id| self.page_visible(*id) && !seen.contains(id)).collect();
+        // Only a solid page can stay on top: the next one would show through a see-through one.
+        let solid = |v: Option<&WebView>| v.is_some_and(|v| !v.is_see_through());
+        let leaving: Vec<u32> = self.tabs.iter().filter(|t| seen.contains(&t.id) && !self.page_visible(t.id) && solid(t.view.on_screen())).map(|t| t.id).collect();
+        let closed = closed.filter(|p| solid(p.get()));
+        if !coming.is_empty() && (!leaving.is_empty() || closed.is_some()) {
+            self.cover = Some(Cover { tabs: leaving, closed, until: Instant::now() + COVER });
+        }
+        for t in &self.tabs {
+            if !self.page_visible(t.id) {
+                continue;
+            }
+            self.place_page(t);
+            let under_cover = self.cover.is_some() && coming.contains(&t.id);
+            if let (true, Some(view)) = (under_cover, t.view.on_screen()) {
+                send_to_back(view);
+            }
+            let _ = t.view.set_visible(true);
+            if under_cover {
+                self.tell_when_drawn(t);
+            }
+        }
+        for t in &self.tabs {
+            if !self.page_visible(t.id) {
+                let _ = t.view.set_visible(self.covers(t.id));
+            }
+        }
+    }
+
+    /// Asks a page just put on screen to say when it has drawn: two frames from now.
+    fn tell_when_drawn(&self, t: &Tab) {
+        let Some(view) = t.view.shown() else { return };
+        let (proxy, id) = (self.proxy.clone(), t.id);
+        // A page hidden again stops drawing; the timer answers then, so closing never waits for it.
+        let ask = json!({"expression": "new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(() => done(1))); setTimeout(() => done(0), 1000); })", "awaitPromise": true});
+        let _ = view.devtools("Runtime.evaluate", &ask.to_string(), move |_| {
+            let _ = proxy.send_event(Ev::Drawn(id));
+        });
+    }
+
+    /// Whether this tab's page is being kept on screen until the next one has drawn.
+    pub(crate) fn covers(&self, id: u32) -> bool {
+        self.cover.as_ref().is_some_and(|c| c.tabs.contains(&id))
+    }
+
+    /// When the pages kept over a switch go at the latest.
+    pub(crate) fn cover_until(&self) -> Option<Instant> {
+        self.cover.as_ref().map(|c| c.until)
+    }
+
+    /// The pages kept over a switch go: the new ones have drawn, or had time enough.
+    pub(crate) fn uncover(&mut self) {
+        let Some(cover) = self.cover.take() else { return };
+        for t in &self.tabs {
+            if cover.tabs.contains(&t.id) && !self.page_visible(t.id) {
+                let _ = t.view.set_visible(false);
+            }
+        }
+    }
 
     fn downloads_file() -> PathBuf {
         store::browser_dir().join("downloads.json")
@@ -1960,14 +2081,24 @@ impl App {
                 self.closed.remove(0);
             }
         }
-        self.retire(t);
+        // The page in front stays until the next one has drawn (swap_pages), silenced meanwhile.
+        let front = self.active == id;
+        let closed = if front && !self.handing_off && t.view.loaded() && !self.gx.downloads.busy(t.id) && !self.forgets(&t.url) {
+            if let Some(v) = t.view.get() {
+                let _ = v.set_muted(true);
+            }
+            Some(t.view)
+        } else {
+            self.retire(t);
+            None
+        };
         if self.tabs.is_empty() {
             self.quit();
             return;
         }
-        if self.active == id {
+        if front {
             let next = partner.filter(|p| self.tab_index(*p).is_some()).unwrap_or_else(|| self.tabs[i.min(self.tabs.len() - 1)].id);
-            self.select(next);
+            self.select_over(next, closed);
         } else {
             if partner.is_some() {
                 self.layout();
@@ -3670,6 +3801,7 @@ impl App {
                 }
             }
             "nav-list" if !from_drawer => self.nav_list(s("dir") == "back", f("left")),
+            "nav-point" if !from_drawer => self.nav_point(f("x"), f("y"), v.get("drop").and_then(Value::as_bool).unwrap_or(false)),
             "forward" => {
                 if let Some(t) = self.active_tab() {
                     let _ = t.view.go_forward();
@@ -4436,6 +4568,12 @@ impl App {
             Ev::OcrLens(version, result) => self.ocr_lens_ready(version, result),
             Ev::OcrPaste(tab) => self.ocr_paste(tab),
             Ev::NavList(tab, back, left, history) => self.show_nav_list(tab, back, left, &history),
+            // A page that was asked for and has been left again since says nothing.
+            Ev::Drawn(id) => {
+                if self.page_visible(id) {
+                    self.uncover();
+                }
+            }
             Ev::OcrRect(_, answer) => self.ocr_rect(&answer),
             Ev::CastVideo(device, answer) => self.cast_video(&device, &answer),
             Ev::TabIcon(site, bytes) => {
@@ -4980,6 +5118,7 @@ pub fn run() {
         extensions::tidy();
     }
     let started = web_engine::start(&engine_dir, &settings, Some(Box::new(move |arguments| {
+        windows_host::asked(&arguments);
         let _ = relaunched.send_event(Ev::Relaunched(arguments));
     })));
     match started {

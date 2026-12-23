@@ -381,7 +381,10 @@ pub fn watch_navigation(view: &View, id: u32, shared: Arc<Shared>, nav: Arc<NavS
         } else {
             shared.privacy.straight(&to).or_else(|| shared.privacy.untagged(&to).filter(|_| !going.redirected))
         };
-        let stopped = !ours && {
+        // Your own click towards a listed malware site goes on to the warning page (nav_decide),
+        // which says why. Anything else headed there is stopped like any other bad redirect.
+        let warned = filters::harmful(straight.as_deref().unwrap_or(&to)) && n1.tabs.acted_within(id, Duration::from_millis(1500));
+        let stopped = !ours && !warned && {
             let (from, how) = (n1.tabs.source(id), n1.tabs.how(id, &to, going.id, going.redirected));
             shared.stops(&from, &to, how) || straight.as_ref().is_some_and(|real| shared.stops(&from, real, how))
         };
@@ -588,37 +591,41 @@ const PAGE_JS: &str = r#"
     (document.head || document.documentElement).appendChild(s);
   };
 
-  // YouTube's video ads come from the same place as its videos, so no list can block them. Three
-  // layers: the ad parts are cut out of YouTube's own answers before the player sees them, its
-  // "ad blockers are not allowed" box is removed, and an ad that still starts is sped through.
+  // YouTube's video ads come from the same place as its videos, so no list can block them. The
+  // block lists' scripts (shields.rs) cut them out, the way Brave and uBlock Origin do it. Until
+  // the lists are there, Thoren cuts the ad parts out of YouTube's answers itself (YouTube holds
+  // videos back a while for that way). Either way its "ad blockers are not allowed" box is
+  // removed, and an ad that still starts is sped through.
   if (__THOREN_YT__ && /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) {
-    const GONE = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
-    const prune = (o) => {
-      if (!o || typeof o !== 'object') return o;
-      try {
-        for (const k of GONE) if (k in o) delete o[k];
-        if (o.playerResponse) prune(o.playerResponse);
-        if (o.response) prune(o.response);
-        if (Array.isArray(o)) for (const x of o) if (x && typeof x === 'object' && (x.playerResponse || x.response)) prune(x);
-      } catch (e) {}
-      return o;
-    };
-    // The first page load carries the player's answer inside the page itself.
-    for (const name of ['ytInitialPlayerResponse']) {
-      let held;
-      try { Object.defineProperty(window, name, { configurable: true, get: () => held, set: (v) => { held = prune(v); } }); } catch (e) {}
+    if (__THOREN_YTPRUNE__) {
+      const GONE = ['adPlacements', 'adSlots', 'playerAds', 'adBreakHeartbeatParams'];
+      const prune = (o) => {
+        if (!o || typeof o !== 'object') return o;
+        try {
+          for (const k of GONE) if (k in o) delete o[k];
+          if (o.playerResponse) prune(o.playerResponse);
+          if (o.response) prune(o.response);
+          if (Array.isArray(o)) for (const x of o) if (x && typeof x === 'object' && (x.playerResponse || x.response)) prune(x);
+        } catch (e) {}
+        return o;
+      };
+      // The first page load carries the player's answer inside the page itself.
+      for (const name of ['ytInitialPlayerResponse']) {
+        let held;
+        try { Object.defineProperty(window, name, { configurable: true, get: () => held, set: (v) => { held = prune(v); } }); } catch (e) {}
+      }
+      const parse = JSON.parse;
+      JSON.parse = function (text, reviver) {
+        const v = parse.call(this, text, reviver);
+        return typeof text === 'string' && text.indexOf('adPlacements') > -1 || (typeof text === 'string' && text.indexOf('playerAds') > -1) ? prune(v) : v;
+      };
+      // Later videos are asked for with fetch.
+      const json = Response.prototype.json;
+      Response.prototype.json = function () {
+        const watched = /\/youtubei\/v1\/(player|next|browse|reel)/.test(this.url || '');
+        return json.call(this).then((v) => (watched ? prune(v) : v));
+      };
     }
-    const parse = JSON.parse;
-    JSON.parse = function (text, reviver) {
-      const v = parse.call(this, text, reviver);
-      return typeof text === 'string' && text.indexOf('adPlacements') > -1 || (typeof text === 'string' && text.indexOf('playerAds') > -1) ? prune(v) : v;
-    };
-    // Later videos are asked for with fetch.
-    const json = Response.prototype.json;
-    Response.prototype.json = function () {
-      const watched = /\/youtubei\/v1\/(player|next|browse|reel)/.test(this.url || '');
-      return json.call(this).then((v) => (watched ? prune(v) : v));
-    };
 
     const css = 'ytd-ad-slot-renderer,ytd-display-ad-renderer,ytd-in-feed-ad-layout-renderer,ytd-promoted-sparkles-web-renderer,ytd-banner-promo-renderer,ytd-promoted-video-renderer,ytd-player-legacy-desktop-watch-ads-renderer,ytd-companion-slot-renderer,ytd-statement-banner-renderer,#masthead-ad,#player-ads,.ytp-ad-overlay-container,ytd-enforcement-message-view-model,tp-yt-iron-overlay-backdrop.opened:has(~ ytd-enforcement-message-view-model){display:none!important}';
     if (document.documentElement) hide(css); else addEventListener('DOMContentLoaded', () => hide(css));
@@ -737,9 +744,13 @@ const PAGE_JS: &str = r#"
 /// The script for every page. `traps` and `ads` switch those parts; `off` are the sites with
 /// Shields down.
 pub fn page_script(traps: bool, ads: bool, youtube: bool, off: &[String], ads_ok: &[String]) -> String {
+    // Once the lists' own YouTube scripts are loaded, Thoren's older way of cutting the ads is left
+    // out: two ways at once get in each other's way, and YouTube holds videos back for the older one.
+    let prune = youtube && !filters::page_fixes("https://www.youtube.com/watch").contains("adPlacements");
     PAGE_JS
         .replace("__THOREN_TRAPS__", if traps { "true" } else { "false" })
         .replace("__THOREN_ADS__", if ads { "true" } else { "false" })
+        .replace("__THOREN_YTPRUNE__", if prune { "true" } else { "false" })
         .replace("__THOREN_YT__", if youtube { "true" } else { "false" })
         .replace("__THOREN_TOKEN__", &TOKEN)
         .replace("__THOREN_OFF__", &json!(off).to_string())
@@ -748,6 +759,15 @@ pub fn page_script(traps: bool, ads: bool, youtube: bool, off: &[String], ads_ok
 
 /// A tab's copy of the script: (its text, the id the engine gave it).
 pub type ScriptSlot = Rc<RefCell<(String, String)>>;
+
+/// The same script, given to the engine itself, which runs it before anything of the page's: for the
+/// first page of a new tab (the developer tools' copy arrives too late for that one) and for frames,
+/// embedded players among them (frames of other sites are never reached by that copy, so their click
+/// traps stayed). It runs once per page. Later pages get only the developer tools' copy, which
+/// follows changes of the settings.
+pub fn early_script(script: &str) -> String {
+    format!("if (window.top !== window || (history.length <= 1 && performance.navigation.type !== 1)) {{\n{script}\n}}")
+}
 
 /// Puts the script into every page the tab loads from now on, replacing the one from before.
 pub fn set_script(view: &View, slot: &ScriptSlot, text: String) {
@@ -773,7 +793,6 @@ pub fn set_script(view: &View, slot: &ScriptSlot, text: String) {
         });
     }
 }
-
 fn remove_script(view: &View, id: &str) {
     let _ = view.devtools("Page.removeScriptToEvaluateOnNewDocument", &json!({ "identifier": id }).to_string(), |_| {});
 }

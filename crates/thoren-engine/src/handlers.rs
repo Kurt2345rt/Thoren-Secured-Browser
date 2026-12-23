@@ -68,8 +68,9 @@ wrap_pdf_print_callback! {
     }
 }
 
-pub(crate) fn popup_client() -> Client {
-    PopupClient::new()
+/// `from`: the address of the page that opened the window.
+pub(crate) fn popup_client(from: String) -> Client {
+    PopupClient::new(from)
 }
 
 thread_local! {
@@ -247,7 +248,7 @@ wrap_life_span_handler! {
 
         fn on_before_popup(
             &self,
-            _browser: Option<&mut Browser>,
+            browser: Option<&mut Browser>,
             _frame: Option<&mut Frame>,
             _popup_id: ::std::os::raw::c_int,
             target_url: Option<&CefString>,
@@ -276,7 +277,8 @@ wrap_life_span_handler! {
                     }
                     // Its own, so its title and loading are not taken for the opener's.
                     if let Some(client) = client {
-                        *client = Some(popup_client());
+                        let from = browser.and_then(|b| b.main_frame()).map(|f| text_of(&f.url())).unwrap_or_default();
+                        *client = Some(popup_client(from));
                     }
                     0
                 }
@@ -285,20 +287,96 @@ wrap_life_span_handler! {
     }
 }
 
+// An allowed pop-up window has no tab, so it gets the same blocking here: its requests go through
+// the block filter, and a page or further window it may not open is stopped.
 wrap_client! {
-    struct PopupClient;
+    struct PopupClient {
+        from: String,
+    }
 
     impl Client {
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-            Some(PopupLife::new())
+            Some(PopupLife::new(self.from.clone()))
+        }
+
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(PopupRequests::new(self.from.clone()))
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct PopupRequests {
+        from: String,
+    }
+
+    impl RequestHandler {
+        fn on_before_browse(
+            &self,
+            browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _user_gesture: ::std::os::raw::c_int,
+            _is_redirect: ::std::os::raw::c_int,
+        ) -> ::std::os::raw::c_int {
+            if !frame.is_some_and(|f| f.is_main() != 0) {
+                return 0;
+            }
+            let Some(url) = request.map(|r| text_of(&r.url())) else { return 0 };
+            if protocol::popup_may_open(&url, &self.from) {
+                return 0;
+            }
+            // Nothing to show: the window goes too.
+            if let Some(host) = browser.and_then(|b| b.host()) {
+                host.close_browser(1);
+            }
+            1
+        }
+
+        fn resource_request_handler(
+            &self,
+            browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _is_navigation: ::std::os::raw::c_int,
+            _is_download: ::std::os::raw::c_int,
+            _request_initiator: Option<&CefString>,
+            _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
+        ) -> Option<ResourceRequestHandler> {
+            let url = request.map(|r| text_of(&r.url()))?;
+            let page = browser.and_then(|b| b.main_frame()).map(|f| text_of(&f.url())).filter(|u| u.starts_with("http")).unwrap_or_else(|| self.from.clone());
+            protocol::popup_handler(page, &url)
         }
     }
 }
 
 wrap_life_span_handler! {
-    struct PopupLife;
+    struct PopupLife {
+        from: String,
+    }
 
     impl LifeSpanHandler {
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            // A window opening another window: allowed only where the lists have nothing against it.
+            let url = target_url.map(|u| u.to_string()).unwrap_or_default();
+            i32::from(!protocol::popup_may_open(&url, &self.from))
+        }
+
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             view::LIVE.fetch_add(1, Ordering::AcqRel);
             if let Some(browser) = browser {
@@ -952,7 +1030,7 @@ fn browser_command(view: &view::ViewState, browser: &Browser, press: &KeyPress) 
         (0x7B, false, false, false) | (0x49, true, true, false) if view.devtools => {
             if let Some(host) = browser.host() {
                 let info = WindowInfo::default().set_as_popup(sys::HWND(std::ptr::null_mut()), "Developer tools");
-                let mut client = popup_client();
+                let mut client = popup_client(String::new());
                 host.show_dev_tools(Some(&info), Some(&mut client), Some(&BrowserSettings::default()), None);
             }
         }

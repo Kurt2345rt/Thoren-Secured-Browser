@@ -2,6 +2,7 @@
 //! shortcuts that web pages cannot fake.
 
 use crate::Proxy;
+use std::sync::Mutex;
 use thoren_engine::View;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS, HANDLE};
@@ -74,6 +75,27 @@ impl WindowMark {
     }
 }
 
+/// What further launches asked for (the icon pressed again, a link), until a window has been opened
+/// for it. One that comes as the program is closing is still here at the end, and a fresh copy is
+/// started for it.
+static ASKED: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
+
+pub fn asked(arguments: &[String]) {
+    ASKED.lock().unwrap().push(arguments.to_vec());
+}
+
+/// The oldest of them has had its window.
+pub fn answered() {
+    let mut asked = ASKED.lock().unwrap();
+    if !asked.is_empty() {
+        asked.remove(0);
+    }
+}
+
+/// Everything asked for that never had a window.
+pub fn unanswered() -> Vec<String> {
+    std::mem::take(&mut *ASKED.lock().unwrap()).concat()
+}
 /// Held by the lobby window, so that there is only one.
 pub struct Lobby(Option<HANDLE>);
 

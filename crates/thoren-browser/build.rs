@@ -83,6 +83,14 @@ END
     std::fs::write(&rc_path, rc).unwrap();
     embed_resource::compile(&rc_path, embed_resource::NONE).manifest_required().unwrap();
 
+    // Thoren Shields' page scripts (third_party/), built in compressed (filters.rs).
+    let scripts = root.join("third_party").join("shields-scripts.json");
+    let text = std::fs::read(&scripts).expect("third_party/shields-scripts.json is missing: run third_party/make-shields-scripts.mjs with node");
+    let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    std::io::Write::write_all(&mut packed, &text).unwrap();
+    std::fs::write(out.join("shields-scripts.json.gz"), packed.finish().unwrap()).unwrap();
+    println!("cargo:rerun-if-changed={}", scripts.display());
+
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=../../assets/thoren.ico");
 }

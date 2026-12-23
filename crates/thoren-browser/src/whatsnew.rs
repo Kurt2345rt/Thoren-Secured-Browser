@@ -2,6 +2,11 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "Thoren Shields uses Brave's and uBlock Origin's block lists: fewer ads and trackers, and a warning before malware sites.",
+    "YouTube without ads now starts much sooner.",
+    "Stricter pop-up blocking: a new window needs a link you clicked, or a sign-in, payment or share page.",
+    "Pressing X closes at once, switching tabs no longer flashes, and Alt+Tab shows the Thoren logo.",
+    "Hold Back or Forward, slide onto a page and let go to open it.",
     "Fixed: a site showing Google's sign-in box no longer closes the browser.",
     "Fixed: after a see-through theme, the space around pages stays solid.",
     "Thoren now draws pages with its own copy of Chromium instead of Microsoft's WebView2. Your bookmarks, passwords, history and settings came along.",
@@ -16,7 +21,7 @@ pub const NOTES: &[&str] = &[
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "3.0.0.1";
+pub const FOR: &str = "3.0.0.2";
 
 #[cfg(test)]
 mod tests {

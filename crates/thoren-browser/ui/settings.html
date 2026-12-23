@@ -655,18 +655,18 @@ const discordSection = () => {
   shieldsAll() {
     const off = S.settings.shields_off || [], adsOk = S.settings.ads_ok || [];
     const redirs = (S.settings.redirect_block || []).map((h) => [h, 'blocked']).concat((S.settings.redirect_allow || []).map((h) => [h, 'allowed']));
-    return head('Shields', 'Everything Thoren blocks on the websites you visit.') + card(
-      snap('ad_level', 'Ad and tracker blocking', S.shields.listSize + ' rules (EasyList, EasyPrivacy and our own), hidden ad boxes and skipped YouTube ads. Strict also blocks other sites\' requests that look like tracking, even when no list knows them. A page may miss a widget: turn Shields down for that site'),
-      S.win ? tog('youtube_skip', 'Skip YouTube video ads', 'Cuts the ads out before the player gets them, removes the box that says ad blockers are not allowed, and skips any ad that still starts. Applies to pages you open next') : '',
+    return head('Shields', 'Thoren Shields blocks ads, trackers, pop-ups, redirects and harmful sites.') + card(
+      snap('ad_level', 'Ad and tracker blocking', S.shields.listSize + ' rules against ads, trackers, pop-ups and malware sites, hidden ad boxes and YouTube without ads. Strict also blocks other sites\' requests that look like tracking, even when no list knows them. A page may miss a widget: turn Shields down for that site'),
+      S.win ? tog('youtube_skip', 'Block YouTube video ads', 'Removes them before they play, with the box that says ad blockers are not allowed. Applies to pages you open next') : '',
       tog('popup_guard', 'Block pop-up ads', 'A site may open another site only for a link you click, or to sign in or pay'),
       tog('redirect_guard', 'Block redirect ads', 'Stops pages from sending your tab to advertising. On sites that use redirect networks, nothing leaves the site without asking you'),
       tog('overlay_guard', 'Remove invisible click traps', 'Deletes see-through layers over a page that turn any click into an ad'),
-      S.win ? tog('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes, using the EasyList Cookie list. Applies to pages you open next') : '',
+      S.win ? tog('block_cookie_banners', 'Hide cookie pop-ups', 'Hides most "accept cookies" boxes. Applies to pages you open next') : '',
       tog('copy_guard', 'Copy Guard', 'Stops a page from quietly copying a command for you to paste, a common scam. Applies to new tabs'),
       tog('https_only', 'Upgrade to HTTPS', 'Open the secure version of every site, ask before using an insecure one'),
       tog('fingerprint', 'Randomize fingerprint', 'Each site gets slightly different answers about your drawing, graphics card, sound, processor, memory and screen, new every time Thoren starts. Applies to new tabs'),
       tog('site_watch', 'Thoren Site Watch', 'Warns before phishing, scam and malware sites'),
-      tog('update_lists', 'Update block lists', 'Downloads EasyList, EasyPrivacy, EasyList Cookie and the Phishing.Database list once a day'),
+      tog('update_lists', 'Update block lists', 'Downloads new copies of the Shields lists and the phishing site list when they are due, some every few hours'),
       tog('send_gpc', 'Send Global Privacy Control', 'Tells sites not to sell or share your data'),
       tog('send_dnt', 'Send Do Not Track', 'An older request that some sites still respect')) +
       '<h2>Pop-ups and redirects, your own choices</h2><div class="card"><div class="u" data-kw="redirect popup popunder sites block allow">' + (redirs.length ? '<div class="chips">' + redirs.map(([h, what]) => '<span class="chip">' + esc(h) + ' - ' + what + '<button data-rmredir="' + esc(h) + '" title="Remove">' + ic('<path d="M6 6l12 12M18 6L6 18"/>').replace('<svg', '<svg style="width:11px;height:11px"') + '</button></span>').join('') + '</div>' : '<div class="empty">None. Use the Shields panel or right-click a tab to choose for a site.</div>') + '</div></div>' +
@@ -935,7 +935,7 @@ const discordSection = () => {
       card(row('Engine', 'Pages are drawn by Thoren\'s own copy of Chromium; its security fixes come with new versions of Thoren. The window, tabs, shields and privacy rules are Thoren\'s own.', '<div></div>'),
         row('No telemetry', 'Thoren sends nothing about you anywhere. Your history stays on this PC and you can turn it off in Privacy and security.', '<div></div>'),
         row('Privacy and terms', 'What Thoren reads and sends, and the terms of using it.', '<div class="two"><button class="btn" onclick="showLegal(\'privacy\')">Privacy Policy</button><button class="btn" onclick="showLegal(\'terms\')">Terms of use</button></div>'),
-        row('Other people\'s work', 'Chromium and the Chromium Embedded Framework, the EasyList, EasyPrivacy and EasyList Cookie block lists and the open source libraries inside Thoren belong to their authors and keep their own licences.', '<div></div>'));
+        row('Other people\'s work', 'Chromium and the Chromium Embedded Framework, uBlock Origin, Brave\'s ad blocker, EasyList, URLhaus and the other block lists and open source libraries inside Thoren belong to their authors and keep their own licences (see NOTICE).', '<div></div>'));
   },
 };
 const RIGHTS = '<div class="rights">&copy; 2026 Kurt Eronn Martin. Free software under the GNU GPL version 3.</div>';

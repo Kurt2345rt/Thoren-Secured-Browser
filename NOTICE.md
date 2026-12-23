@@ -30,6 +30,22 @@ The standalone edition ships with Chromium and the Chromium Embedded Framework (
 not Thoren's. CEF is under the BSD licence (`LICENSE-CEF.txt`); everything Chromium includes,
 with each licence, is listed in `CREDITS-Chromium.html` beside the program.
 
+## Thoren Shields (ad, tracker and malware blocking)
+
+Thoren Shields is built on other people's open work, used under their licences:
+
+- The matching engine is [adblock-rust](https://github.com/brave/adblock-rust) by Brave (MPL-2.0).
+- The page scripts and stand-in files are from [uBlock Origin](https://github.com/gorhill/uBlock),
+  Copyright (C) Raymond Hill and contributors (GPL-3.0), and from
+  [Brave's ad-block resources](https://github.com/brave/adblock-resources) (MPL-2.0). Their
+  source and licences are in `third_party/`; `third_party/make-shields-scripts.mjs` packs them.
+- The block lists are downloaded from their publishers: [EasyList and EasyPrivacy](https://easylist.to/)
+  (GPL-3.0 or CC BY-SA 3.0), [uBlock Origin's lists](https://github.com/uBlockOrigin/uAssets)
+  (GPL-3.0), [Brave's lists](https://github.com/brave/adblock-lists) (MPL-2.0),
+  [URLhaus](https://urlhaus.abuse.ch/) by abuse.ch through the
+  [malware-filter](https://gitlab.com/malware-filter/urlhaus-filter) project, and, for cookie boxes,
+  [EasyList Cookie](https://secure.fanboy.co.nz/) (CC BY 3.0).
+
 ## The phishing site list
 
 Thoren downloads the list of the Phishing.Database project

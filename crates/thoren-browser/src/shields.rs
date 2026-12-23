@@ -100,16 +100,19 @@ pub struct Shared {
     pub total_blocked: AtomicU64,
     pub guard: crate::guard::Guard,
     pub privacy: crate::privacy::Switches,
+    /// "Skip and clean YouTube ads": off, YouTube gets none of the lists' page scripts either.
+    pub youtube: AtomicBool,
 }
 
 impl Shared {
     pub fn new(enabled: bool, off: &[String]) -> Arc<Shared> {
-        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), lan_guard: AtomicBool::new(true), site_off: RwLock::new(off.iter().cloned().collect()), ads_ok: Default::default(), no_scripts: Default::default(), strict: AtomicBool::new(false), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default() })
+        Arc::new(Shared { enabled: AtomicBool::new(enabled), gpc: AtomicBool::new(true), dnt: AtomicBool::new(false), lan_guard: AtomicBool::new(true), site_off: RwLock::new(off.iter().cloned().collect()), ads_ok: Default::default(), no_scripts: Default::default(), strict: AtomicBool::new(false), total_blocked: AtomicU64::new(0), guard: Default::default(), privacy: Default::default(), youtube: AtomicBool::new(true) })
     }
 
     /// Copies the Redirect Guard switch and site lists from the settings.
     pub fn set_guard(&self, s: &crate::store::Settings) {
         self.lan_guard.store(s.b("lan_guard"), Ordering::Relaxed);
+        self.youtube.store(s.b("youtube_skip"), Ordering::Relaxed);
         self.guard.enabled.store(s.b("redirect_guard"), Ordering::Relaxed);
         self.guard.popups.store(s.b("popup_guard"), Ordering::Relaxed);
         *self.guard.always.write().unwrap() = s.redirect_block.iter().cloned().collect();
@@ -134,6 +137,31 @@ impl Shared {
             && !self.site_off.read().unwrap().contains(&page_host)
             && !self.ads_ok.read().unwrap().iter().any(|a| crate::web::is_within(&page_host, a))
             && (should_block(&req_host, &page_host) || crate::filters::blocks(uri, page, kind) || (self.strict.load(Ordering::Relaxed) && strict_blocks(uri, kind, &req_host, &page_host)))
+    }
+
+    /// The lists' page scripts for a page at `url`, unless Shields or its ad blocking are off there.
+    pub fn page_fixes(&self, url: &str) -> String {
+        let host = host_of(url);
+        let youtube = host.ends_with("youtube.com") || host.ends_with("youtube-nocookie.com");
+        if !self.enabled.load(Ordering::Relaxed)
+            || !(url.starts_with("http://") || url.starts_with("https://"))
+            || crate::pages::is_internal(url)
+            || self.site_off.read().unwrap().contains(&host)
+            || self.ads_ok.read().unwrap().iter().any(|a| crate::web::is_within(&host, a))
+            || (youtube && !self.youtube.load(Ordering::Relaxed))
+        {
+            return String::new();
+        }
+        wrap_fixes(&host, &crate::filters::page_fixes(url))
+    }
+
+    /// Scripts for the engine to run before anything of a new view's pages: for its first page (the
+    /// copy given at each navigation can come too late for that one) and for YouTube players in
+    /// frames of other sites (which that copy never reaches).
+    pub fn early_fixes(&self, url: &str) -> String {
+        let first = self.page_fixes(url);
+        let embedded: String = ["https://www.youtube.com/embed/", "https://www.youtube-nocookie.com/embed/"].iter().map(|u| self.page_fixes(u)).collect();
+        format!("if (window.top === window) {{\nif (history.length <= 1 && performance.navigation.type !== 1) {{\n{first}\n}}\n}} else {{\n{embedded}\n}}")
     }
 
     /// May this page be fetched before its link is clicked? Only one on the site you are on (a link
@@ -184,6 +212,13 @@ pub struct TabStats {
 
 /// Installs the request filter on one tab, and switches scripts off for the sites where you did.
 pub fn attach(view: &View, shared: Arc<Shared>, stats: Arc<TabStats>) {
+    // The lists' page scripts for where the tab is going, in place before that page runs.
+    let fixes = shared.clone();
+    let slot = crate::guard::ScriptSlot::default();
+    view.on_navigation(move |view, n| {
+        crate::guard::set_script(view, &slot, fixes.page_fixes(&n.url));
+        true
+    });
     // Scripts are switched on or off for each page as it starts, by the site's own setting.
     let scripts = shared.clone();
     view.on_navigation(move |view, n| {
@@ -193,6 +228,16 @@ pub fn attach(view: &View, shared: Arc<Shared>, stats: Arc<TabStats>) {
     });
     // Asked on the engine's network thread, for the page and every frame in it.
     view.set_request_filter(move |request| judge(&shared, &stats, request));
+}
+
+/// The lists' scripts for one site, run once, and only in that site's pages.
+fn wrap_fixes(host: &str, fixes: &str) -> String {
+    if fixes.is_empty() {
+        return String::new();
+    }
+    let host = serde_json::Value::String(host.to_string());
+    // `scriptletGlobals`: the shared object uBlock Origin's scripts expect from whoever runs them.
+    format!("(() => {{\nconst h = {host}, at = location.hostname;\nif ((at !== h && at !== 'www.' + h && 'www.' + at !== h) || window.__thorenFixed) return;\nObject.defineProperty(window, '__thorenFixed', {{ value: true }});\nconst scriptletGlobals = {{}};\n{fixes}\n}})();")
 }
 
 /// The same checks for the requests no page makes, a site's background scripts (service workers).
@@ -224,6 +269,11 @@ fn judge(shared: &Shared, stats: &TabStats, request: &mut Filtered) -> Verdict {
         // Pages are judged where they navigate (guard.rs). One fetched ahead of the click is not
         // navigating yet, so it is judged here.
         ResourceKind::Document if request.prefetch && !shared.may_preload(&uri, &request.page) => return Verdict::Block,
+        // An allowed pop-up window has no tab to guard it: the lists decide where it may go.
+        ResourceKind::Document if request.popup && (crate::filters::harmful(&uri) || shared.blocks(&uri, &request.page, "document")) => {
+            shared.count(stats, &uri);
+            return Verdict::Block;
+        }
         ResourceKind::Document => return Verdict::Allow,
         // Ad frames are stopped before they load.
         ResourceKind::Subframe => "sub_frame",
@@ -239,6 +289,10 @@ fn judge(shared: &Shared, stats: &TabStats, request: &mut Filtered) -> Verdict {
         && shared.guard.found.write().unwrap().insert(crate::guard::site_of_host(&host_of(&request.page)))
     {
         return Verdict::BlockAndRun("window.__thorenStrict && __thorenStrict()".into());
+    }
+    // Where a list names a harmless stand-in for it, the page gets that instead of an error.
+    if let Some((mime, body)) = crate::filters::stand_in(&uri, &request.page, kind) {
+        return Verdict::Replace { mime, body };
     }
     Verdict::Block
 }

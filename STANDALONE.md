@@ -118,6 +118,28 @@ Beyond Chromium's sandbox and the Shields:
 Not done, needs you: code-signing the programs (a paid certificate; CEF's starter then also refuses
 a swapped `thoren-browser.dll`), and the engine update to CEF 160 once it is stable.
 
+## Thoren Shields (2026-12-23)
+
+`filters.rs` loads the lists Brave turns on by default, uBlock Origin's and URLhaus's malware sites
+(downloaded while running) with Brave's `adblock` library. The page scripts those lists call are
+built in: `third_party/` holds uBlock Origin's sources and Brave's bundle, and
+`node third_party/make-shields-scripts.mjs` packs them into `third_party/shields-scripts.json`
+(`build.rs` compresses it in). After updating either folder, run the script again; a node comes with
+the Chromium source (`cef/code/chromium/src/third_party/node/win/node.exe`). Only uBlock Origin's and
+Brave's lists may use the scripts marked as trusted.
+
+A page's scripts are added for each navigation; the first page of a new view and YouTube players in
+other sites' frames get theirs from the engine itself (`shields.rs`, `early_fixes`), as the copy
+added for a navigation can arrive too late there. Frames get Thoren's page script (click traps,
+link reporting) the same way, as the developer tools' copy never reaches a frame of another site.
+
+Where a list names a stand-in for a blocked request (`$redirect`), it is served instead of an error:
+uBlock Origin's `web_accessible_resources` (empty scripts, clear pictures, pretend ad kits such as
+Google's video-ad kit) and a few from Brave's bundle.
+
+A window another site may open needs a clicked link to it (or a sign-in, payment or share
+address). Allowed pop-up windows go through the same block filter (`handlers.rs`, `PopupClient`).
+
 ## Installer and updates
 
 `package.ps1 -Setup` attaches the packaged folder to a setup program (`crates\thoren-browser-setup`).

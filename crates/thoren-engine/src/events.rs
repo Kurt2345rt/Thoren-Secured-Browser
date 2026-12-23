@@ -127,6 +127,8 @@ pub struct Filtered {
     pub kind: ResourceKind,
     /// Asked for ahead of time (preloading), not because anyone went there.
     pub prefetch: bool,
+    /// Asked by an allowed pop-up window, which has no tab of its own.
+    pub popup: bool,
     pub(crate) headers: Vec<(String, String)>,
 }
 
@@ -139,6 +141,9 @@ impl Filtered {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Allow,
+    /// Blocked, but answered with a harmless stand-in: pages that wait for the real thing, or look
+    /// for it to spot a blocker, carry on.
+    Replace { mime: String, body: Vec<u8> },
     Block,
     /// Block it, and run this script in the page.
     BlockAndRun(String),

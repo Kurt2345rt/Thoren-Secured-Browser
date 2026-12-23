@@ -1,10 +1,13 @@
-//! The big block lists: EasyList (ads) and EasyPrivacy (trackers), matched with Brave's ad-block
-//! engine. The lists are downloaded from easylist.to, kept in the browser's folder and refreshed
-//! daily. Until they arrive, Shields still works from its small built-in list.
+//! Thoren Shields' block lists: the default set Brave ships (EasyList and EasyPrivacy, uBlock
+//! Origin's lists, Brave's own, and URLhaus's malware sites), matched with Brave's ad-block engine,
+//! with uBlock Origin's and Brave's page scripts. The lists are downloaded from their publishers,
+//! kept in the browser's folder and refreshed when they are due. Until they arrive, Shields still
+//! works from its small built-in list. The scripts are built into the program (third_party/).
 //!
 //! The engine does not act on the lists' `$popup` rules, so they get an engine of their own.
 
 use std::collections::HashSet;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex, RwLock};
@@ -12,26 +15,88 @@ use std::time::{Duration, SystemTime};
 
 use adblock::lists::{FilterSet, ParseOptions};
 use adblock::request::Request;
+use adblock::resources::{PermissionMask, Resource};
 use adblock::Engine;
+use base64::Engine as _;
 use thoren_core::{fileio, log, updater};
 
 use crate::store;
 
-const LISTS: [(&str, &str); 2] = [
-    ("easylist.txt", "https://easylist.to/easylist/easylist.txt"),
-    ("easyprivacy.txt", "https://easylist.to/easylist/easyprivacy.txt"),
-];
-/// Hides "accept cookies" boxes. EasyList Cookie, CC BY 3.0.
-const COOKIE_LIST: (&str, &str) = ("cookies.txt", "https://secure.fanboy.co.nz/fanboy-cookiemonster.txt");
-static COOKIE_BANNERS: AtomicBool = AtomicBool::new(false);
-const MAX_AGE: Duration = Duration::from_secs(24 * 3600);
+/// One block list.
+#[derive(Clone, Copy)]
+struct List {
+    file: &'static str,
+    url: &'static str,
+    /// uBlock Origin's and Brave's own lists may use the scripts that change what a site sends or
+    /// shows; the others may not.
+    trusted: bool,
+    /// A list of places that spread malware or scams: a page there is warned about before it opens.
+    harmful: bool,
+    /// How long a copy is used before a new one is fetched.
+    hours: u64,
+}
 
+const fn list(file: &'static str, url: &'static str, trusted: bool, hours: u64) -> List {
+    List { file, url, trusted, harmful: false, hours }
+}
+
+const LISTS: &[List] = &[
+    list("easylist.txt", "https://easylist.to/easylist/easylist.txt", false, 24),
+    list("easyprivacy.txt", "https://easylist.to/easylist/easyprivacy.txt", false, 24),
+    list("ubo-filters.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt", true, 12),
+    list("ubo-filters-2020.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2020.txt", true, 72),
+    list("ubo-filters-2021.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2021.txt", true, 72),
+    list("ubo-filters-2022.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2022.txt", true, 72),
+    list("ubo-filters-2023.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2023.txt", true, 72),
+    list("ubo-filters-2024.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2024.txt", true, 72),
+    list("ubo-filters-2025.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2025.txt", true, 72),
+    list("ubo-filters-2026.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2026.txt", true, 12),
+    list("ubo-filters-general.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-general.txt", true, 24),
+    List { file: "ubo-badware.txt", url: "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt", trusted: true, harmful: true, hours: 12 },
+    list("ubo-resource-abuse.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt", true, 24),
+    list("ubo-unbreak.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt", true, 12),
+    list("ubo-quick-fixes.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt", true, 6),
+    list("ubo-link-shorteners.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/ubo-link-shorteners.txt", true, 24),
+    list("ubo-privacy.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt", true, 24),
+    list("brave-unbreak-main.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt", true, 12),
+    list("brave-unbreak.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-unbreak.txt", true, 12),
+    list("brave-specific.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-specific.txt", true, 24),
+    list("brave-social.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-social.txt", true, 24),
+    list("brave-firstparty.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt", true, 24),
+    list("brave-firstparty-regional.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty-regional.txt", true, 24),
+    list("brave-sugarcoat.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-sugarcoat.txt", true, 72),
+    List { file: "urlhaus.txt", url: "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt", trusted: false, harmful: true, hours: 12 },
+];
+
+/// Hides "accept cookies" boxes. EasyList Cookie (CC BY 3.0) with uBlock Origin's and Brave's
+/// additions.
+const COOKIE_LISTS: &[List] = &[
+    list("cookies.txt", "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt", false, 24),
+    list("cookies-ubo.txt", "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt", true, 24),
+    list("cookies-brave.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-specific.txt", true, 24),
+    list("cookies-brave-resources.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-elc-resources.txt", true, 24),
+    list("cookies-brave-exceptions.txt", "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-notice-blocker-exceptions.txt", true, 24),
+];
+static COOKIE_BANNERS: AtomicBool = AtomicBool::new(false);
+
+/// uBlock Origin's page scripts and stand-ins and Brave's resources, packed by
+/// third_party/make-shields-scripts.mjs and compressed by build.rs.
+static SCRIPTS: LazyLock<Vec<Resource>> = LazyLock::new(|| {
+    let packed: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/shields-scripts.json.gz"));
+    let mut text = String::new();
+    if flate2::read::GzDecoder::new(packed).read_to_string(&mut text).is_err() {
+        return Vec::new();
+    }
+    serde_json::from_str(&text).unwrap_or_default()
+});
 struct Loaded {
     engine: Engine,
     /// Hosts the lists name as pop-up advertising.
     popup_hosts: HashSet<String>,
     /// All the lists' pop-up rules, with their paths, sites and exceptions.
     popups: Engine,
+    /// The malware and scam lists alone.
+    harmful: Engine,
     rules: usize,
 }
 
@@ -44,10 +109,10 @@ fn dir() -> PathBuf {
 }
 
 /// The lists in use now.
-fn wanted() -> Vec<(&'static str, &'static str)> {
+fn wanted() -> Vec<List> {
     let mut lists = LISTS.to_vec();
     if COOKIE_BANNERS.load(Ordering::Relaxed) {
-        lists.push(COOKIE_LIST);
+        lists.extend_from_slice(COOKIE_LISTS);
     }
     lists
 }
@@ -64,9 +129,90 @@ pub fn set_cookie_banners(on: bool, may_download: bool) {
     }
 }
 
-/// A downloaded list is only used if it looks like one, so a captive portal's page cannot replace it.
+/// A downloaded list is only used if it looks like one, so a captive portal's page cannot replace
+/// it: every one of these starts with a comment or the Adblock header.
 fn looks_like_list(text: &str) -> bool {
-    text.len() > 100_000 && text.starts_with("[Adblock")
+    let start = text.trim_start_matches('\u{feff}').trim_start();
+    text.len() > 100 && (start.starts_with('!') || start.starts_with("[Adblock"))
+}
+
+/// Whether a `!#if` condition holds for this browser: a Chromium browser on a computer.
+fn holds(condition: &str) -> bool {
+    fn any(t: &mut std::iter::Peekable<std::vec::IntoIter<String>>) -> bool {
+        let mut value = all(t);
+        while t.peek().is_some_and(|w| w == "||") {
+            t.next();
+            value |= all(t);
+        }
+        value
+    }
+    fn all(t: &mut std::iter::Peekable<std::vec::IntoIter<String>>) -> bool {
+        let mut value = one(t);
+        while t.peek().is_some_and(|w| w == "&&") {
+            t.next();
+            value &= one(t);
+        }
+        value
+    }
+    fn one(t: &mut std::iter::Peekable<std::vec::IntoIter<String>>) -> bool {
+        match t.next().as_deref() {
+            Some("!") => !one(t),
+            Some("(") => {
+                let value = any(t);
+                t.next();
+                value
+            }
+            Some(word) => matches!(word, "env_chromium" | "cap_user_stylesheet" | "ext_ublock" | "true"),
+            None => false,
+        }
+    }
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut chars = condition.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_ascii_alphanumeric() || c == '_' {
+            word.push(c);
+            continue;
+        }
+        if !word.is_empty() {
+            words.push(std::mem::take(&mut word));
+        }
+        match c {
+            '!' | '(' | ')' => words.push(c.to_string()),
+            '&' | '|' if chars.peek() == Some(&c) => {
+                chars.next();
+                words.push(format!("{c}{c}"));
+            }
+            _ => {}
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    any(&mut words.into_iter().peekable())
+}
+
+/// uBlock Origin and Brave mark parts of a list for one browser or another (`!#if`). The parts for
+/// other browsers are left out, as their own programs do.
+fn for_this_browser(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    // Whether each open `!#if` keeps its lines; a line is used when all of them do.
+    let mut keep: Vec<bool> = Vec::new();
+    for line in text.lines() {
+        if let Some(condition) = line.strip_prefix("!#if ") {
+            keep.push(holds(condition));
+        } else if line.starts_with("!#else") {
+            if let Some(last) = keep.last_mut() {
+                *last = !*last;
+            }
+        } else if line.starts_with("!#endif") {
+            keep.pop();
+        } else if keep.iter().all(|k| *k) {
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+    out
 }
 
 /// The host of a `||host^$popup` rule. Rules limited to some sites or paths are left out.
@@ -109,12 +255,15 @@ fn popup_rule(line: &str) -> Option<String> {
     Some(format!("{pattern}${}", keep.join(",")))
 }
 
-fn build(texts: Vec<String>) -> Loaded {
+/// Each list's text, whether it is trusted, and whether it is a malware list.
+fn build(texts: Vec<(String, bool, bool)>) -> Loaded {
     let mut set = FilterSet::new(false);
+    let mut harmful = FilterSet::new(false);
     let mut popup_hosts = HashSet::new();
     let mut popup_rules = String::new();
     let mut rules = 0;
-    for text in texts {
+    for (text, trusted, is_harmful) in texts {
+        let text = for_this_browser(&text);
         for line in text.lines() {
             let line = line.trim();
             if line.is_empty() || line.starts_with('!') || line.starts_with('[') {
@@ -129,24 +278,30 @@ fn build(texts: Vec<String>) -> Loaded {
                 popup_rules.push('\n');
             }
         }
-        set.add_filter_list(text, ParseOptions::default());
+        if is_harmful {
+            harmful.add_filter_list(text.clone(), ParseOptions::default());
+        }
+        let permissions = PermissionMask::from_bits(u8::from(trusted));
+        set.add_filter_list(text, ParseOptions { permissions, ..ParseOptions::default() });
     }
     let mut popups = FilterSet::new(false);
     popups.add_filter_list(popup_rules, ParseOptions::default());
-    Loaded { engine: Engine::new_with_filter_set(set), popup_hosts, popups: Engine::new_with_filter_set(popups), rules }
+    let mut engine = Engine::new_with_filter_set(set);
+    engine.use_resources(SCRIPTS.iter().cloned());
+    Loaded { engine, popup_hosts, popups: Engine::new_with_filter_set(popups), harmful: Engine::new_with_filter_set(harmful), rules }
 }
 
 /// Loads the saved lists if they changed since the last time. Takes a second or two, so it is
 /// never called from the window's thread.
 pub fn load() {
     let dir = dir();
-    let paths: Vec<PathBuf> = wanted().iter().map(|(name, _)| dir.join(name)).collect();
-    let stamp = paths.iter().filter_map(|p| modified(p)).max().map(|t| (t, COOKIE_BANNERS.load(Ordering::Relaxed)));
+    let lists = wanted();
+    let stamp = lists.iter().filter_map(|l| modified(&dir.join(l.file))).max().map(|t| (t, COOKIE_BANNERS.load(Ordering::Relaxed)));
     let mut last = STAMP.lock().unwrap();
     if stamp.is_none() || *last == stamp {
         return;
     }
-    let texts: Vec<String> = paths.iter().filter_map(|p| std::fs::read_to_string(p).ok()).filter(|t| looks_like_list(t)).collect();
+    let texts: Vec<(String, bool, bool)> = lists.iter().filter_map(|l| Some((std::fs::read_to_string(dir.join(l.file)).ok()?, l.trusted, l.harmful))).filter(|(t, ..)| looks_like_list(t)).collect();
     if texts.is_empty() {
         return;
     }
@@ -160,15 +315,15 @@ fn modified(p: &Path) -> Option<SystemTime> {
     std::fs::metadata(p).and_then(|m| m.modified()).ok()
 }
 
-/// Downloads any list that is missing or more than a day old.
+/// Downloads any list that is missing or due.
 pub fn refresh_if_stale() {
     let dir = dir();
-    for (name, url) in wanted() {
-        let path = dir.join(name);
-        if modified(&path).and_then(|t| t.elapsed().ok()).is_some_and(|age| age < MAX_AGE) {
+    for l in wanted() {
+        let path = dir.join(l.file);
+        if modified(&path).and_then(|t| t.elapsed().ok()).is_some_and(|age| age < Duration::from_secs(l.hours * 3600)) {
             continue;
         }
-        let saved = updater::download(url).and_then(|bytes| {
+        let saved = updater::download(l.url).and_then(|bytes| {
             if !std::str::from_utf8(&bytes).is_ok_and(looks_like_list) {
                 return Err("The answer was not a block list.".to_string());
             }
@@ -176,7 +331,7 @@ pub fn refresh_if_stale() {
             fileio::write_atomic(&path, &bytes).map_err(|e| e.to_string())
         });
         if let Err(e) = saved {
-            log::write(format!("Thoren Browser: could not update {name}: {e}"));
+            log::write(format!("Thoren Browser: could not update {}: {e}", l.file));
         }
     }
 }
@@ -192,6 +347,27 @@ pub fn blocks(url: &str, page: &str, kind: &str) -> bool {
     let Some(loaded) = loaded.as_ref() else { return false };
     let Ok(request) = Request::new(url, page, kind, "get") else { return false };
     loaded.engine.check_network_request(&request).should_block()
+}
+
+/// What a blocked request gets instead, where a list names a stand-in for it: its type and bytes.
+pub fn stand_in(url: &str, page: &str, kind: &str) -> Option<(String, Vec<u8>)> {
+    let loaded = LOADED.read().unwrap();
+    let request = Request::new(url, page, kind, "get").ok()?;
+    let data = loaded.as_ref()?.engine.check_network_request(&request).redirect?;
+    let (mime, body) = data.strip_prefix("data:")?.split_once(";base64,")?;
+    Some((mime.to_string(), base64::engine::general_purpose::STANDARD.decode(body).ok()?))
+}
+
+/// Is this page listed as spreading malware or scams?
+pub fn harmful(url: &str) -> bool {
+    let loaded = LOADED.read().unwrap();
+    loaded.as_ref().is_some_and(|l| Request::new(url, url, "document", "get").is_ok_and(|r| l.harmful.check_network_request(&r).should_block()))
+}
+
+/// The page scripts the lists name for this address, as one piece of JavaScript ("" for none).
+pub fn page_fixes(url: &str) -> String {
+    let loaded = LOADED.read().unwrap();
+    loaded.as_ref().map(|l| l.engine.url_cosmetic_resources(url).injected_script).unwrap_or_default()
 }
 
 /// Is this host listed as pop-up advertising?
@@ -243,7 +419,7 @@ pub fn css(selectors: &[String]) -> String {
 
 #[cfg(test)]
 pub fn load_for_test(list: &str) {
-    *LOADED.write().unwrap() = Some(build(vec![list.to_string()]));
+    *LOADED.write().unwrap() = Some(build(vec![(list.to_string(), true, false)]));
 }
 
 #[cfg(test)]
@@ -268,7 +444,7 @@ mod tests {
         for not in ["||ads.test^$script", "example.com##.ad", "||a.test^$popup,csp=default-src", "! $popup"] {
             assert_eq!(popup_rule(not), None, "{not}");
         }
-        let lists = build(vec!["/popunder.$popup\n$popup,third-party,domain=movies.test\n@@||ok.test^$popup\n||tracker.test^".to_string()]);
+        let lists = build(vec![("/popunder.$popup\n$popup,third-party,domain=movies.test\n@@||ok.test^$popup\n||tracker.test^".to_string(), false, false)]);
         let named = |url: &str, page: &str| popup_listed(&lists.popups, url, page);
         assert!(named("https://any.test/popunder.html", "https://site.test/"));
         assert!(named("https://somewhere.test/offer", "https://movies.test/watch"));
@@ -276,6 +452,51 @@ mod tests {
         assert!(!named("https://somewhere.test/offer", "https://news.test/"));
         // Ordinary blocking rules are not pop-up rules.
         assert!(!named("https://tracker.test/x", "https://news.test/"));
+    }
+
+    #[test]
+    fn parts_for_other_browsers_are_left_out() {
+        assert!(holds("env_chromium"));
+        assert!(holds("!env_firefox && (env_chromium || env_edge)"));
+        assert!(!holds("env_mobile"));
+        assert!(!holds("env_chromium && cap_html_filtering"));
+        let text = "a\n!#if env_firefox\nb\n!#if env_chromium\nc\n!#endif\n!#else\nd\n!#endif\ne\n";
+        assert_eq!(for_this_browser(text), "a\nd\ne\n");
+    }
+
+    #[test]
+    fn the_page_scripts_are_built_in() {
+        assert!(SCRIPTS.len() > 200, "{} scripts", SCRIPTS.len());
+        for name in ["json-prune.js", "set-constant.js", "trusted-replace-fetch-response.js", "trusted-edit-inbound-object.js", "prevent-window-open.js", "noop.js", "1x1.gif", "google-ima.js", "doubleclick_instream_ad_status.js"] {
+            assert!(SCRIPTS.iter().any(|r| r.name == name), "{name}");
+        }
+        let lists = build(vec![("fixes.test##+js(set, adSettings.show, false)\nfixes.test##+js(trusted-set, a.b, c)\n".to_string(), false, false), ("fixes.test##+js(set, trusted.one, true)\n".to_string(), true, false)]);
+        let script = lists.engine.url_cosmetic_resources("https://fixes.test/").injected_script;
+        assert!(script.contains("adSettings.show") && script.contains("function setConstant"), "{script}");
+        // A list that is not trusted cannot use the scripts that need trust.
+        assert!(!script.contains("trustedSetConstant(\"a.b\""));
+        assert!(lists.engine.url_cosmetic_resources("https://other.test/").injected_script.is_empty());
+    }
+
+    #[test]
+    fn blocked_requests_get_the_listed_stand_in() {
+        load_for_test_apart("||ads.test^$script,redirect=noopjs\n||pix.test^$image,redirect=1x1.gif\n||plain.test^\n", |lists| {
+            let redirected = |url: &str, kind: &str| Request::new(url, "https://news.test/", kind, "get").ok().and_then(|r| lists.engine.check_network_request(&r).redirect);
+            assert!(redirected("https://ads.test/a.js", "script").is_some_and(|d| d.starts_with("data:application/javascript;base64,")));
+            assert!(redirected("https://pix.test/p.gif", "image").is_some_and(|d| d.starts_with("data:image/gif;base64,")));
+            assert!(redirected("https://plain.test/x.js", "script").is_none());
+        });
+    }
+
+    fn load_for_test_apart(list: &str, check: impl FnOnce(&Loaded)) {
+        check(&build(vec![(list.to_string(), false, false)]));
+    }
+
+    #[test]
+    fn malware_lists_stop_whole_pages() {
+        let lists = build(vec![("||evil.test^\n||bad.test^$all\n".to_string(), false, true), ("||tracker.test^\n".to_string(), false, false)]);
+        let named = |url: &str| Request::new(url, url, "document", "get").is_ok_and(|r| lists.harmful.check_network_request(&r).should_block());
+        assert!(named("https://evil.test/payload") && named("https://bad.test/") && !named("https://tracker.test/") && !named("https://fine.test/"));
     }
 
     // One test for everything that needs loaded lists, because they are shared.

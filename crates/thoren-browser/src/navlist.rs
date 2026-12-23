@@ -55,6 +55,20 @@ impl App {
         });
     }
 
+    /// Back or Forward is still held and the pointer is at `(x, y)` on the toolbar, which keeps the
+    /// mouse until the button is let go: the row of the list under it is marked, or picked when the
+    /// button has been let go there.
+    pub(crate) fn nav_point(&mut self, x: f64, y: f64, pick: bool) {
+        if !self.popup.starts_with("nav-") {
+            return;
+        }
+        let Some(list) = &self.overlay else { return };
+        let (Ok(bar), Ok(shown)) = (self.chrome.bounds(), list.bounds()) else { return };
+        let scale = self.window.scale_factor();
+        let (bar, shown) = (bar.position.to_logical::<f64>(scale), shown.position.to_logical::<f64>(scale));
+        let _ = list.evaluate_script(&format!("window.dragPick && dragPick({}, {}, {pick})", bar.x + x - shown.x, bar.y + y - shown.y));
+    }
+
     /// The answer is here: the list is shown under the button.
     pub(crate) fn show_nav_list(&mut self, tab: u32, back: bool, left: f64, history: &str) {
         let name = if back { "nav-back" } else { "nav-forward" };

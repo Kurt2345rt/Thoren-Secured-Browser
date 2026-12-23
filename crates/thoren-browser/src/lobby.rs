@@ -8,8 +8,7 @@ use std::sync::Arc;
 use serde_json::{json, Value};
 use tao::event::{Event, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
-use tao::platform::windows::IconExtWindows;
-use tao::window::{Icon, WindowBuilder};
+use tao::window::WindowBuilder;
 use thoren_engine::http::Response;
 use thoren_engine::{WebContext, WebViewBuilder};
 
@@ -385,10 +384,10 @@ pub fn run(screen: Screen) {
         .with_decorations(false)
         .with_inner_size(tao::dpi::LogicalSize::new(1000.0, 680.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(720.0, 560.0))
-        .with_window_icon(Icon::from_resource(1, None).ok())
         .with_visible(false)
         .build(&event_loop)
         .expect("window");
+    crate::set_logo(crate::hwnd_of(&window));
     if let Some(screen) = window.current_monitor() {
         let (area, size, at) = (screen.size(), window.outer_size(), screen.position());
         window.set_outer_position(tao::dpi::PhysicalPosition::new(at.x + (area.width.saturating_sub(size.width) / 2) as i32, at.y + (area.height.saturating_sub(size.height) / 2) as i32));
@@ -449,7 +448,11 @@ pub fn run(screen: Screen) {
         *flow = ControlFlow::Wait;
         match event {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flow = ControlFlow::Exit,
-            Event::LoopDestroyed => thoren_engine::shutdown(),
+            Event::LoopDestroyed => {
+                // Off the screen first, so it does not stand there while the engine stops.
+                window.set_visible(false);
+                thoren_engine::shutdown()
+            }
             Event::UserEvent(LobbyEv::Hello(yes)) => {
                 session.hello_ok = yes && Family::load(&store::root_dir()).hello;
                 let said = (!session.hello_ok).then_some("Windows Hello did not say yes.");

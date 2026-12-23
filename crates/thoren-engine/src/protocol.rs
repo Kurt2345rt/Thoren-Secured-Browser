@@ -34,7 +34,7 @@ pub(crate) fn handler(id: u32, net: &Arc<Net>, url: &str) -> Option<ResourceRequ
     let own = net.prefixes.iter().any(|p| url.starts_with(p.as_str()));
     let filtered = web(url) && net.filter.read().is_ok_and(|f| f.is_some());
     let external = net.external.load(Ordering::Acquire) && other_program(url);
-    (own || filtered || external).then(|| Resources::new(id, net.clone(), own))
+    (own || filtered || external).then(|| Resources::new(id, net.clone(), own, Arc::default()))
 }
 
 /// The filter for requests no page makes.
@@ -50,12 +50,25 @@ pub fn set_background_filter(filter: impl Fn(&mut Filtered) -> Verdict + Send + 
 
 /// The handler for a request made by no page, when it needs one.
 pub(crate) fn background_handler(from: String, url: &str) -> Option<ResourceRequestHandler> {
-    (web(url) && BACKGROUND.read().is_ok_and(|f| f.is_some())).then(|| Background::new(from))
+    (web(url) && BACKGROUND.read().is_ok_and(|f| f.is_some())).then(|| Background::new(from, false))
+}
+
+/// The same for a request of an allowed pop-up window, so ads and harmful sites are blocked there
+/// too. `from` is the page in the window, or the one that opened it.
+pub(crate) fn popup_handler(from: String, url: &str) -> Option<ResourceRequestHandler> {
+    (web(url) && BACKGROUND.read().is_ok_and(|f| f.is_some())).then(|| Background::new(from, true))
+}
+
+/// Whether a pop-up window may go to `url`.
+pub(crate) fn popup_may_open(url: &str, from: &str) -> bool {
+    let Some(filter) = BACKGROUND.read().ok().and_then(|f| f.clone()) else { return true };
+    !web(url) || matches!(filter(&mut Filtered { url: url.into(), page: from.into(), kind: ResourceKind::Document, prefetch: false, popup: true, headers: Vec::new() }), Verdict::Allow)
 }
 
 wrap_resource_request_handler! {
     struct Background {
         from: String,
+        popup: bool,
     }
 
     impl ResourceRequestHandler {
@@ -72,15 +85,15 @@ wrap_resource_request_handler! {
             if !web(&url) {
                 return ReturnValue::CONTINUE;
             }
-            let mut asked = Filtered { url, page: self.from.clone(), kind: kind(request), prefetch: prefetch(request), headers: Vec::new() };
+            let mut asked = Filtered { url, page: self.from.clone(), kind: kind(request), prefetch: prefetch(request), popup: self.popup, headers: Vec::new() };
             let verdict = filter(&mut asked);
             for (name, value) in &asked.headers {
                 request.set_header_by_name(Some(&CefString::from(name.as_str())), Some(&CefString::from(value.as_str())), 1);
             }
             match verdict {
                 Verdict::Allow => ReturnValue::CONTINUE,
-                // There is no page to run a script in.
-                Verdict::Block | Verdict::BlockAndRun(_) => ReturnValue::CANCEL,
+                // There is no page to run a script in, and no stand-in is served here.
+                Verdict::Block | Verdict::BlockAndRun(_) | Verdict::Replace { .. } => ReturnValue::CANCEL,
             }
         }
     }
@@ -161,6 +174,8 @@ wrap_resource_request_handler! {
         id: u32,
         net: Arc<Net>,
         own: bool,
+        // Filled when this request gets a stand-in instead of the real answer.
+        stand_in: Arc<Mutex<Slot>>,
     }
 
     impl ResourceRequestHandler {
@@ -178,7 +193,7 @@ wrap_resource_request_handler! {
                 return ReturnValue::CONTINUE;
             }
             let page = browser.and_then(|b| b.main_frame()).map(|f| CefString::from(&f.url()).to_string()).unwrap_or_default();
-            let mut asked = Filtered { url, page, kind: kind(request), prefetch: prefetch(request), headers: Vec::new() };
+            let mut asked = Filtered { url, page, kind: kind(request), prefetch: prefetch(request), popup: false, headers: Vec::new() };
             let verdict = filter(&mut asked);
             for (name, value) in &asked.headers {
                 request.set_header_by_name(Some(&CefString::from(name.as_str())), Some(&CefString::from(value.as_str())), 1);
@@ -186,6 +201,14 @@ wrap_resource_request_handler! {
             match verdict {
                 Verdict::Allow => ReturnValue::CONTINUE,
                 Verdict::Block => ReturnValue::CANCEL,
+                Verdict::Replace { mime, body } => {
+                    if let Ok(mut slot) = self.stand_in.lock() {
+                        slot.status = 200;
+                        slot.headers = vec![("Content-Type".into(), mime), ("Access-Control-Allow-Origin".into(), "*".into()), ("Cache-Control".into(), "no-store".into())];
+                        slot.body = body.into();
+                    }
+                    ReturnValue::CONTINUE
+                }
                 Verdict::BlockAndRun(script) => {
                     let mut task = Run::new(self.id, script);
                     post_task(ThreadId::UI, Some(&mut task));
@@ -195,7 +218,10 @@ wrap_resource_request_handler! {
         }
 
         fn resource_handler(&self, _browser: Option<&mut Browser>, _frame: Option<&mut Frame>, _request: Option<&mut Request>) -> Option<ResourceHandler> {
-            self.own.then(|| Served::new(self.id, Arc::new(Mutex::new(Slot::default()))))
+            if self.own {
+                return Some(Served::new(self.id, Arc::new(Mutex::new(Slot::default()))));
+            }
+            self.stand_in.lock().is_ok_and(|s| s.status != 0).then(|| Served::new(self.id, self.stand_in.clone()))
         }
 
         fn on_protocol_execution(
@@ -258,6 +284,11 @@ wrap_resource_handler! {
     impl ResourceHandler {
         fn open(&self, request: Option<&mut Request>, handle_request: Option<&mut ::std::os::raw::c_int>, callback: Option<&mut Callback>) -> ::std::os::raw::c_int {
             let (Some(request), Some(handle_request), Some(callback)) = (request, handle_request, callback) else { return 0 };
+            // A stand-in is ready already.
+            if self.slot.lock().is_ok_and(|s| s.status != 0) {
+                *handle_request = 1;
+                return 1;
+            }
             let mut task = Answer::new(self.id, read(request), self.slot.clone(), callback.clone());
             // Answered later, from the main thread.
             *handle_request = 0;

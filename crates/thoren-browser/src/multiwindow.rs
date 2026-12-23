@@ -11,8 +11,8 @@ use std::time::{Duration, Instant};
 
 use tao::event::{Event, StartCause, WindowEvent};
 use tao::event_loop::{ControlFlow, EventLoopProxy, EventLoopWindowTarget};
-use tao::platform::windows::{IconExtWindows, WindowExtWindows};
-use tao::window::{Icon, Window, WindowBuilder};
+use tao::platform::windows::WindowExtWindows;
+use tao::window::{Window, WindowBuilder};
 use thoren_engine::WebContext;
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::WindowsAndMessaging::{GetWindowPlacement, SetWindowPlacement, SW_HIDE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, WINDOWPLACEMENT, WPF_RESTORETOMAXIMIZED};
@@ -328,9 +328,9 @@ impl Windows {
             .with_maximized(visible)
             .with_visible(visible)
             .with_min_inner_size(tao::dpi::LogicalSize::new(560.0, 420.0))
-            .with_window_icon(Icon::from_resource(1, None).ok())
             .build(target)
             .map_err(|_| thoren_engine::Error::Browser)?;
+        crate::set_logo(hwnd_of(&window));
         let mut maximize = false;
         match spot {
             Spot::Maximized => maximize = !visible,
@@ -401,6 +401,7 @@ impl Windows {
             fade: None,
             clear_tabs: Default::default(),
             retiring: Vec::new(),
+            cover: None,
             from_own: Default::default(),
             custom_at: None,
             scroll_at: None,
@@ -668,6 +669,7 @@ impl Windows {
 
     /// Ends the program.
     fn end(&mut self) -> ! {
+        self.leave_screen();
         pagemenu::forget_secret_clipboard();
         let mut casting = false;
         for app in &mut self.apps {
@@ -709,10 +711,31 @@ impl Windows {
             app.install_on_exit(windows_host::any_open());
         }
         ollama::quit();
+        // Thoren was opened again as it was closing: now it can be.
+        let asked = windows_host::unanswered();
+        if !asked.is_empty() {
+            let wanted = asked.iter().filter(|a| ["--private-window", "--new-window", "--tor-window"].contains(&a.as_str()) || (store::is_web_url(a) && !pages::is_internal(a)));
+            if let Ok(exe) = std::env::current_exe() {
+                let _ = std::process::Command::new(exe).args(crate::profiles::args()).args(wanted).arg(format!("--after={}", std::process::id())).spawn();
+            }
+        }
         std::process::exit(0);
     }
 
+    /// Every window goes off the screen at once, before anything is saved or stopped. Shown, that
+    /// looked like a crash: the window stood still while its parts vanished one by one.
+    fn leave_screen(&self) {
+        for app in &self.apps {
+            app.window.set_visible(false);
+        }
+        // Windows takes its picture for the closing animation before any part of it goes.
+        unsafe {
+            let _ = windows::Win32::Graphics::Dwm::DwmFlush();
+        }
+    }
+
     fn restart(&mut self) -> ! {
+        self.leave_screen();
         for app in &mut self.apps {
             app.stop_cast();
         }
@@ -940,7 +963,10 @@ impl Windows {
 
     fn deliver(&mut self, target: &EventLoopWindowTarget<Msg>, to: u32, ev: Ev) {
         match ev {
-            Ev::Relaunched(arguments) => self.relaunched(target, arguments),
+            Ev::Relaunched(arguments) => {
+                windows_host::answered();
+                self.relaunched(target, arguments)
+            }
             Ev::NewVersion(release) => {
                 for app in &mut self.apps {
                     app.found_update(release.clone());
@@ -1034,6 +1060,13 @@ impl Windows {
             app.let_old_screens_go();
             if let Some((_, since)) = app.retiring.first() {
                 wake = wake.min(*since + RETIRE);
+            }
+            // A page kept over a switch of tabs goes at the latest after a moment.
+            if app.cover_until().is_some_and(|until| until <= Instant::now()) {
+                app.uncover();
+            }
+            if let Some(until) = app.cover_until() {
+                wake = wake.min(until);
             }
             let tucking = app.tuck();
             moving |= tucking || app.drawer_anim.is_some() || app.modes.slide.is_some() || app.modes.col_slide.is_some() || app.gx.side_anim.is_some() || app.gx.slide.is_some() || app.fade.is_some() || app.gx.rail_anim.is_some() || app.pal_flying();

@@ -1049,7 +1049,7 @@ impl View {
         }
         if let Ok(host) = self.host() {
             let info = WindowInfo::default().set_as_popup(sys::HWND(std::ptr::null_mut()), "Developer tools");
-            let mut client = handlers::popup_client();
+            let mut client = handlers::popup_client(String::new());
             host.show_dev_tools(Some(&info), Some(&mut client), Some(&BrowserSettings::default()), None);
         }
     }
@@ -1135,7 +1135,7 @@ impl View {
         }
         if let Ok(host) = self.host() {
             let info = WindowInfo::default().set_as_popup(sys::HWND(std::ptr::null_mut()), "Developer tools");
-            let mut client = handlers::popup_client();
+            let mut client = handlers::popup_client(String::new());
             host.show_dev_tools(Some(&info), Some(&mut client), Some(&BrowserSettings::default()), Some(&Point { x, y }));
         }
     }

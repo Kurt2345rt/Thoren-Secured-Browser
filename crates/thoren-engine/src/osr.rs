@@ -587,7 +587,12 @@ fn handle(view: &Rc<view::ViewState>, surface: &Surface, window: HWND, message: 
                 let _ = ScreenToClient(window, &mut at);
             }
             surface.tooltip(window, "");
-            host?.send_mouse_move_event(Some(&event(window, (at.x, at.y), keyboard_flags())), 1);
+            // With a button held the view keeps the mouse, and the page is not told the pointer has
+            // left: told so, with no button held, it took the button for let go and a drag ended at
+            // the view's edge (Back held, then slid onto its list). It hears when the button is up.
+            if !surface.pressed.get() {
+                host?.send_mouse_move_event(Some(&event(window, (at.x, at.y), keyboard_flags())), 1);
+            }
             done
         }
         WM_LBUTTONDOWN | WM_MBUTTONDOWN | WM_RBUTTONDOWN | WM_LBUTTONUP | WM_MBUTTONUP | WM_RBUTTONUP => {
@@ -607,13 +612,19 @@ fn handle(view: &Rc<view::ViewState>, surface: &Surface, window: HWND, message: 
                 }
                 surface.pressed.set(true);
             }
-            host?.send_mouse_click_event(Some(&event(window, at, mouse_flags(wparam))), kind, i32::from(up), count);
+            let host = host?;
+            host.send_mouse_click_event(Some(&event(window, at, mouse_flags(wparam))), kind, i32::from(up), count);
             if up {
                 surface.pressed.set(false);
                 unsafe {
                     if GetCapture() == window {
                         let _ = ReleaseCapture();
                     }
+                }
+                // Let go outside the view: now the page hears that the pointer has left.
+                let (width, height) = window::client_size(window);
+                if at.0 < 0 || at.1 < 0 || at.0 >= width || at.1 >= height {
+                    host.send_mouse_move_event(Some(&event(window, at, keyboard_flags())), 1);
                 }
             }
             done

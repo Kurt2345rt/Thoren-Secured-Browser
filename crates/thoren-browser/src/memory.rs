@@ -133,6 +133,10 @@ impl Page {
     pub fn loaded(&self) -> bool {
         self.own.is_some()
     }
+    /// The view on screen for this tab: its own, or the shared new tab page while it is this tab's.
+    pub(crate) fn on_screen(&self) -> Option<&WebView> {
+        self.mine()
+    }
     /// Above the other pages: a glance sits on the page it came from.
     pub fn on_top(&self) {
         if let Some(v) = self.get() {

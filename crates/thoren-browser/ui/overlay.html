@@ -877,6 +877,13 @@ function drawMenu(measure) {
   $('menu').scrollTop = 0;
   if (measure) post({ cmd: 'menu-size', h: $('mw').offsetHeight + 14 });
 }
+// Back or Forward held: the toolbar has the mouse until the button is let go, so it says where the
+// pointer is over this list. The row there is marked, and letting go on it picks it.
+window.dragPick = (x, y, pick) => {
+  const row = document.elementFromPoint(x, y)?.closest('#menu .mi:not(:disabled)');
+  if (!row) { for (const g of document.querySelectorAll('#menu .glider.on')) g.classList.remove('on'); return; }
+  if (pick) row.click(); else row.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+};
 window.setZoom = (n) => { const z = $('zv'); if (z) z.textContent = n + '%'; if (pages[0]) pages[0].items.forEach((it) => { if (it.zoom != null) it.zoom = n; }); };
 window.showMenu = (items, open) => {
   mode = 'menu'; show('menu');
