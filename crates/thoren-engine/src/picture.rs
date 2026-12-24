@@ -30,16 +30,17 @@ const BUFFERS: u32 = 3;
 
 /// Shows the buffer at the screen's next refresh, queued behind any not shown yet, so two frames that
 /// arrive close together are shown one refresh apart rather than one of them never. It never waits:
-/// with the queue full, this frame takes the place of the ones waiting, so the newest is never lost.
-fn present(chain: &IDXGISwapChain1) -> Result<()> {
+/// with the queue full, this frame takes the place of the ones waiting. False when even that could not
+/// be done, and the frame is not going to be shown.
+fn present(chain: &IDXGISwapChain1) -> Result<bool> {
     let mut result = unsafe { chain.Present(1, DXGI_PRESENT_DO_NOT_WAIT) };
     if result == DXGI_ERROR_WAS_STILL_DRAWING {
         result = unsafe { chain.Present(0, DXGI_PRESENT_DO_NOT_WAIT) };
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
-            return Ok(());
+            return Ok(false);
         }
     }
-    result.ok()
+    result.ok().map(|()| true)
 }
 
 /// The graphics card as this program uses it. Made on the first frame.
@@ -176,9 +177,9 @@ impl Screen {
         Ok(chain)
     }
 
-    fn copy(&mut self, source: &ID3D11Texture2D, part: Part) -> Result<()> {
+    fn copy(&mut self, source: &ID3D11Texture2D, part: Part) -> Result<bool> {
         let description = description(source);
-        let Some(area) = inside(&description, part) else { return Ok(()) };
+        let Some(area) = inside(&description, part) else { return Ok(true) };
         let chain = self.chain(area.right - area.left, area.bottom - area.top, description.Format)?;
         unsafe {
             let back: ID3D11Texture2D = chain.GetBuffer(0)?;
@@ -187,7 +188,7 @@ impl Screen {
         present(&chain)
     }
 
-    fn upload(&mut self, pixels: &[u32], width: u32, height: u32) -> Result<()> {
+    fn upload(&mut self, pixels: &[u32], width: u32, height: u32) -> Result<bool> {
         let chain = self.chain(width, height, DXGI_FORMAT_B8G8R8A8_UNORM)?;
         unsafe {
             let back: ID3D11Texture2D = chain.GetBuffer(0)?;
@@ -214,26 +215,42 @@ fn forget(slot: &mut Option<Screen>) {
     FAILED.set(Some(Instant::now()));
 }
 
-/// Shows a frame Chromium left on the graphics card.
-pub(crate) fn show_shared(slot: &mut Option<Screen>, window: HWND, handle: HANDLE, part: Part) {
-    if resting() {
-        return;
-    }
-    let done = open(handle).and_then(|(card, texture)| screen(slot, &card, window)?.copy(&texture, part));
-    if done.is_err() {
-        forget(slot);
+/// How long to wait before asking again for a frame that did not reach the screen, in milliseconds:
+/// when the queue was too full to take it, and after a failure (longer than the rest that follows one).
+const BUSY_WAIT_MS: i64 = 50;
+const FAILED_WAIT_MS: i64 = 1100;
+
+/// None once the frame is on screen; otherwise how long to wait before asking for it again.
+fn outcome(slot: &mut Option<Screen>, done: Result<bool>) -> Option<i64> {
+    match done {
+        Ok(true) => None,
+        Ok(false) => Some(BUSY_WAIT_MS),
+        Err(_) => {
+            forget(slot);
+            Some(FAILED_WAIT_MS)
+        }
     }
 }
 
+/// Shows a frame Chromium left on the graphics card. Gives back what `outcome` says.
+pub(crate) fn show_shared(slot: &mut Option<Screen>, window: HWND, handle: HANDLE, part: Part) -> Option<i64> {
+    if resting() {
+        return Some(FAILED_WAIT_MS);
+    }
+    let done = open(handle).and_then(|(card, texture)| screen(slot, &card, window)?.copy(&texture, part));
+    outcome(slot, done)
+}
+
 /// Shows a frame Chromium drew in memory: what it does when the graphics card is not used for drawing.
-pub(crate) fn show_pixels(slot: &mut Option<Screen>, window: HWND, pixels: &[u32], width: i32, height: i32) {
-    if resting() || width <= 0 || height <= 0 || pixels.len() < width as usize * height as usize {
-        return;
+pub(crate) fn show_pixels(slot: &mut Option<Screen>, window: HWND, pixels: &[u32], width: i32, height: i32) -> Option<i64> {
+    if width <= 0 || height <= 0 || pixels.len() < width as usize * height as usize {
+        return None;
+    }
+    if resting() {
+        return Some(FAILED_WAIT_MS);
     }
     let done = card().and_then(|card| screen(slot, &card, window)?.upload(pixels, width as u32, height as u32));
-    if done.is_err() {
-        forget(slot);
-    }
+    outcome(slot, done)
 }
 
 /// A shared frame copied into memory, for the drop-down list's own window: its pixels and size.

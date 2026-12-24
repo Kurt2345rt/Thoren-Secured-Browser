@@ -989,6 +989,8 @@ impl View {
             host.was_hidden(i32::from(!visible));
             if visible {
                 host.invalidate(PaintElementType::VIEW);
+                // Once more a moment later: the first frame after showing can still be the old one.
+                osr::repaint_later(self.state.id, 250);
             } else if let Some(surface) = &self.state.surface {
                 surface.close_list();
             }

@@ -122,12 +122,41 @@ pub(crate) struct Surface {
     menu: RefCell<Option<Menu>>,
     /// The screen the frame rate was last set for.
     screen: Cell<isize>,
+    /// Frames that did not reach the screen, in a row, and whether another is already asked for.
+    lost: Cell<u32>,
+    asking: Cell<bool>,
+}
+
+/// Asks a see-through view for its picture again, `wait` milliseconds from now.
+pub(crate) fn repaint_later(id: u32, wait: i64) {
+    let mut task = Repaint::new(id);
+    post_delayed_task(ThreadId::UI, Some(&mut task), wait);
+}
+
+// The task repaint_later posts.
+wrap_task! {
+    struct Repaint {
+        id: u32,
+    }
+
+    impl Task {
+        fn execute(&self) {
+            let Some(view) = view::state(self.id) else { return };
+            if let Some(surface) = &view.surface {
+                surface.asking.set(false);
+            }
+            if let Some(host) = view.host() {
+                host.invalidate(PaintElementType::VIEW);
+            }
+        }
+    }
 }
 
 impl Surface {
     /// Chromium drew the page (or its drop-down list) on the graphics card, where the picture stays.
-    /// This is the way on any PC with a usable graphics card.
-    pub fn paint_shared(&self, window: HWND, popup: bool, info: &AcceleratedPaintInfo) {
+    /// This is the way on any PC with a usable graphics card. Gives back how long to wait before
+    /// asking for the frame again, when it did not reach the screen.
+    pub fn paint_shared(&self, window: HWND, popup: bool, info: &AcceleratedPaintInfo) -> Option<i64> {
         let handle = HANDLE(info.shared_texture_handle);
         let seen = &info.extra.visible_rect;
         let part = if seen.width > 0 && seen.height > 0 { (seen.x, seen.y, seen.width, seen.height) } else { (0, 0, i32::MAX, i32::MAX) };
@@ -135,23 +164,40 @@ impl Surface {
             if let Some((pixels, width, height)) = picture::read_shared(handle, part) {
                 self.paint_list(window, &pixels, width, height);
             }
-            return;
+            return None;
         }
-        picture::show_shared(&mut self.picture.borrow_mut(), window, handle, part);
+        picture::show_shared(&mut self.picture.borrow_mut(), window, handle, part)
     }
 
     /// Chromium drew it in memory instead, which it does when it cannot use the graphics card.
-    pub fn paint(&self, window: HWND, popup: bool, buffer: *const u8, width: i32, height: i32) {
+    pub fn paint(&self, window: HWND, popup: bool, buffer: *const u8, width: i32, height: i32) -> Option<i64> {
         if buffer.is_null() || width <= 0 || height <= 0 {
-            return;
+            return None;
         }
         // The whole page, BGRA and premultiplied.
         let source = unsafe { std::slice::from_raw_parts(buffer.cast::<u32>(), width as usize * height as usize) };
         if popup {
             self.paint_list(window, source, width, height);
-        } else {
-            picture::show_pixels(&mut self.picture.borrow_mut(), window, source, width, height);
+            return None;
         }
+        picture::show_pixels(&mut self.picture.borrow_mut(), window, source, width, height)
+    }
+
+    /// A frame that did not reach the screen is asked for again. Chromium sends one only when the page
+    /// changes, so a page that stays still would otherwise keep an older picture for good (the sidebar
+    /// stayed as it looked before it had your settings).
+    fn after_paint(&self, id: u32, wait: Option<i64>) {
+        let Some(wait) = wait else {
+            self.lost.set(0);
+            return;
+        };
+        if self.asking.replace(true) {
+            return;
+        }
+        let lost = self.lost.get();
+        self.lost.set(lost.saturating_add(1));
+        // Ever less often while it keeps failing, but never given up.
+        repaint_later(id, (wait << lost.min(6)).min(2000));
     }
 
     /// Frames at the rate of the screen the view is on (180 for a 180 Hz screen), so that scrolling
@@ -783,7 +829,11 @@ wrap_render_handler! {
         ) {
             if let (Some(view), Some(info)) = (view::state(self.id), info) {
                 if let Some(surface) = &view.surface {
-                    surface.paint_shared(view.window, type_ == PaintElementType::POPUP, info);
+                    let popup = type_ == PaintElementType::POPUP;
+                    let wait = surface.paint_shared(view.window, popup, info);
+                    if !popup {
+                        surface.after_paint(self.id, wait);
+                    }
                 }
             }
         }
@@ -799,7 +849,11 @@ wrap_render_handler! {
         ) {
             if let Some(view) = view::state(self.id) {
                 if let Some(surface) = &view.surface {
-                    surface.paint(view.window, type_ == PaintElementType::POPUP, buffer, width, height);
+                    let popup = type_ == PaintElementType::POPUP;
+                    let wait = surface.paint(view.window, popup, buffer, width, height);
+                    if !popup {
+                        surface.after_paint(self.id, wait);
+                    }
                 }
             }
         }
