@@ -105,6 +105,7 @@ mod mainbrowser;
 mod mind;
 mod multiwindow;
 mod protect;
+mod splash;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -775,6 +776,7 @@ fn rect(x: f64, y: f64, w: f64, h: f64) -> Rect {
 fn message_box(text: &str) {
     use windows::core::HSTRING;
     use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONINFORMATION, MB_OK, MB_SETFOREGROUND, MB_TOPMOST};
+    splash::close();
     unsafe {
         MessageBoxW(None, &HSTRING::from(text), &HSTRING::from("Thoren Browser"), MB_OK | MB_ICONINFORMATION | MB_TOPMOST | MB_SETFOREGROUND);
     }
@@ -5011,6 +5013,31 @@ impl App {
     }
 }
 
+/// The splash window's colours: those of whoever browsed here last.
+fn splash_look() -> splash::Look {
+    let root = store::root_dir();
+    let last = profiles::People::load(&root).last;
+    let settings = store::Settings::load_from(&profiles::folder(&root, &last).join("browser.json"));
+    splash::Look {
+        back: pages::theme_bg(settings.s("theme")),
+        accent: splash::colour(settings.s("accent")).unwrap_or((0x3d, 0x7b, 0xff)),
+        animations: settings.b("animations"),
+    }
+}
+
+/// Loads the page engine (libcef.dll) from beside this program, by its full path. It is not loaded
+/// along with this program's own library (build.rs), so that the splash window is up first.
+fn load_engine() {
+    use windows::core::HSTRING;
+    use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
+    let engine = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("libcef.dll")));
+    let loaded = engine.is_some_and(|p| unsafe { LoadLibraryExW(&HSTRING::from(p.as_path()), None, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS).is_ok() });
+    if !loaded {
+        message_box("Thoren Browser's page engine is missing or damaged.\n\nInstall Thoren Browser again.");
+        std::process::exit(1);
+    }
+}
+
 /// Waits for the program that is stopping (the engine died, and a new Thoren starts in its place).
 fn wait_for_exit(pid: u32) {
     use windows::Win32::Foundation::CloseHandle;
@@ -5038,11 +5065,22 @@ pub unsafe extern "C" fn RunWinMain(_instance: *mut std::ffi::c_void, _command_l
 
 /// The whole program.
 pub fn run() {
-    // Chromium runs pages and graphics in helper processes: this same program, which goes no further.
+    // Chromium runs pages and graphics in helper processes: this same program, started with --type.
+    let helper = std::env::args_os().any(|a| a.to_string_lossy().starts_with("--type="));
+    if !helper {
+        // Before any window, so that no hook can put its own code into this program.
+        thoren_core::hardening::apply_browser();
+        // A click shows Thoren at once, while the engine loads (splash.rs). Not when a window is
+        // open already: then this start only hands over to it.
+        if !switch("--uninstall") && !windows_host::any_open() && !windows_host::lobby_open() {
+            splash::show(splash_look());
+        }
+    }
+    load_engine();
+    // The helpers go no further.
     if let Some(code) = thoren_engine::run_helper_process() {
         std::process::exit(code);
     }
-    thoren_core::hardening::apply_browser();
     if let Some(pid) = std::env::args().find_map(|a| a.strip_prefix("--after=").and_then(|p| p.parse::<u32>().ok())) {
         wait_for_exit(pid);
     }
@@ -5257,6 +5295,8 @@ pub fn run() {
     windows.show(opened);
     windows.open_saved(&event_loop, saved);
     windows.settle(&event_loop);
+    // The browser's own window is up: the splash behind it goes.
+    splash::close();
     if let Some(old) = replaced {
         // Once this window has had a moment to draw, so that there is no gap between the two.
         std::thread::spawn(move || {

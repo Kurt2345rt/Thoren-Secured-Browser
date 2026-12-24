@@ -91,6 +91,11 @@ END
     std::fs::write(out.join("shields-scripts.json.gz"), packed.finish().unwrap()).unwrap();
     println!("cargo:rerun-if-changed={}", scripts.display());
 
+    // The page engine is loaded when it is first used, not with this library, so that the window a
+    // click shows comes before Windows has checked the engine file (splash.rs).
+    println!("cargo:rustc-link-arg-cdylib=/DELAYLOAD:libcef.dll");
+    println!("cargo:rustc-link-arg-cdylib=delayimp.lib");
+
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=../../assets/thoren.ico");
 }

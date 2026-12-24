@@ -64,6 +64,16 @@ Windows which window is in front and which programs are running.
   for a see-through window to try by hand.
 - `crates\thoren-browser`: Thoren itself.
 
+## Starting
+
+A click puts Thoren's splash window up at once (`splash.rs`), then the engine loads. Windows
+Defender checks `libcef.dll` (about 300 MB, not code-signed) before it lets it load. The first
+time, and again after Defender forgets its answer, that takes about 6 seconds (measured
+2026-12-24); otherwise it costs nothing, and the browser window is up in about 0.2 seconds. So the
+engine is delay-loaded (`build.rs`, `/DELAYLOAD:libcef.dll`) and loaded by its full path only
+after the splash (`load_engine` in `lib.rs`). Nothing may call into CEF before that. Don't add a
+Defender exclusion to get round the check.
+
 ## Windows
 
 All the windows of a profile are one program, sharing the engine, the profile, the settings, the

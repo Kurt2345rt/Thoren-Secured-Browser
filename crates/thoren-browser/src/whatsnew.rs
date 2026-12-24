@@ -2,6 +2,7 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "Fixed: clicking Thoren could show nothing for several seconds, often after an update. Its window now comes up right away while it loads.",
     "Fixed: with a see-through theme, the sidebar could start as a plain strip without its apps.",
     "Thoren Shields uses Brave's and uBlock Origin's block lists: fewer ads and trackers, and a warning before malware sites.",
     "YouTube without ads now starts much sooner.",
@@ -22,7 +23,7 @@ pub const NOTES: &[&str] = &[
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "3.0.0.3";
+pub const FOR: &str = "3.0.0.4";
 
 #[cfg(test)]
 mod tests {

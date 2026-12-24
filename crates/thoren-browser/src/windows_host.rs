@@ -96,12 +96,21 @@ pub fn answered() {
 pub fn unanswered() -> Vec<String> {
     std::mem::take(&mut *ASKED.lock().unwrap()).concat()
 }
+fn lobby_mark() -> HSTRING {
+    HSTRING::from(format!("Local\\{}.Lobby", crate::identity::LOCKS))
+}
+
+/// Whether the lobby window is open.
+pub fn lobby_open() -> bool {
+    held(&lobby_mark())
+}
+
 /// Held by the lobby window, so that there is only one.
 pub struct Lobby(Option<HANDLE>);
 
 impl Lobby {
     pub fn alone() -> Option<Lobby> {
-        let (handle, new) = hold(&HSTRING::from(format!("Local\\{}.Lobby", crate::identity::LOCKS)));
+        let (handle, new) = hold(&lobby_mark());
         new.then_some(Lobby(handle))
     }
 }

@@ -440,6 +440,7 @@ pub fn run(screen: Screen) {
     };
     window.set_visible(true);
     window.set_maximized(true);
+    crate::splash::hand_over(crate::hwnd_of(&window));
 
     let mut screen = screen;
     let mut session = Session::default();
