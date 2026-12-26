@@ -1046,7 +1046,8 @@ window.showSafety = (o) => {
       : 'Checked by Thoren on this PC. The address was not sent anywhere.' + (o.deep === 'ready' ? ' A deep scan visits the site to fetch its code.' : '')) + '</div>';
   // After a deep scan, start at the top, where a new verdict shows.
   $('safety').scrollTop = 0;
-  requestAnimationFrame(() => post({ cmd: 'safety-height', h: Math.ceil($('sfin').getBoundingClientRect().height) + 2 }));
+  // offsetHeight, not the drawn box: the card is still popping in at a smaller size.
+  requestAnimationFrame(() => post({ cmd: 'safety-height', h: $('sfin').offsetHeight + 3 }));
 };
 // Shown before developer tools open, where scammers ask people to paste code.
 let devTimer = 0;
