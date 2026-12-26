@@ -30,6 +30,11 @@ pub enum Screen {
 /// Everything the profile screen itself can ask for.
 pub(crate) const PAGE_CMDS: &[&str] = &["ask", "close", "code-kept", "continue", "delete", "drag", "finish", "hello", "history", "minimize", "new-password", "pick", "ready", "recover", "save", "time", "unlock"];
 
+/// A link or a file this start was asked to open.
+fn asked_for(argument: &str) -> bool {
+    store::is_web_url(argument) || std::path::Path::new(argument).is_absolute() && std::path::Path::new(argument).is_file()
+}
+
 /// A value given after a switch, such as the profile after "--profile".
 pub(crate) fn after(name: &str) -> Option<String> {
     std::env::args().skip(1).take_while(|a| a != "--").skip_while(|a| a != name).nth(1)
@@ -53,7 +58,7 @@ pub fn choose() -> bool {
         profiles::use_profile(&id);
     } else {
         // Started with something to do: that is not the moment to ask who.
-        let busy = crate::switch("--new-window") || crate::switch("--private-window") || crate::switch("--tor-window") || std::env::args().skip(1).any(|a| store::is_web_url(&a));
+        let busy = crate::switch("--new-window") || crate::switch("--private-window") || crate::switch("--tor-window") || std::env::args().skip(1).any(|a| asked_for(&a));
         let new_here = !people.welcomed && !root.join("browser.json").exists() && !root.join("history.log").exists();
         if !busy && new_here {
             run(Screen::Welcome);
@@ -94,7 +99,7 @@ pub fn choose() -> bool {
 /// Starts the browser for a profile, passing on what this start was given. `instead_of` is the
 /// window it takes the place of.
 fn start_browser(id: &str, instead_of: Option<usize>) -> bool {
-    start_with(id, instead_of, std::env::args().skip(1).filter(|a| store::is_web_url(a)).collect())
+    start_with(id, instead_of, std::env::args().skip(1).filter(|a| asked_for(a)).collect())
 }
 
 fn start_with(id: &str, instead_of: Option<usize>, passed: Vec<String>) -> bool {
@@ -476,7 +481,7 @@ pub fn run(screen: Screen) {
                     }
                     _ => {
                         let from = after("--from").and_then(|w| w.parse().ok());
-                        let passed = std::env::args().skip(1).filter(|a| store::is_web_url(a)).collect();
+                        let passed = std::env::args().skip(1).filter(|a| asked_for(a)).collect();
                         let (done, said) = command(&body, &mut screen, &mut session, from, passed);
                         if done {
                             *flow = ControlFlow::Exit;

@@ -360,9 +360,10 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 .slider { display: block; padding: 12px 14px 15px; }
 .slider .lab { display: flex; justify-content: space-between; margin-bottom: 11px; font-size: 13px; font-weight: 500; }
 .slider output { color: var(--sub); font-variant-numeric: tabular-nums; }
-.group .snap { padding-top: 16px; padding-left: 14px; padding-right: 20px; }
+.group .snap { padding: 16px 22px 34px; }
+.group .snap .ticks { left: 31px; right: 31px; top: 36px; }
 .cards2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-.lcard { display: block; min-width: 0; padding: 6px 6px 9px; border-radius: 13px; border: 1px solid var(--line-soft); background: color-mix(in srgb, var(--raised) 60%, transparent); text-align: left; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
+.lcard { display: block; min-width: 0; padding: 6px 6px 9px; border-radius: 13px; border: 1px solid transparent; background: color-mix(in srgb, var(--raised) 60%, transparent); text-align: left; cursor: pointer; transition: border-color .2s, box-shadow .2s, transform .2s; }
 .lcard:hover { transform: translateY(-2px); }
 .lcard .lay { display: block; height: 92px; border-radius: 8px; }
 .lcard b { display: block; margin: 8px 4px 0; font-size: 12.5px; font-weight: 600; }
@@ -370,7 +371,7 @@ body.dropping #add .ic { border: 2px dashed var(--accent); background: var(--acc
 .lcard.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .themes3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 10px; }
 .tc { display: block; min-width: 0; padding: 0; border-radius: 11px; text-align: center; cursor: pointer; }
-.tc .mock { position: relative; display: block; aspect-ratio: 16 / 11; overflow: hidden; border-radius: 11px; border: 1px solid var(--line); background: var(--b); transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
+.tc .mock { position: relative; display: block; aspect-ratio: 16 / 11; overflow: hidden; border-radius: 11px; border: 1px solid transparent; background: var(--b); transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
 .tc:hover .mock { transform: translateY(-2px); }
 .tc .mock i { position: absolute; display: block; }
 .mock .m-tab { left: 9%; top: 9%; width: 36%; height: 13%; border-radius: 5px 5px 0 0; background: var(--p); }

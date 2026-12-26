@@ -105,7 +105,7 @@ pub fn serve(req: &Request<Vec<u8>>, assets: &Assets) -> Response<Cow<'static, [
         ("history", "api/history") => respond(200, "application/json", Cow::Owned(crate::history::json_newest_first().into_bytes())),
         ("newtab", "api/widgets") => respond(200, "application/json", Cow::Owned(assets.widgets.read().unwrap().clone().into_bytes())),
         // The moving scenes: the new tab page shows them, and Settings shows the same ones small.
-        ("newtab" | "settings", "fluid.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(FLUID_JS.as_bytes())),
+        (_, "fluid.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(FLUID_JS.as_bytes())),
         ("newtab" | "settings", "layouts.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(LAYOUTS_JS.as_bytes())),
         ("settings", "layouteditor.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(LAYOUT_EDITOR_JS.as_bytes())),
         ("newtab" | "settings", "scenes.js") => respond(200, "text/javascript; charset=utf-8", Cow::Borrowed(SCENES_JS.as_bytes())),

@@ -2,6 +2,12 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "Open files with Thoren: drag them onto it, or pick Thoren under Open with. The new video player has speed, picture, subtitle, repeat and playlist controls, and volume up to 200%.",
+    "Right-click Thoren on the taskbar for New window, private and Tor windows, and your recent pages and files.",
+    "Small tabs show playing, muted and camera badges. The toolbar and sidebar no longer zoom with the page.",
+    "Smoother switches, choices and sliders, and a cleaner look for cards and buttons.",
+    "Fixed: with High contrast on, the open tab's edge was cut off and search bars drew a square box.",
+    "Fixed: the tab underline after changing fonts, the frame rate slider and the sidebar switches.",
     "Fixed: the Link Check card showed a scroll bar although there was room for all of it.",
     "Fixed: clicking Thoren could show nothing for several seconds, often after an update. Its window now comes up right away while it loads.",
     "Fixed: with a see-through theme, the sidebar could start as a plain strip without its apps.",
@@ -24,7 +30,7 @@ pub const NOTES: &[&str] = &[
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "3.0.0.5";
+pub const FOR: &str = "3.0.0.6";
 
 #[cfg(test)]
 mod tests {

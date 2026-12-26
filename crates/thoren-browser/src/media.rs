@@ -214,9 +214,48 @@ pub fn viewer_path(url: &str) -> Option<PathBuf> {
     (kind_of(&path).is_some() || path.is_file() && view_of(&path) != View::Engine).then_some(path)
 }
 
+/// Files named on a command line: what Windows passes when a file is opened with Thoren.
+pub fn files_in<'a>(arguments: impl Iterator<Item = &'a String>) -> Vec<PathBuf> {
+    arguments.filter(|a| !a.starts_with('-')).map(PathBuf::from).filter(|p| p.is_absolute() && p.is_file()).collect()
+}
+
+/// How many opened files the taskbar menu remembers.
+const RECENT_FILES: usize = 8;
+
+fn recent_list() -> PathBuf {
+    crate::store::browser_dir().join("recent-files.json")
+}
+
+/// The files opened lately that are still there, newest first.
+pub fn recent_files() -> Vec<PathBuf> {
+    let text = std::fs::read_to_string(recent_list()).unwrap_or_default();
+    serde_json::from_str::<Vec<String>>(&text).unwrap_or_default().into_iter().map(PathBuf::from).filter(|p| p.is_file()).take(RECENT_FILES).collect()
+}
+
+fn remember_files(paths: &[PathBuf]) {
+    let mut list = recent_files();
+    for path in paths.iter().rev().filter(|p| p.is_file()) {
+        list.retain(|p| p != path);
+        list.insert(0, path.clone());
+    }
+    list.truncate(RECENT_FILES);
+    let names: Vec<String> = list.iter().filter_map(|p| p.to_str().map(String::from)).collect();
+    let _ = std::fs::write(recent_list(), serde_json::to_string(&names).unwrap_or_default());
+    crate::jumplist::refresh_later();
+}
+
+/// With the history, when it is cleared.
+pub fn forget_files() {
+    let _ = std::fs::remove_file(recent_list());
+}
+
 impl App {
     /// Shows files in the tab that asked. Several make a playlist.
     pub(crate) fn open_media(&mut self, tab: u32, paths: Vec<PathBuf>) {
+        let private = self.tab_index(tab).is_some_and(|i| self.tabs[i].private);
+        if !private && !crate::tor::is_window() && !crate::family::window_is_kid() {
+            remember_files(&paths);
+        }
         if let Some(first) = paths.first().filter(|p| p.is_file() && view_of(p) == View::Engine) {
             if let Ok(url) = url::Url::from_file_path(first) {
                 self.load_in(tab, url.as_str());

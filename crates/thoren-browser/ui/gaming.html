@@ -232,7 +232,7 @@ body.app #grip { display: block; }
 /* Switches slide with the pointer when dragged */
 .sw.sw.drag i { transition: none; background: color-mix(in srgb, var(--gx2) calc(var(--p, 0) * 100%), var(--hover)); box-shadow: none; }
 .sw.sw.drag i::after { transition: none; transform: translateX(calc(var(--p, 0) * 14px)); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--muted)); }
-.sw i::after { transition: transform .26s cubic-bezier(.3, 1.35, .5, 1), background var(--dur); }
+.sw i::after { transition: transform .2s var(--ease), background var(--dur); }
 svg.graph { display: block; width: 100%; height: 28px; margin: 8px 0 2px; fill: none; stroke-width: 1.5; }
 svg.graph .area { stroke: none; fill: url(#fade); }
 svg.graph .line { stroke: var(--gx2); vector-effect: non-scaling-stroke; }
@@ -1343,5 +1343,7 @@ document.documentElement.addEventListener('mouseenter', () => { clearTimeout(tuc
 document.documentElement.addEventListener('mouseleave', () => { clearTimeout(tuckTimer); tuckTimer = setTimeout(() => post({ cmd: 'peek', on: false }), 450); });
 post({ cmd: 'ready' });
 </script>
+<script src="/fluid.js"></script>
 <script src="/switches.js"></script>
+<script>ThorenSwitches('.sw');</script>
 </body></html>

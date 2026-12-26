@@ -148,6 +148,10 @@ thread_local! {
 }
 
 static NEXT: AtomicU32 = AtomicU32::new(1);
+
+/// Added to views without zoom keys: swallows the wheel with Ctrl held (also what a touchpad pinch
+/// sends) and pinching on a touch screen.
+const NO_ZOOM: &str = "(() => { const stop = (e) => { if (e.ctrlKey) e.preventDefault(); }; addEventListener('wheel', stop, { passive: false, capture: true }); addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false, capture: true }); })();";
 /// Browsers the engine still has open, ours and pop-ups.
 pub(crate) static LIVE: AtomicUsize = AtomicUsize::new(0);
 
@@ -567,7 +571,12 @@ impl<'a> WebViewBuilder<'a> {
         self.make(window, true)
     }
 
-    fn make<W: HasWindowHandle>(self, parent: &W, child: bool) -> Result<WebView> {
+    fn make<W: HasWindowHandle>(mut self, parent: &W, child: bool) -> Result<WebView> {
+        // A view without zoom keys is part of the browser itself (toolbar, sidebar, menus): Ctrl with
+        // the wheel, and pinching, must not resize it either.
+        if !self.zoom_keys {
+            self.scripts.push((NO_ZOOM.to_string(), false));
+        }
         if !runtime::running() {
             return Err(Error::NotStarted);
         }

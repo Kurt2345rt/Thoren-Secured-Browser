@@ -199,7 +199,17 @@ fn register_browser(exe: &Path) -> std::io::Result<()> {
         set(format!(r"{about}\URLAssociations"), scheme, PAGE_KEY.rsplit('\\').next().unwrap_or_default())?;
     }
     set(format!(r"{about}\StartMenu"), "StartMenuInternet", APPS_VALUE)?;
-    set(APPS_KEY.into(), APPS_VALUE, &about)
+    set(APPS_KEY.into(), APPS_VALUE, &about)?;
+    // Thoren as one of the apps that open these files.
+    let file_id = FILE_KEY.rsplit('\\').next().unwrap_or_default();
+    set(FILE_KEY.into(), "", &format!("{NAME} file"))?;
+    set(format!(r"{FILE_KEY}\DefaultIcon"), "", &icon)?;
+    set(format!(r"{FILE_KEY}\shell\open\command"), "", &format!("\"{exe}\" -- \"%1\""))?;
+    for ext in FILE_TYPES {
+        set(format!(r"{about}\FileAssociations"), ext, file_id)?;
+        set(format!(r"Software\Classes\{ext}\OpenWithProgids"), file_id, "")?;
+    }
+    Ok(())
 }
 
 /// The entry in Windows Settings, Apps. Its Uninstall button opens the uninstall wizard.

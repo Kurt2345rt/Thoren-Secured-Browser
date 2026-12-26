@@ -93,7 +93,7 @@ function render() {
     const tab = r.kind === 'tab';
     return '<div class="r" data-id="' + (tab ? r.id : '') + '">' + picture(r) + '<span class="t"><b>' + esc(r.title) + (r.asleep ? '<em class="tag">Asleep</em>' : '') + (r.private ? '<em class="tag">Private</em>' : '') + '</b><span>' + esc(r.site) + '</span></span>' +
       '<span class="n">' + (r.cpu >= 0.05 ? r.cpu.toFixed(1) + '%' : '-') + '</span><span class="m">' + mem(r.memory) + '<span class="bar"><i style="width:' + Math.round(100 * (r.memory || 0) / most) + '%"></i></span></span>' +
-      '<span class="x">' + (tab ? '<button class="btn" data-end>End</button>' : '') + '</span></div>';
+      '<span class="x">' + (tab ? '<button class="btn danger" data-end>End</button>' : '') + '</span></div>';
   };
   const tabs = rows.filter((r) => r.kind === 'tab'), own = rows.filter((r) => r.kind !== 'tab');
   $('list').innerHTML = (tabs.length ? '<div class="sect">Tabs</div>' + tabs.map(row).join('') : '') + '<div class="sect">Browser</div>' + own.map(row).join('');

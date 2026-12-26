@@ -43,7 +43,7 @@ div.sw.sw.drag::after, button.sw.sw.drag::after { transition: none; transform: t
 .swc { position: relative; display: inline-block; flex: none; width: 32px; height: 18px; vertical-align: middle; touch-action: none; user-select: none; }
 .swc input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .swc i { position: absolute; inset: 0; border-radius: 9px; background: var(--hover); box-shadow: inset 0 0 0 1px var(--line); transition: background var(--dur); }
-.swc i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--sub); transition: transform .24s cubic-bezier(.3, 1.35, .5, 1), background var(--dur); }
+.swc i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--sub); transition: transform .2s var(--ease), background var(--dur); }
 .swc input:checked + i { background: var(--accent); box-shadow: none; }
 .swc input:checked + i::after { transform: translateX(14px); background: #fff; }
 .swc input:focus-visible + i { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -56,8 +56,8 @@ div.sw.sw.drag::after, button.sw.sw.drag::after { transition: none; transform: t
 .bggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 14px 12px; }
 .bgc { display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; color: var(--sub); font: inherit; font-size: 12px; text-align: left; white-space: nowrap; overflow: visible; cursor: pointer; }
 .bgc:hover { color: var(--text); }
-.bgc i { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; background: #0b0f1a center / cover no-repeat; box-shadow: 0 0 0 1px var(--line), 0 1px 3px #0003; transition: transform .22s cubic-bezier(.3, 1.3, .5, 1), box-shadow .2s; }
-.bgc:hover i { transform: translateY(-2px); box-shadow: 0 0 0 1px var(--muted), 0 10px 22px #0005; }
+.bgc i { position: relative; display: block; aspect-ratio: 16 / 9; border-radius: 10px; background: #0b0f1a center / cover no-repeat; box-shadow: 0 1px 3px #0003; transition: transform .18s var(--ease), box-shadow .18s; }
+.bgc:hover i { transform: translateY(-2px); box-shadow: 0 10px 22px #0005; }
 .bgc:focus-visible { outline: 0; }
 .bgc:focus-visible i { outline: 2px solid var(--text); outline-offset: 2px; }
 .bgc.on { color: var(--text); font-weight: 600; }
@@ -148,13 +148,43 @@ div.sw.sw.drag::after, button.sw.sw.drag::after { transition: none; transform: t
 /* Fluid highlights (fluid.js). */
 [data-glide] { position: relative; }
 [data-glide] > button { position: relative; z-index: 1; }
-.glide { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 8px; background: var(--raised); box-shadow: 0 1px 2px #0003, inset 0 0 0 1px var(--line-soft); pointer-events: none; transition: transform .36s cubic-bezier(.3, 1.25, .4, 1), width .36s cubic-bezier(.3, 1.25, .4, 1); }
+.glide { position: absolute; left: 0; top: 0; z-index: 0; border-radius: 8px; background: var(--raised); box-shadow: 0 1px 2px #0003, inset 0 0 0 1px var(--line-soft); pointer-events: none; }
 .glide.line { top: auto; bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); box-shadow: none; }
+/* Choice pickers: the accent pill slides to what is picked (fluid.js). */
+.seg, .seg3 { position: relative; }
+.seg > button, .seg3 > button { position: relative; z-index: 1; }
+/* Only the words change colour softly: a button's own fill must not fade out under the pill. */
+.seg:has(> .glide) > button, .seg3:has(> .glide) > button { transition: color .18s !important; }
+.seg > .glide.auto, .seg3 > .glide.auto { background: var(--accent); box-shadow: inset 0 1px 0 #ffffff38, 0 1px 2px #0005, 0 3px 10px color-mix(in srgb, var(--accent) 28%, transparent); }
+/* A choice not picked lights a little under the pointer, and every choice gives a little when pressed. */
+.seg:has(> .glide) > button:not(.on):hover, .seg3:has(> .glide) > button:not(.on):hover { color: var(--text); background: color-mix(in srgb, var(--text) 6%, transparent); }
+.seg > button:active, .seg3 > button:active { transform: scale(.97); }
+.seg:has(> .glide.auto) > button.on, .seg3:has(> .glide.auto) > button.on { background: transparent !important; border-color: transparent !important; }
+/* Plain buttons, on every screen: tinted by the theme's accent, edged with a hairline of it, and lit
+   along the edge where the pointer is (the same light the cards have). Main buttons stay solid, and
+   buttons inside a picker keep its sliding pill. */
+body :is(.btn, .nbtn, .btns button, button.wide):not(.primary, .main, .go, .on, .sure, .warn, .seg3 > button, .seg > button) {
+  position: relative; background: color-mix(in srgb, var(--accent) 7%, var(--raised)); border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text); font-weight: 600; letter-spacing: .01em; transition: background .18s, border-color .18s, transform .12s; }
+body :is(.btn, .nbtn, .btns button, button.wide):not(.primary, .main, .go, .on, .sure, .warn, .seg3 > button, .seg > button):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 13%, var(--raised)); border-color: color-mix(in srgb, var(--accent) 34%, transparent); filter: none; }
+body :is(.btn, .nbtn, .btns button, button.wide):not(.primary, .main, .go, .on, .sure, .warn, .seg3 > button, .seg > button)::after {
+  content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; box-sizing: border-box; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(90px circle at var(--mx, 50%) var(--my, 0%), var(--accent), transparent 70%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+body :is(.btn, .nbtn, .btns button, button.wide):hover:not(:disabled)::after { opacity: 1; }
+/* Buttons that remove things stay red. */
+body :is(.btn, .nbtn).danger:not(.sure) { color: #ff8793; background: color-mix(in srgb, #f0475a 7%, var(--raised)); border-color: color-mix(in srgb, #f0475a 30%, transparent); }
+body :is(.btn, .nbtn).danger:not(.sure):hover:not(:disabled) { color: #ff9aa5; background: color-mix(in srgb, #f0475a 14%, var(--raised)); border-color: color-mix(in srgb, #f0475a 55%, transparent); }
+/* A slider's filled part is set together with its knob (fluid.js), with no transition of its own. */
+@property --fill { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+input[type=range]::-webkit-slider-thumb { transition: transform .14s var(--ease), box-shadow .14s; }
+input[type=range]:active::-webkit-slider-thumb { transform: scale(1.22); box-shadow: 0 0 0 6px var(--accent-soft); }
 .lit { position: relative; }
-.lit::after { content: ''; position: absolute; inset: var(--lit-in, 0px); border-radius: inherit; padding: 1px; box-sizing: border-box; background: radial-gradient(130px circle at var(--mx, 50%) var(--my, 50%), color-mix(in srgb, var(--accent) 80%, var(--text)), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .25s; pointer-events: none; }
+.lit::after { content: ''; position: absolute; inset: var(--lit-in, 0px); border-radius: inherit; padding: 1px; box-sizing: border-box; background: radial-gradient(130px circle at var(--mx, 50%) var(--my, 50%), var(--accent), transparent 70%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; opacity: 0; transition: opacity .25s; pointer-events: none; }
 .lit:hover::after { opacity: 1; }
 input.fx { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 4px; margin: 0; border-radius: 2px; outline: 0; cursor: pointer; background: linear-gradient(to right, var(--accent) var(--fill, 0%), color-mix(in srgb, var(--text) 18%, transparent) var(--fill, 0%)); }
-input.fx::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px #0006; transition: transform .16s cubic-bezier(.3, 1.4, .5, 1); }
+input.fx::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 4px solid var(--accent); box-shadow: 0 1px 4px #0006; transition: transform .14s var(--ease); }
 input.fx:hover::-webkit-slider-thumb { transform: scale(1.1); }
 input.fx:active::-webkit-slider-thumb { transform: scale(1.2); }
 input.fx:focus-visible { box-shadow: 0 0 0 3px var(--accent-soft); }

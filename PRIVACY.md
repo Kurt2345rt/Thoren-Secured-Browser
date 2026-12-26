@@ -19,7 +19,7 @@ This is read on your PC and stays on your PC. It is not sent to us or to anyone 
 
 ## What is kept on your PC
 
-History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. AI chats are not saved after Thoren is closed, unless you turn on "Remember chats"; then they are kept on this PC until you delete them, and a chat used with a private tab in front is not saved. With "Remember chats" on, what you tell the basic AI about yourself (such as your name or what you like) is kept too, and "delete all" removes it. What you teach the AI is also kept on this PC. Notes you ask the AI to keep are saved on this PC until you delete them; timers and reminders last until Thoren closes.
+History, bookmarks, saved passwords (encrypted by Windows), sign-ins and cookies, the list of downloads, settings, and each profile's name and picture. The files you opened lately are listed too, and the video player remembers where you stopped in long videos. Right-clicking Thoren on the taskbar shows recent pages and files; private and Tor windows and kids profiles are left out, and clearing history empties it. AI chats are not saved after Thoren is closed, unless you turn on "Remember chats"; then they are kept on this PC until you delete them, and a chat used with a private tab in front is not saved. With "Remember chats" on, what you tell the basic AI about yourself (such as your name or what you like) is kept too, and "delete all" removes it. What you teach the AI is also kept on this PC. Notes you ask the AI to keep are saved on this PC until you delete them; timers and reminders last until Thoren closes.
 
 ## Downloads and files you open
 

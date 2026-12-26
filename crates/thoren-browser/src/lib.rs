@@ -106,6 +106,7 @@ mod mind;
 mod multiwindow;
 mod protect;
 mod splash;
+mod jumplist;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -795,6 +796,7 @@ fn on_this_pc(url: &str) -> bool {
 }
 
 fn uninstall_self() {
+    jumplist::remove();
     // The name the setup program gives it (thoren-browser-setup, common.rs).
     let wizard = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(identity::UNINSTALLER))).filter(|p| p.is_file());
     match wizard {
@@ -5240,9 +5242,13 @@ pub fn run() {
 
     // What opens: the links it was started for, or the windows and tabs of last time.
     let start: Vec<String> = std::env::args().skip(1).filter(|a| store::is_web_url(a) && !pages::is_internal(a)).collect();
+    // Files opened with Thoren from Explorer, and from the taskbar menu.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let files = if family::window_is_kid() { Vec::new() } else { media::files_in(args.iter()) };
+    let nothing_asked = start.is_empty() && files.is_empty();
     let crashed = first && !tor::is_window() && store::started_after_crash();
-    let crash_offer = crashed && start.is_empty() && !store::load_crash_session().is_empty();
-    let mut saved = if start.is_empty() && first && !private_window && startup == "continue" && !crash_offer { store::load_session() } else { Vec::new() };
+    let crash_offer = crashed && nothing_asked && !store::load_crash_session().is_empty();
+    let mut saved = if nothing_asked && first && !private_window && startup == "continue" && !crash_offer { store::load_session() } else { Vec::new() };
     // One window fills the screen as always; several go back where they were.
     let spot = match saved.first().and_then(|w| w.place) {
         Some(place) if saved.len() > 1 => multiwindow::Spot::Placed(place),
@@ -5267,9 +5273,14 @@ pub fn run() {
         app.forget_chosen_sites();
         app.restoring = true;
         app.crash_offer = u8::from(crash_offer);
-        if !start.is_empty() {
+        if !nothing_asked {
             for u in &start {
                 app.open_tab(u, false);
+            }
+            if !files.is_empty() {
+                app.open_tab(NEWTAB, false);
+                let tab = app.active;
+                app.open_media(tab, files);
             }
         } else if !saved.is_empty() {
             let own = saved.remove(0);
@@ -5297,6 +5308,7 @@ pub fn run() {
     windows.settle(&event_loop);
     // The browser's own window is up: the splash behind it goes.
     splash::close();
+    jumplist::refresh();
     if let Some(old) = replaced {
         // Once this window has had a moment to draw, so that there is no gap between the two.
         std::thread::spawn(move || {

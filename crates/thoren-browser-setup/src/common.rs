@@ -26,6 +26,11 @@ pub const NO_WINDOW: u32 = 0x0800_0000;
 // Recall honours its "do not save pictures of me".
 pub const PAGE_KEY: &str = if OFFICIAL { r"Software\Classes\ThorenBrowserHTML" } else { r"Software\Classes\ThorenStandaloneHTML" };
 pub const CLIENT_KEY: &str = if OFFICIAL { r"Software\Clients\StartMenuInternet\ThorenBrowser" } else { r"Software\Clients\StartMenuInternet\ThorenStandalone" };
+/// Files Thoren can open, listed under "Open with". The default app for each stays the user's own.
+pub const FILE_KEY: &str = if OFFICIAL { r"Software\Classes\ThorenBrowserFile" } else { r"Software\Classes\ThorenStandaloneFile" };
+pub const FILE_TYPES: &[&str] = &[
+    ".pdf", ".htm", ".html", ".svg", ".mp4", ".m4v", ".webm", ".mkv", ".mov", ".mp3", ".wav", ".ogg", ".opus", ".flac", ".m4a", ".aac", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif",
+];
 pub const APPS_KEY: &str = r"Software\RegisteredApplications";
 pub const APPS_VALUE: &str = if OFFICIAL { "ThorenBrowser" } else { "ThorenStandalone" };
 

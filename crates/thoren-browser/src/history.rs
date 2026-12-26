@@ -71,6 +71,7 @@ pub fn add(url: &str, title: &str) {
     let _ = std::fs::create_dir_all(store::browser_dir());
     let title: String = title.chars().filter(|c| !c.is_control()).take(200).collect();
     append(&file(), &Visit { time: now(), url: url.chars().take(2000).collect(), title });
+    crate::jumplist::refresh_later();
 }
 
 pub fn remove(url: &str, time: u64) {
@@ -81,6 +82,7 @@ pub fn remove(url: &str, time: u64) {
     let mut list = read(&path);
     list.retain(|v| !(v.url == url && v.time == time));
     write(&path, &list);
+    crate::jumplist::refresh();
 }
 
 /// Removes every visit to `site` and its sub-domains.
@@ -92,6 +94,7 @@ pub fn forget(site: &str) {
     let mut list = read(&path);
     list.retain(|v| !thoren_core::web::is_within(&crate::shields::host_of(&v.url), site));
     write(&path, &list);
+    crate::jumplist::refresh();
 }
 
 pub fn clear() {
@@ -99,6 +102,9 @@ pub fn clear() {
         return;
     }
     let _ = std::fs::remove_file(file());
+    crate::media::forget_files();
+    // The taskbar menu names recent pages too.
+    crate::jumplist::refresh();
 }
 
 /// Keeps the log from growing without end. Run once at start.

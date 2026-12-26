@@ -191,7 +191,14 @@ pub fn css(s: &Settings) -> String {
         out.push_str(&format!("html,body,button,input,select,textarea{{font-family:{f},'Segoe UI',sans-serif}}"));
     }
     if s.b("high_contrast") {
-        out.push_str(":focus-visible{outline:2px solid var(--accent)!important;outline-offset:1px}.tab.active{outline:1px solid var(--text)}");
+        // The tab's own border: a line drawn outside it was cut off by the tab strip. Open at the
+        // bottom, where the tab joins the toolbar, and closed on tabs that stand on their own.
+        out.push_str(":focus-visible{outline:2px solid var(--accent)!important;outline-offset:1px}html body .tab.active{border:1px solid var(--text);border-bottom:0;box-sizing:border-box}html body.column .tab.active,html body[data-tabs=floating] .tab.active{border-bottom:1px solid var(--text)}");
+        // A text box without its own edge, inside a rounded bar: the bar lights up, not a square
+        // inside it. A flat bar gets a line under the words.
+        out.push_str("#addr:focus-visible,#q:focus-visible,#hq:focus-visible,.aibar textarea:focus-visible{outline:0!important}\
+            html body #omni:has(#addr:focus-visible),html body :is(.searchbar .in,.box,form):has(> #q:focus-visible),html body .aibar:has(textarea:focus-visible),html body #hq:focus-visible{border-color:var(--accent)!important;box-shadow:0 0 0 2px var(--accent)!important}\
+            #find input:focus-visible,#note:focus-visible{outline:0!important;box-shadow:inset 0 -2px 0 var(--accent)!important}");
     }
     let (strip, bar) = heights_of(s);
     if (strip, bar) != (40.0, 44.0) {

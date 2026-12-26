@@ -421,8 +421,14 @@ wrap_load_handler! {
             let url = text_of(&frame.url());
             if url != "about:blank" {
                 // The engine remembers zoom per site: the program hears what this page got.
-                if let Some(level) = view.host().map(|h| h.zoom_level()) {
-                    zoomed(&view, level);
+                if let Some(host) = view.host() {
+                    let level = host.zoom_level();
+                    // A part of the browser itself zoomed before this was stopped goes back to size.
+                    if !view.zoom_keys && level.abs() > 1e-6 {
+                        host.set_zoom_level(0.0);
+                    } else {
+                        zoomed(&view, level);
+                    }
                 }
                 report(view, LoadResult { navigation: 0, url, error: None, http_status: http_status_code });
             }

@@ -70,9 +70,32 @@ body[data-xshow=always] .tab .x { opacity: 1; }
 .tab:hover .x, .tab.active .x { opacity: 1; }
 .tab .x:hover { background: var(--hover); color: var(--text); }
 .tab .x svg { width: 12px; height: 12px; stroke-width: 2.3; }
-.tab.pinned .title, .tab.pinned .x, .tab.pinned .mute { display: none; }
+.tab.pinned .title, .tab.pinned .x { display: none; }
 @container (max-width: 92px) { .tab .title { display: none; } .tab:not(.active) .x { display: none; } .tab .in { padding: 0 4px 0 9px; } }
-@container (max-width: 52px) { .tab .x { display: none; } .tab .in { padding: 0; justify-content: center; } .tab.muted .fav, .tab.audio .fav, .tab.capturing .fav { display: none; } }
+@container (max-width: 52px) { .tab .x { display: none; } .tab .in { padding: 0; justify-content: center; } }
+/* Small tabs (pinned, the folded column, very narrow): sound, mute and camera are a round badge on
+   the corner of the site's icon, which stays in view. */
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) :is(.mute, .rec) { position: absolute; z-index: 2; left: 50%; top: 50%; width: 14px; height: 14px; margin: 1px 0 0 3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--side, var(--bg)), 0 2px 5px #0007; }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .mute { background: var(--accent); color: var(--on-accent); }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned).muted .mute { background: var(--raised); color: var(--text); }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .mute:hover { background: var(--accent); color: var(--on-accent); transform: scale(1.18); }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned).muted .mute:hover { background: var(--hover); color: var(--text); }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .mute svg { width: 10px; height: 10px; stroke-width: 2.4; }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .mute .on { height: 8px; gap: 1.5px; }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .mute .on i { width: 2px; height: 8px; }
+/* The camera dot sits on the other corner, above. */
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .rec { margin-top: -16px; background: #e5443c; color: #fff; }
+:is(body:not(.column) .tab.pinned, body.column.small .tab, body.column.full .tab.pinned) .rec i { width: 5px; height: 5px; box-shadow: none; }
+@container (max-width: 52px) {
+  .tab :is(.mute, .rec) { position: absolute; z-index: 2; left: 50%; top: 50%; width: 14px; height: 14px; margin: 1px 0 0 3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 2px 5px #0007; }
+  .tab .mute { background: var(--accent); color: var(--on-accent); }
+  .tab.muted .mute { background: var(--raised); color: var(--text); }
+  .tab .mute svg { width: 10px; height: 10px; }
+  .tab .mute .on { height: 8px; gap: 1.5px; }
+  .tab .mute .on i { width: 2px; height: 8px; }
+  .tab .rec { margin-top: -16px; background: #e5443c; color: #fff; }
+  .tab .rec i { width: 5px; height: 5px; box-shadow: none; }
+}
 /* Centred on the tabs (34px at the bottom of the strip), not on the whole strip. */
 #newtab { align-self: flex-end; margin: 0 0 2px 2px; width: 30px; height: 30px; border-radius: 8px; flex: none; }
 #drag { flex: 1; min-width: 30px; }
@@ -244,7 +267,7 @@ body.column #collapse { display: inline-flex; align-self: flex-end; width: 28px;
 body.column #collapse svg { transition: transform var(--dur); }
 body.column.small #collapse { align-self: center; }
 body.column.small #collapse svg { transform: rotate(180deg); }
-body.column #tabs { flex-direction: column; align-items: stretch; flex: 0 1 auto; max-width: none; min-height: 0; padding: 0; overflow-y: auto; scrollbar-width: none; }
+body.column #tabs { flex-direction: column; align-items: stretch; flex: 0 1 auto; max-width: none; min-height: 0; padding: 0; overflow: hidden auto; overscroll-behavior: none; scrollbar-width: none; }
 body.column .tab, body.column .tab.pinned, body.column .tab.active:not(.pinned) { flex: none; width: auto; min-width: 0; height: 34px; border-radius: 9px; container-type: normal; }
 body.column .tab.pinned .title { display: block; }
 body.column .tab.pinned .in { padding: 0 6px 0 11px; justify-content: flex-start; }

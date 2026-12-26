@@ -78,8 +78,14 @@ fn uninstall(dir: &Path, keep_data: bool, progress: &dyn Fn(usize)) -> Vec<Strin
     }
 
     progress(4);
-    for path in [PAGE_KEY, CLIENT_KEY] {
+    for path in [PAGE_KEY, CLIENT_KEY, FILE_KEY] {
         let _ = root.delete_subkey_all(key(path));
+    }
+    for ext in FILE_TYPES {
+        let open_with = key(&format!(r"Software\Classes\{ext}\OpenWithProgids"));
+        if let Ok(list) = root.open_subkey_with_flags(open_with, winreg::enums::KEY_SET_VALUE) {
+            let _ = list.delete_value(FILE_KEY.rsplit('\\').next().unwrap_or_default());
+        }
     }
     if let Ok(apps) = root.open_subkey_with_flags(key(APPS_KEY), winreg::enums::KEY_SET_VALUE) {
         let _ = apps.delete_value(APPS_VALUE);

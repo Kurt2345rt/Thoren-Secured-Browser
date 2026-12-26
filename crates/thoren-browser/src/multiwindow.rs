@@ -176,6 +176,9 @@ pub(crate) struct Windows {
     frames: Frames,
     /// When the newest frame not yet stepped for was shown.
     frame_due: Option<Instant>,
+    /// Files dropped on a window in this turn of the loop, and on which one. Drops on the screens
+    /// drawn off screen (see-through ones) reach the window itself.
+    dropped: Vec<(u32, std::path::PathBuf)>,
 }
 
 /// While something slides it is stepped once for every frame the screen shows. Stepping by the
@@ -276,6 +279,7 @@ impl Windows {
             last_pace: now,
             frames,
             frame_due: None,
+            dropped: Vec::new(),
         }
     }
 
@@ -627,10 +631,30 @@ impl Windows {
         let has = |name: &str| arguments.iter().any(|a| a == name);
         let private = has("--private-window") && !family::window_is_kid();
         let links: Vec<String> = arguments.iter().skip(1).filter(|a| store::is_web_url(a) && !pages::is_internal(a)).cloned().collect();
+        let files = if family::window_is_kid() { Vec::new() } else { crate::media::files_in(arguments.iter().skip(1)) };
         let normal = self.recent.iter().filter_map(|id| self.index(*id)).find(|i| !self.apps[*i].private_window || tor::is_window());
         match normal {
+            Some(i) if !private && !files.is_empty() && !has("--new-window") => {
+                let app = &mut self.apps[i];
+                app.open_links(&links);
+                app.open_tab(NEWTAB, false);
+                let tab = app.active;
+                app.open_media(tab, files);
+                app.window.set_minimized(false);
+                crate::tearoff::raise(hwnd_of(&app.window));
+            }
             Some(i) if !private && !links.is_empty() && !has("--new-window") => self.apps[i].open_links(&links),
-            _ => self.open_new(target, None, private, &links),
+            _ => {
+                self.open_new(target, None, private, &links);
+                if !files.is_empty() {
+                    if let Some(i) = self.front() {
+                        let app = &mut self.apps[i];
+                        app.open_tab(NEWTAB, private);
+                        let tab = app.active;
+                        app.open_media(tab, files);
+                    }
+                }
+            }
         }
     }
 
@@ -705,6 +729,8 @@ impl Windows {
                 crate::migrate::forget_old(&crate::store::browser_dir());
             }
         }
+        // The taskbar menu, as history stands now.
+        crate::jumplist::refresh_now();
         // The engine writes out what it keeps, then stops.
         thoren_engine::shutdown();
         if let Some(app) = self.apps.get_mut(front) {
@@ -714,7 +740,7 @@ impl Windows {
         // Thoren was opened again as it was closing: now it can be.
         let asked = windows_host::unanswered();
         if !asked.is_empty() {
-            let wanted = asked.iter().filter(|a| ["--private-window", "--new-window", "--tor-window"].contains(&a.as_str()) || (store::is_web_url(a) && !pages::is_internal(a)));
+            let wanted = asked.iter().filter(|a| ["--private-window", "--new-window", "--tor-window"].contains(&a.as_str()) || (store::is_web_url(a) && !pages::is_internal(a)) || std::path::Path::new(a.as_str()).is_file());
             if let Ok(exe) = std::env::current_exe() {
                 let _ = std::process::Command::new(exe).args(crate::profiles::args()).args(wanted).arg(format!("--after={}", std::process::id())).spawn();
             }
@@ -1008,6 +1034,7 @@ impl Windows {
                 }
             }
             WindowEvent::CloseRequested => app.ask_close(),
+            WindowEvent::DroppedFile(path) => self.dropped.push((id, path)),
             WindowEvent::CursorMoved { position, .. } => app.pointer_moved(position),
             WindowEvent::MouseInput { state, button, .. } => app.pointer_button(state, button),
             WindowEvent::Moved(_) => app.hide_link(),
@@ -1043,6 +1070,16 @@ impl Windows {
             }
             Event::UserEvent((_, Ev::Frame(at))) => self.frame_due = Some(at),
             Event::UserEvent((to, ev)) => self.deliver(target, to, ev),
+            // All the files of one drop have arrived: they open together, as a playlist.
+            Event::MainEventsCleared if !self.dropped.is_empty() => {
+                let dropped = std::mem::take(&mut self.dropped);
+                let id = dropped[0].0;
+                if let Some(i) = self.index(id).filter(|_| !family::window_is_kid()) {
+                    let app = &mut self.apps[i];
+                    let tab = app.active;
+                    app.open_media(tab, dropped.into_iter().map(|(_, p)| p).collect());
+                }
+            }
             Event::LoopDestroyed => thoren_engine::shutdown(),
             _ => {}
         }

@@ -4,19 +4,23 @@
 <style>
 html, body { background: #000; overflow: hidden; }
 body.text, body.other { background: var(--bg); }
-#stage { position: fixed; inset: 0 0 72px 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+#stage { position: fixed; inset: 0 0 76px 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
 body.full #stage { bottom: 0; }
 body.chromeless #bar { opacity: 0; pointer-events: none; transform: translateY(8px); }
+body.chromeless .pop, body.chromeless #list { opacity: 0; pointer-events: none; }
 body.chromeless { cursor: none; }
 #v, #img { max-width: 100%; max-height: 100%; outline: 0; background: #000; }
 #v { width: 100%; height: 100%; object-fit: contain; }
+#v::cue { background: #000b; color: #fff; font-family: "Segoe UI", sans-serif; }
 #img { display: none; transition: transform .12s ease-out; cursor: grab; user-select: none; -webkit-user-drag: none; }
 #img.grab { cursor: grabbing; transition: none; }
 body:not(.video) #v { display: none; }
 body.image #img { display: block; }
 body.audio #art { display: flex; }
 #art { display: none; flex-direction: column; align-items: center; gap: 18px; color: var(--sub); }
-#art svg { width: 96px; height: 96px; stroke-width: 1.2; color: var(--accent-2); }
+#art .disc { width: 168px; height: 168px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, #000 0 12%, var(--accent) 13% 24%, #15151b 25% 100%); box-shadow: 0 16px 50px #0009; animation: spin 6s linear infinite; animation-play-state: paused; }
+#art .disc::before { content: ''; position: absolute; width: 150px; height: 150px; border-radius: 50%; background: repeating-radial-gradient(circle, transparent 0 5px, #ffffff0a 6px 7px); }
+body.playing #art .disc { animation-play-state: running; }
 #art b { font-size: 18px; color: #e8ecf6; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---- words */
@@ -43,51 +47,83 @@ body.other #card { display: flex; }
 #cardbtns button:hover { background: #8882; }
 #cardbtns button.main { border-color: transparent; background: var(--grad); color: var(--on-accent); }
 
-#msg { position: fixed; inset: 0 0 72px 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--sub); padding: 30px; pointer-events: none; }
+#msg { position: fixed; inset: 0 0 76px 0; display: none; align-items: center; justify-content: center; text-align: center; color: var(--sub); padding: 30px; pointer-events: none; }
 #msg.on { display: flex; }
-#big { position: fixed; left: 50%; top: calc(50% - 36px); width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: #000a; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; }
+#big { position: fixed; left: 50%; top: calc(50% - 38px); width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: #000a; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; }
 #big svg { width: 34px; height: 34px; color: #fff; fill: #fff; stroke: none; }
-#big.pop { animation: bigpop .5s var(--ease); }
+#big.pop1 { animation: bigpop .5s var(--ease); }
 @keyframes bigpop { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.35); } }
 
 /* ---- controls */
-#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 72px; padding: 8px 16px 10px; background: linear-gradient(transparent, #000d 35%); display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; transition: opacity .25s, transform .25s; color: #e8ecf6; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; height: 76px; padding: 8px 16px 10px; background: linear-gradient(transparent, #000d 35%); display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; transition: opacity .25s, transform .25s; color: #e8ecf6; }
 body.text #bar, body.other #bar { background: var(--bg); border-top: 1px solid #8883; color: var(--text); height: 52px; }
-body.text #stage, body.other #stage { bottom: 52px; }
-body.full.text #stage, body.full.other #stage { bottom: 52px; }
-#seekrow { display: flex; align-items: center; gap: 10px; }
+body.text #stage, body.other #stage, body.full.text #stage, body.full.other #stage { bottom: 52px; }
+#seekrow { display: flex; align-items: center; gap: 10px; position: relative; }
 #time, #dur { font-size: 12px; opacity: .75; font-variant-numeric: tabular-nums; min-width: 42px; }
-#dur { text-align: right; }
-#seek { flex: 1; }
+#dur { text-align: right; cursor: pointer; }
+#seekwrap { flex: 1; position: relative; display: flex; align-items: center; }
+#seek { width: 100%; }
+#ab { position: absolute; top: 6px; height: 4px; background: #ffffff55; pointer-events: none; display: none; border-radius: 2px; }
+#tip { position: absolute; bottom: 20px; transform: translateX(-50%); padding: 3px 8px; border-radius: 6px; background: #000d; font-size: 11.5px; font-variant-numeric: tabular-nums; pointer-events: none; opacity: 0; transition: opacity .12s; }
+#seekwrap:hover #tip { opacity: 1; }
 input[type=range] { -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; margin: 0; }
-input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent-2) var(--p, 0%), #ffffff30 var(--p, 0%)); }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #0006; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--p, 0%), #ffffff38 var(--p, 0%) var(--b, 0%), #ffffff1f var(--b, 0%)); transition: height .12s; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px #0006; transition: transform .18s cubic-bezier(.3, 1.6, .5, 1); }
+input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.25); }
 #row { display: flex; align-items: center; gap: 2px; }
 #row .icon { width: 34px; height: 34px; color: inherit; border-radius: 8px; }
-#row .icon.on { color: var(--accent-2); }
+#row .icon.on, #row .chip.on { color: var(--accent-2); }
 #row #play { width: 40px; height: 36px; }
 #row #play svg { width: 22px; height: 22px; }
 #back svg, #ahead svg { width: 24px; height: 24px; }
 #row .icon text { font: 700 8px Segoe UI, sans-serif; fill: currentColor; stroke: none; }
 #row .sp { flex: 1; }
-#vol { width: 84px; }
-.chip { height: 28px; min-width: 36px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: inherit; background: #8883; margin-left: 4px; white-space: nowrap; }
+#vol { width: 96px; }
+.chip { height: 28px; min-width: 36px; padding: 0 10px; border-radius: 8px; font-size: 12px; font-weight: 600; color: inherit; background: #8883; margin-left: 4px; white-space: nowrap; transition: background .15s; }
 .chip:hover { background: #8885; }
 .chip.on { background: var(--accent-soft); color: var(--accent-2); }
-#name { font-size: 12px; opacity: .75; min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 8px; }
-#hint { position: fixed; top: 14px; right: 16px; padding: 7px 12px; border-radius: 9px; background: #000b; color: #fff; font-size: 12.5px; opacity: 0; transition: opacity .2s; pointer-events: none; }
-#hint.on { opacity: 1; }
+#name { font-size: 12px; opacity: .75; min-width: 0; max-width: 20vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0 8px; }
+#hint { position: fixed; top: 14px; right: 16px; padding: 7px 12px; border-radius: 9px; background: #000b; color: #fff; font-size: 12.5px; opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s; pointer-events: none; z-index: 8; }
+#hint.on { opacity: 1; transform: none; }
 #drop { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: #000c; color: #fff; font-size: 20px; z-index: 9; pointer-events: none; }
 #drop.on { display: flex; }
+
+/* ---- pop-ups over the bar, and the playlist */
+.pop, #list, #help { position: fixed; z-index: 7; background: color-mix(in srgb, var(--panel) 96%, #000); color: var(--text); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px #000b; opacity: 0; transform: translateY(8px) scale(.98); pointer-events: none; transition: opacity .18s, transform .22s cubic-bezier(.2, .9, .25, 1); }
+.pop.on, #list.on, #help.on { opacity: 1; transform: none; pointer-events: auto; }
+.pop { right: 16px; bottom: 84px; width: 272px; padding: 12px 14px; }
+.pop h4 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); }
+.pop label { display: grid; grid-template-columns: 78px 1fr 40px; align-items: center; gap: 8px; height: 30px; font-size: 12.5px; }
+.pop label output { text-align: right; font-size: 11.5px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.pop input[type=range] { width: 100%; }
+.pop input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(90deg, var(--accent) var(--p, 0%), var(--hover) var(--p, 0%)); }
+.pop .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.pop .btns button { flex: 1; height: 28px; padding: 0 8px; border-radius: 7px; background: var(--hover); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.pop .btns button.on { background: var(--accent); color: var(--on-accent); }
+#list { top: 12px; bottom: 84px; right: 16px; width: 300px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; padding: 8px; }
+#list h4 { margin: 6px 8px 8px; font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+#items { flex: 1; overflow-y: auto; scrollbar-width: thin; }
+#items button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 12.5px; }
+#items button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#items button i { flex: none; width: 18px; font-style: normal; color: var(--sub); font-size: 11px; font-variant-numeric: tabular-nums; }
+#items button:hover { background: var(--hover); }
+#items button.on { background: var(--accent-soft); color: var(--accent-2); font-weight: 600; }
+#help { left: 50%; top: 50%; width: 420px; max-width: calc(100vw - 24px); margin: -200px 0 0 -210px; padding: 18px 20px; }
+#help h4 { margin: 0 0 10px; font-size: 14px; }
+#help div { display: grid; grid-template-columns: auto 1fr; gap: 5px 14px; font-size: 12.5px; }
+#help kbd { font: 600 11.5px Consolas, monospace; background: var(--hover); border-radius: 5px; padding: 1px 6px; justify-self: start; }
+
 body:not(.video):not(.audio) .mediaonly, body:not(.video) .vonly, body:not(.image) .ionly, body:not(.text) .tonly, body:not(.video):not(.image) .picture, body.other #full { display: none !important; }
-@media (max-width: 620px) { #name, #vol, .picture { display: none !important; } }
+@media (max-width: 760px) { #name, #vol, #shot, #abbtn { display: none !important; } }
+@media (max-width: 560px) { .picture, #subs, #playlist { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { .pop, #list, #help, #art .disc { transition: none; animation: none; } }
 </style></head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="sharpen" color-interpolation-filters="sRGB"><feConvolveMatrix id="kern" order="3" preserveAlpha="true" kernelMatrix="0 0 0 0 1 0 0 0 0"/></filter></svg>
 <div id="stage">
   <video id="v" playsinline preload="auto"></video>
   <img id="img" alt="">
-  <div id="art"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="17.500" cy="16" r="2.500"/></svg><b id="artname"></b></div>
+  <div id="art"><div class="disc"></div><b id="artname"></b></div>
   <div id="text" class="wrap"><div class="page"><pre id="nums"></pre><pre id="code"></pre></div><div id="cut"></div></div>
   <div id="card">
     <svg id="sheet" viewBox="0 0 40 48" aria-hidden="true"><path d="M6 2h20l10 10v32a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M26 2v10h10" fill="none" stroke="currentColor" stroke-width="1.6"/><rect id="tagbox" x="8" y="28" width="24" height="11" rx="2" fill="#5b6472"/><text id="tag" x="20" y="36" text-anchor="middle" fill="#fff" font-size="7" font-weight="700" font-family="Segoe UI, sans-serif">FILE</text></svg>
@@ -101,8 +137,33 @@ body:not(.video):not(.audio) .mediaonly, body:not(.video) .vonly, body:not(.imag
 <div id="big"><svg viewBox="0 0 24 24" id="bigicon"><path d="M7 4l13 8-13 8z"/></svg></div>
 <div id="hint"></div>
 <div id="drop">Drop to open</div>
+
+<div class="pop" id="speedpop">
+  <h4>Speed</h4>
+  <label>Speed <input type="range" id="rate" min="0.25" max="3" step="0.05" value="1"><output id="rateout">1×</output></label>
+  <div class="btns" id="rates"><button data-r="0.5">0.5×</button><button data-r="1">1×</button><button data-r="1.25">1.25×</button><button data-r="1.5">1.5×</button><button data-r="2">2×</button></div>
+</div>
+<div class="pop" id="picpop">
+  <h4>Picture</h4>
+  <label>Clarity <input type="range" id="clarity" min="0" max="100" step="5" value="0"><output id="clarityout">Off</output></label>
+  <label class="vonly">Brightness <input type="range" id="bright" min="50" max="150" step="5" value="100"><output id="brightout">100%</output></label>
+  <label class="vonly">Contrast <input type="range" id="contrast" min="50" max="150" step="5" value="100"><output id="contrastout">100%</output></label>
+  <label class="vonly">Colour <input type="range" id="colour" min="0" max="200" step="5" value="100"><output id="colourout">100%</output></label>
+  <div class="btns vonly" id="fits"><button data-f="contain" class="on">Fit</button><button data-f="cover">Fill</button><button data-f="fill">Stretch</button></div>
+  <div class="btns vonly"><button id="turn">Turn</button><button id="mirror">Mirror</button><button id="picreset">Reset</button></div>
+</div>
+<div id="list"><h4><span id="listname">Playlist</span><button class="chip" id="shuffle">Shuffle</button></h4><div id="items"></div></div>
+<div id="help"><h4>Keys</h4><div>
+  <kbd>Space / K</kbd><span>Play or pause</span><kbd>← →</kbd><span>5 seconds back or on</span><kbd>J L</kbd><span>10 seconds</span>
+  <kbd>, .</kbd><span>One frame back or on (paused)</span><kbd>↑ ↓</kbd><span>Volume, up to 200%</span><kbd>M</kbd><span>Mute</span>
+  <kbd>[ ]</kbd><span>Slower or faster</span><kbd>B</kbd><span>Repeat a part: start, end, off</span><kbd>R</kbd><span>Repeat the file</span>
+  <kbd>S</kbd><span>Save this frame as a picture</span><kbd>V</kbd><span>Subtitles from a file</span><kbd>C</kbd><span>Clarity</span>
+  <kbd>F</kbd><span>Full screen</span><kbd>I</kbd><span>Picture in picture</span><kbd>N P</kbd><span>Next or previous file</span><kbd>0 to 9</kbd><span>Jump through the file</span>
+</div></div>
+<input type="file" id="subfile" accept=".srt,.vtt" hidden>
+
 <div id="bar">
-  <div id="seekrow" class="mediaonly"><span id="time">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"><span id="dur">0:00</span></div>
+  <div id="seekrow" class="mediaonly"><span id="time">0:00</span><div id="seekwrap"><input id="seek" type="range" min="0" max="1000" value="0" step="1" aria-label="Seek"><div id="ab"></div><div id="tip">0:00</div></div><span id="dur" title="Click to show the time left">0:00</span></div>
   <div id="row">
     <button class="icon" id="prev" title="Previous (P)" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5v14M19 5l-10 7 10 7z"/></svg></button>
     <button class="icon mediaonly" id="back" title="Back 10 seconds (J)" aria-label="Back 10 seconds"><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.600-5.900M5 3v4h4"/><text x="12" y="15" text-anchor="middle">10</text></svg></button>
@@ -110,18 +171,23 @@ body:not(.video):not(.audio) .mediaonly, body:not(.video) .vonly, body:not(.imag
     <button class="icon mediaonly" id="ahead" title="Forward 10 seconds (L)" aria-label="Forward 10 seconds"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.600-5.900M19 3v4h-4"/><text x="12" y="15" text-anchor="middle">10</text></svg></button>
     <button class="icon" id="next" title="Next (N)" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M18 5v14M5 5l10 7-10 7z"/></svg></button>
     <button class="icon mediaonly" id="mute" title="Mute (M)" aria-label="Mute"></button>
-    <input class="mediaonly" id="vol" type="range" min="0" max="100" value="100" aria-label="Volume">
+    <input class="mediaonly" id="vol" type="range" min="0" max="200" value="100" aria-label="Volume">
     <span id="name"></span>
     <span class="sp"></span>
     <button class="chip mediaonly" id="speed" title="Speed ( [ and ] )">1×</button>
     <button class="icon mediaonly" id="loop" title="Repeat (R)" aria-label="Repeat"><svg viewBox="0 0 24 24"><path d="M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4"/></svg></button>
+    <button class="chip mediaonly" id="abbtn" title="Repeat a part (B)">A–B</button>
+    <button class="chip vonly" id="subs" title="Subtitles from a file (V)">CC</button>
     <button class="chip ionly" id="zout" title="Smaller (-)">−</button><button class="chip ionly" id="fit" title="Fit to window (0)">Fit</button><button class="chip ionly" id="zin" title="Bigger (+)">+</button>
     <button class="icon ionly" id="rot" title="Turn (T)" aria-label="Turn"><svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.400-5.700M20 4v4h-4"/></svg></button>
     <button class="chip tonly" id="smaller" title="Smaller words (-)">A−</button><button class="chip tonly" id="larger" title="Larger words (+)">A+</button>
     <button class="chip tonly on" id="wrap" title="Wrap long lines (W)">Wrap</button>
     <button class="chip tonly" id="copy" title="Copy everything shown">Copy all</button>
-    <button class="chip picture" id="clarity" title="Make it sharper (C)">Clarity: Off</button>
+    <button class="icon vonly" id="shot" title="Save this frame (S)" aria-label="Save this frame"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></svg></button>
+    <button class="icon picture" id="pictures" title="Picture settings" aria-label="Picture settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button>
+    <button class="icon" id="playlist" title="Playlist" aria-label="Playlist"><svg viewBox="0 0 24 24"><path d="M4 6h12M4 12h12M4 18h7M17 14v6l5-3z"/></svg></button>
     <button class="icon vonly" id="pip" title="Picture in picture (I)" aria-label="Picture in picture"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="11" width="7" height="5" rx="1"/></svg></button>
+    <button class="icon" id="keys" title="Keys (?)" aria-label="Keys"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.3-1 .8-1 1.500v.4M12 17h.01"/></svg></button>
     <button class="icon" id="full" title="Full screen (F)" aria-label="Full screen"></button>
   </div>
 </div>
@@ -144,25 +210,43 @@ try { list = JSON.parse(new URLSearchParams(location.search).get('l') || '[]').f
 const fmt = (s) => { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 const sizeText = (n) => { const u = ['bytes', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; } return (i && n < 10 ? n.toFixed(1) : Math.round(n)) + ' ' + u[i]; };
 let hintTimer = 0;
-const hint = (t) => { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.remove('on'), 1300); };
-const paint = (el) => { const max = +el.max || 100; el.style.setProperty('--p', (100 * el.value / max) + '%'); };
+const hint = (t) => { $('hint').textContent = t; $('hint').classList.add('on'); clearTimeout(hintTimer); hintTimer = setTimeout(() => $('hint').classList.remove('on'), 1400); };
+const paint = (el) => { const min = +el.min || 0, max = +el.max || 100; el.style.setProperty('--p', (100 * (el.value - min) / (max - min)) + '%'); };
 const media = () => document.body.classList.contains('video') || document.body.classList.contains('audio');
 const is = (k) => document.body.classList.contains(k);
-const kind = (k) => { document.body.classList.remove('video', 'audio', 'image', 'text', 'other', 'chromeless'); if (k) document.body.classList.add(k); };
+const kind = (k) => { document.body.classList.remove('video', 'audio', 'image', 'text', 'other', 'chromeless', 'playing'); if (k) document.body.classList.add(k); };
+const store = (k, val) => { try { localStorage.setItem(k, JSON.stringify(val)); } catch (e) {} };
+const recall = (k, or) => { try { const x = JSON.parse(localStorage.getItem(k)); return x === null ? or : x; } catch (e) { return or; } };
 
-/* ---- clarity: sharpens what is shown (a small filter drawn by the graphics card where it can) */
-const LEVELS = [['Off', 0], ['Soft', 0.25], ['Sharp', 0.55], ['Ultra', 1]];
-let level = 0;
-try { level = Math.min(3, Math.max(0, +localStorage.getItem('clarity') || 0)); } catch (e) {}
-const sharpen = () => {
-  const a = LEVELS[level][1];
+/* ---- the picture: clarity sharpens what is shown (a small filter drawn by the graphics card where it can) */
+const DEFAULT_PIC = { clarity: recall('clarity2', [0, 25, 55, 100][+recall('clarity', 0)] || 0), bright: 100, contrast: 100, colour: 100 };
+const pic = Object.assign({}, DEFAULT_PIC);
+let fitMode = 'contain', vTurn = 0, vMirror = false;
+const apply = () => {
+  const a = pic.clarity / 100;
   $('kern').setAttribute('kernelMatrix', [0, -a, 0, -a, 1 + 4 * a, -a, 0, -a, 0].map((n) => +n.toFixed(3)).join(' '));
-  const css = level ? 'url(#sharpen) contrast(' + (1 + 0.03 * level) + ') saturate(' + (1 + 0.04 * level) + ')' : 'none';
-  v.style.filter = css; img.style.filter = css;
-  $('clarity').textContent = 'Clarity: ' + LEVELS[level][0];
-  $('clarity').classList.toggle('on', level > 0);
+  const sharp = a ? 'url(#sharpen) ' : '';
+  v.style.filter = sharp + 'brightness(' + pic.bright / 100 + ') contrast(' + pic.contrast / 100 * (1 + 0.06 * a) + ') saturate(' + pic.colour / 100 * (1 + 0.06 * a) + ')';
+  if (!a && pic.bright === 100 && pic.contrast === 100 && pic.colour === 100) v.style.filter = 'none';
+  img.style.filter = a ? sharp + 'contrast(' + (1 + 0.06 * a) + ') saturate(' + (1 + 0.06 * a) + ')' : 'none';
+  v.style.objectFit = fitMode;
+  const side = vTurn % 180 !== 0, box = $('stage');
+  const k = side && box.clientWidth && box.clientHeight ? Math.min(box.clientWidth / box.clientHeight, box.clientHeight / box.clientWidth) : 1;
+  v.style.transform = vTurn || vMirror ? 'rotate(' + vTurn + 'deg) scale(' + (vMirror ? -k : k) + ',' + k + ')' : '';
+  for (const key of ['clarity', 'bright', 'contrast', 'colour']) { $(key).value = pic[key]; paint($(key)); }
+  $('clarityout').textContent = pic.clarity ? pic.clarity + '%' : 'Off';
+  for (const key of ['bright', 'contrast', 'colour']) $(key + 'out').textContent = pic[key] + '%';
+  for (const b of $('fits').children) b.classList.toggle('on', b.dataset.f === fitMode);
+  $('mirror').classList.toggle('on', vMirror);
+  $('pictures').classList.toggle('on', v.style.filter !== 'none' && v.style.filter !== '' || vTurn !== 0 || vMirror || fitMode !== 'contain');
 };
-const cycleClarity = () => { level = (level + 1) % LEVELS.length; try { localStorage.setItem('clarity', level); } catch (e) {} sharpen(); hint('Clarity: ' + LEVELS[level][0]); };
+for (const key of ['clarity', 'bright', 'contrast', 'colour']) $(key).addEventListener('input', () => { pic[key] = +$(key).value; if (key === 'clarity') store('clarity2', pic.clarity); apply(); });
+$('fits').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { fitMode = b.dataset.f; apply(); } });
+$('turn').addEventListener('click', () => { vTurn = (vTurn + 90) % 360; apply(); });
+$('mirror').addEventListener('click', () => { vMirror = !vMirror; apply(); });
+$('picreset').addEventListener('click', () => { Object.assign(pic, { clarity: 0, bright: 100, contrast: 100, colour: 100 }); store('clarity2', 0); fitMode = 'contain'; vTurn = 0; vMirror = false; apply(); });
+const cycleClarity = () => { pic.clarity = pic.clarity >= 100 ? 0 : [25, 55, 100].find((n) => n > pic.clarity) || 0; store('clarity2', pic.clarity); apply(); hint('Clarity: ' + (pic.clarity ? pic.clarity + '%' : 'off')); };
+addEventListener('resize', apply);
 
 /* ---- the card: a file with no view, or one that could not be shown */
 const COLOURS = { pdf: '#c62828', doc: '#1f5fbf', docx: '#1f5fbf', xls: '#1e7a46', xlsx: '#1e7a46', ppt: '#c2541b', pptx: '#c2541b', zip: '#8a6d1d', '7z': '#8a6d1d', rar: '#8a6d1d', exe: '#4a5568', msi: '#4a5568' };
@@ -206,54 +290,203 @@ $('smaller').addEventListener('click', () => setSize(size - 1));
 $('larger').addEventListener('click', () => setSize(size + 1));
 $('copy').addEventListener('click', () => { navigator.clipboard.writeText($('code').textContent).then(() => hint('Copied'), () => hint('Could not copy')); });
 
+/* ---- where a long file was left, by its name and size */
+const place_key = () => list[at] ? list[at].n + '|' + list[at].s : '';
+const keep = () => {
+  if (!media() || !(v.duration > 60)) return;
+  const all = recall('places', {}), k = place_key();
+  if (v.currentTime > 10 && v.currentTime < v.duration - 15) all[k] = Math.floor(v.currentTime); else delete all[k];
+  const keys = Object.keys(all);
+  while (keys.length > 100) delete all[keys.shift()];
+  store('places', all);
+};
+setInterval(() => { if (!v.paused) keep(); }, 5000);
+addEventListener('pagehide', keep);
+
 /* ---- showing one file */
 let zoom = 1, turn = 0, panX = 0, panY = 0;
 const place = () => { img.style.transform = 'translate(' + panX + 'px,' + panY + 'px) rotate(' + turn + 'deg) scale(' + zoom + ')'; };
 const say = (t) => { $('msg').textContent = t || ''; $('msg').classList.toggle('on', !!t); };
+let loopA = null, loopB = null;
+const clearParts = () => { loopA = loopB = null; $('ab').style.display = 'none'; $('abbtn').classList.remove('on'); $('abbtn').textContent = 'A–B'; };
 const show = (i) => {
   if (!list.length) { say('Drop a file here, or press Ctrl+O.'); return; }
+  keep();
   at = (i + list.length) % list.length;
   const x = list[at];
   say(''); v.pause(); v.removeAttribute('src'); img.removeAttribute('src');
+  for (const t of v.textTracks) t.mode = 'disabled';
+  $('subs').classList.remove('on');
+  clearParts();
   kind(x.k);
   document.title = x.n; $('name').textContent = x.n + (list.length > 1 ? '  (' + (at + 1) + ' of ' + list.length + ')' : ''); $('artname').textContent = x.n;
-  zoom = 1; turn = 0; panX = 0; panY = 0; place();
-  $('prev').style.display = $('next').style.display = list.length > 1 ? '' : 'none';
+  zoom = 1; turn = 0; panX = 0; panY = 0; place(); vTurn = 0; vMirror = false; apply();
+  $('prev').style.display = $('next').style.display = $('playlist').style.display = list.length > 1 ? '' : 'none';
+  drawList();
   if (x.k === 'image') { img.src = '/file/' + x.t; return; }
   if (x.k === 'text') { /* Writing wraps; code keeps its lines and shows their numbers. */ setWrap(/\.(txt|md|markdown|log|nfo|srt|vtt)$/i.test(x.n) || !x.n.includes('.')); words(x, at); return; }
   if (x.k === 'other') { card(x, x.o ? '' : 'Thoren does not open this kind of file. You can see where it is.'); return; }
   v.src = '/file/' + x.t; v.load();
+  v.playbackRate = +$('rate').value;
   v.play().catch(() => {});
 };
 v.addEventListener('error', () => { if (v.getAttribute('src') && list[at]) card(list[at], 'This file cannot be played here. Its format is not supported.'); });
 img.addEventListener('error', () => { if (img.getAttribute('src') && list[at]) card(list[at], 'This picture cannot be shown. Its format is not supported.'); });
 
+/* ---- the playlist */
+let shuffled = false;
+const nextAt = () => {
+  if (!shuffled || list.length < 3) return (at + 1) % list.length;
+  let n = at;
+  while (n === at) n = Math.floor(Math.random() * list.length);
+  return n;
+};
+const drawList = () => {
+  $('listname').textContent = 'Playlist · ' + list.length;
+  $('items').replaceChildren(...list.map((x, i) => {
+    const b = document.createElement('button');
+    b.className = i === at ? 'on' : '';
+    const n = document.createElement('i'), s = document.createElement('span');
+    n.textContent = i + 1; s.textContent = x.n; b.title = x.n;
+    b.append(n, s);
+    b.addEventListener('click', () => show(i));
+    return b;
+  }));
+};
+$('shuffle').addEventListener('click', () => { shuffled = !shuffled; $('shuffle').classList.toggle('on', shuffled); hint(shuffled ? 'Shuffle on' : 'Shuffle off'); });
+
+/* ---- pop-ups: one at a time, closed by a click elsewhere or Escape */
+const POPS = [['speedpop', 'speed'], ['picpop', 'pictures'], ['list', 'playlist'], ['help', 'keys']];
+const open = (id) => { for (const [p] of POPS) $(p).classList.toggle('on', p === id && !$(p).classList.contains('on')); wake(); };
+for (const [p, b] of POPS) $(b).addEventListener('click', (e) => { e.stopPropagation(); open(p); });
+const anyOpen = () => POPS.some(([p]) => $(p).classList.contains('on'));
+const closeAll = () => { for (const [p] of POPS) $(p).classList.remove('on'); };
+document.addEventListener('pointerdown', (e) => { if (anyOpen() && !e.target.closest('.pop, #list, #help, #bar')) closeAll(); });
+
+/* ---- sound: up to twice as loud as the file, through a gain the first time it goes past 100% */
+let gain = null, audio = null, level = recall('volume', 100);
+const boost = () => {
+  if (gain) return;
+  try {
+    audio = new AudioContext();
+    gain = audio.createGain();
+    audio.createMediaElementSource(v).connect(gain).connect(audio.destination);
+  } catch (e) { gain = null; }
+};
+const volume = (n) => {
+  level = Math.round(Math.min(200, Math.max(0, n)));
+  if (level > 100) boost();
+  if (gain) { v.volume = 1; gain.gain.value = level / 100; if (audio.state === 'suspended') audio.resume(); } else v.volume = Math.min(1, level / 100);
+  v.muted = level === 0;
+  $('vol').value = level; paint($('vol')); $('mute').innerHTML = v.muted ? MUTED : SOUND;
+  store('volume', level);
+};
+$('vol').addEventListener('input', () => volume(+$('vol').value));
+$('mute').addEventListener('click', () => { v.muted = !v.muted; $('mute').innerHTML = v.muted ? MUTED : SOUND; hint(v.muted ? 'Muted' : 'Sound on'); });
+
+/* ---- speed */
+const speedTo = (r) => {
+  r = Math.round(Math.min(3, Math.max(0.25, r)) * 100) / 100;
+  v.playbackRate = r; v.defaultPlaybackRate = r;
+  $('rate').value = r; paint($('rate')); $('rateout').textContent = r + '×'; $('speed').textContent = r + '×';
+  $('speed').classList.toggle('on', r !== 1);
+  for (const b of $('rates').children) b.classList.toggle('on', +b.dataset.r === r);
+};
+const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const speed = (step) => { const r = step > 0 ? STEPS.find((s) => s > v.playbackRate + 0.001) || 3 : [...STEPS].reverse().find((s) => s < v.playbackRate - 0.001) || 0.25; speedTo(r); hint('Speed ' + r + '×'); };
+$('rate').addEventListener('input', () => speedTo(+$('rate').value));
+$('rates').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) speedTo(+b.dataset.r); });
+
+/* ---- repeat a part: A, then B, then off */
+const parts = () => {
+  if (!v.duration) return;
+  if (loopA === null) { loopA = v.currentTime; $('abbtn').textContent = 'A ' + fmt(loopA); $('abbtn').classList.add('on'); hint('Start at ' + fmt(loopA) + '. Press again at the end'); }
+  else if (loopB === null && v.currentTime > loopA + 0.5) {
+    loopB = v.currentTime; $('abbtn').textContent = fmt(loopA) + '–' + fmt(loopB);
+    $('ab').style.display = 'block'; $('ab').style.left = (100 * loopA / v.duration) + '%'; $('ab').style.width = (100 * (loopB - loopA) / v.duration) + '%';
+    v.currentTime = loopA; hint('Repeating this part');
+  } else { clearParts(); hint('Part repeat off'); }
+};
+$('abbtn').addEventListener('click', parts);
+
+/* ---- a frame as a picture, saved like any download */
+const shot = () => {
+  if (!is('video') || !v.videoWidth) return;
+  const c = document.createElement('canvas');
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext('2d').drawImage(v, 0, 0);
+  c.toBlob((b) => {
+    if (!b) return hint('This frame could not be saved');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(b);
+    a.download = (list[at].n.replace(/\.[^.]+$/, '') || 'frame') + ' at ' + fmt(v.currentTime).replace(/:/g, '.') + '.png';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    hint('Frame saved to Downloads');
+  }, 'image/png');
+};
+$('shot').addEventListener('click', shot);
+
+/* ---- subtitles from a .srt or .vtt file, added as cues (the page loads nothing) */
+let track = null;
+const time = (s) => { const p = s.trim().replace(',', '.').split(':').map(Number); return p.reduce((a, n) => a * 60 + n, 0); };
+const subtitles = async (file) => {
+  const text = (await file.text()).replace(/\r\n?/g, '\n');
+  if (!track) track = v.addTextTrack('subtitles', 'Subtitles');
+  track.mode = 'hidden';
+  for (const c of [...(track.cues || [])]) track.removeCue(c);
+  let n = 0;
+  for (const block of text.split(/\n{2,}/)) {
+    const lines = block.split('\n'), i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const [from, to] = lines[i].split('-->');
+    const words = lines.slice(i + 1).join('\n').replace(/<\/?(?!\/?[ibu]>)[^>]*>/g, '').trim();
+    const start = time(from), end = time(to.trim().split(/\s+/)[0]);
+    if (words && isFinite(start) && end > start) { track.addCue(new VTTCue(start, end, words)); n++; }
+  }
+  track.mode = n ? 'showing' : 'disabled';
+  $('subs').classList.toggle('on', n > 0);
+  hint(n ? 'Subtitles on' : 'No subtitles found in that file');
+};
+$('subs').addEventListener('click', () => {
+  if (track && track.cues && track.cues.length) { track.mode = track.mode === 'showing' ? 'disabled' : 'showing'; $('subs').classList.toggle('on', track.mode === 'showing'); hint(track.mode === 'showing' ? 'Subtitles on' : 'Subtitles off'); return; }
+  $('subfile').click();
+});
+$('subfile').addEventListener('change', () => { if ($('subfile').files[0]) subtitles($('subfile').files[0]); $('subfile').value = ''; });
+
 /* ---- controls */
 $('play').innerHTML = PLAY; $('mute').innerHTML = SOUND; $('full').innerHTML = GROW;
-const toggle = () => { if (!media()) return; if (v.paused) { v.play().catch(() => {}); blink(false); } else { v.pause(); blink(true); } };
-const blink = (paused) => { $('bigicon').innerHTML = paused ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; $('big').classList.remove('pop'); void $('big').offsetWidth; $('big').classList.add('pop'); };
+const toggle = () => { if (!media()) return; if (audio && audio.state === 'suspended') audio.resume(); if (v.paused) { v.play().catch(() => {}); blink(false); } else { v.pause(); blink(true); } };
+const blink = (paused) => { $('bigicon').innerHTML = paused ? '<path d="M6 4h4v16H6zM14 4h4v16h-4z"/>' : '<path d="M7 4l13 8-13 8z"/>'; $('big').classList.remove('pop1'); void $('big').offsetWidth; $('big').classList.add('pop1'); };
 const skip = (s) => { if (media() && v.duration) { v.currentTime = Math.min(v.duration, Math.max(0, v.currentTime + s)); hint((s > 0 ? '+' : '') + s + ' s'); } };
-v.addEventListener('play', () => { $('play').innerHTML = PAUSE; });
-v.addEventListener('pause', () => { $('play').innerHTML = PLAY; wake(); });
-v.addEventListener('ended', () => { if (list.length > 1 && !v.loop && ['video', 'audio'].includes(list[(at + 1) % list.length].k)) show(at + 1); });
-let seeking = false;
-v.addEventListener('timeupdate', () => { if (!seeking && v.duration) { $('seek').value = 1000 * v.currentTime / v.duration; paint($('seek')); } $('time').textContent = fmt(v.currentTime); });
-v.addEventListener('loadedmetadata', () => { $('dur').textContent = fmt(v.duration); });
+/* One frame, at 30 a second: a browser does not say a video's own rate. */
+const frame = (d) => { if (is('video') && v.paused) v.currentTime = Math.max(0, v.currentTime + d / 30); };
+v.addEventListener('play', () => { $('play').innerHTML = PAUSE; document.body.classList.add('playing'); });
+v.addEventListener('pause', () => { $('play').innerHTML = PLAY; document.body.classList.remove('playing'); keep(); wake(); });
+v.addEventListener('ended', () => { if (list.length > 1 && !v.loop && ['video', 'audio'].includes(list[(at + 1) % list.length].k)) show(nextAt()); });
+let seeking = false, timeLeft = false;
+const clock = () => { $('dur').textContent = timeLeft && v.duration ? '-' + fmt(v.duration - v.currentTime) : fmt(v.duration); };
+v.addEventListener('timeupdate', () => {
+  if (loopB !== null && v.currentTime >= loopB) v.currentTime = loopA;
+  if (!seeking && v.duration) { $('seek').value = 1000 * v.currentTime / v.duration; paint($('seek')); }
+  $('time').textContent = fmt(v.currentTime); clock();
+});
+v.addEventListener('progress', () => { if (v.duration && v.buffered.length) $('seek').style.setProperty('--b', (100 * v.buffered.end(v.buffered.length - 1) / v.duration) + '%'); });
+v.addEventListener('loadedmetadata', () => {
+  clock();
+  const was = recall('places', {})[place_key()];
+  if (was && was < v.duration - 15) { v.currentTime = was; hint('Continuing at ' + fmt(was)); }
+});
+$('dur').addEventListener('click', () => { timeLeft = !timeLeft; clock(); });
 $('seek').addEventListener('input', () => { seeking = true; paint($('seek')); if (v.duration) $('time').textContent = fmt(v.duration * $('seek').value / 1000); });
 $('seek').addEventListener('change', () => { if (v.duration) v.currentTime = v.duration * $('seek').value / 1000; seeking = false; });
-const volume = (n) => { v.volume = Math.min(1, Math.max(0, n)); v.muted = v.volume === 0; $('vol').value = v.volume * 100; paint($('vol')); $('mute').innerHTML = v.muted ? MUTED : SOUND; };
-$('vol').addEventListener('input', () => volume($('vol').value / 100));
-$('mute').addEventListener('click', () => { v.muted = !v.muted; $('mute').innerHTML = v.muted ? MUTED : SOUND; hint(v.muted ? 'Muted' : 'Sound on'); });
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const speed = (step) => { const i = Math.min(SPEEDS.length - 1, Math.max(0, SPEEDS.indexOf(v.playbackRate) + step)); v.playbackRate = SPEEDS[i]; $('speed').textContent = SPEEDS[i] + '×'; hint('Speed ' + SPEEDS[i] + '×'); };
-$('speed').addEventListener('click', () => { const i = SPEEDS.indexOf(v.playbackRate); v.playbackRate = SPEEDS[(i + 1) % SPEEDS.length]; $('speed').textContent = v.playbackRate + '×'; });
+$('seekwrap').addEventListener('pointermove', (e) => { const r = $('seekwrap').getBoundingClientRect(), p = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); $('tip').style.left = (p * r.width) + 'px'; $('tip').textContent = fmt((v.duration || 0) * p); });
 $('loop').addEventListener('click', () => { v.loop = !v.loop; $('loop').classList.toggle('on', v.loop); hint(v.loop ? 'Repeat on' : 'Repeat off'); });
 $('play').addEventListener('click', toggle);
 $('back').addEventListener('click', () => skip(-10));
 $('ahead').addEventListener('click', () => skip(10));
 $('prev').addEventListener('click', () => show(at - 1));
-$('next').addEventListener('click', () => show(at + 1));
-$('clarity').addEventListener('click', cycleClarity);
+$('next').addEventListener('click', () => show(nextAt()));
 $('pip').addEventListener('click', () => { if (document.pictureInPictureElement) document.exitPictureInPicture(); else if (v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {}); });
 
 /* ---- full screen: the whole page asks, and the browser gives it the whole monitor */
@@ -263,21 +496,24 @@ document.addEventListener('fullscreenchange', () => {
   document.body.classList.toggle('full', on);
   $('full').innerHTML = on ? SHRINK : GROW;
   $('full').title = on ? 'Leave full screen (Esc)' : 'Full screen (F)';
-  wake();
+  wake(); apply();
 });
 const picture = (t) => t === v || t === img || t === $('stage');
 $('full').addEventListener('click', full);
 $('stage').addEventListener('dblclick', (e) => { if (picture(e.target)) full(); });
-$('stage').addEventListener('click', (e) => { if (e.target === v || (e.target === $('stage') && media())) toggle(); });
+$('stage').addEventListener('click', (e) => { if (e.target === v || e.target.closest('#art') || (e.target === $('stage') && media())) toggle(); });
 /* A button that was clicked gives the keys back, so Space plays and pauses and does not press it again. */
-addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#bar button'); if (b) b.blur(); });
+addEventListener('click', (e) => { const b = e.target.closest && e.target.closest('#bar button, .pop button, #list button'); if (b) b.blur(); });
 
-/* ---- pictures: wheel zoom, drag to move */
+/* ---- pictures: wheel zoom, drag to move. Over a video the wheel sets the volume */
 const zoomBy = (f) => { zoom = Math.min(12, Math.max(0.1, zoom * f)); place(); };
 $('zin').addEventListener('click', () => zoomBy(1.25)); $('zout').addEventListener('click', () => zoomBy(0.8));
 $('fit').addEventListener('click', () => { zoom = 1; panX = panY = 0; place(); });
 $('rot').addEventListener('click', () => { turn = (turn + 90) % 360; place(); });
-$('stage').addEventListener('wheel', (e) => { if (is('image')) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); } }, { passive: false });
+$('stage').addEventListener('wheel', (e) => {
+  if (is('image')) { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15); }
+  else if (media() && !e.ctrlKey) { e.preventDefault(); volume(level + (e.deltaY < 0 ? 5 : -5)); hint('Volume ' + level + '%'); }
+}, { passive: false });
 let drag = null;
 img.addEventListener('pointerdown', (e) => { drag = { x: e.clientX - panX, y: e.clientY - panY }; img.classList.add('grab'); img.setPointerCapture(e.pointerId); });
 img.addEventListener('pointermove', (e) => { if (drag) { panX = e.clientX - drag.x; panY = e.clientY - drag.y; place(); } });
@@ -287,8 +523,10 @@ img.addEventListener('pointerup', () => { drag = null; img.classList.remove('gra
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const image = is('image'), k = e.key.toLowerCase();
-  if (k === 'f' && !is('other')) full();
-  else if (k === 'n') show(at + 1);
+  if (k === 'escape' && anyOpen()) closeAll();
+  else if (k === '?') open('help');
+  else if (k === 'f' && !is('other')) full();
+  else if (k === 'n') show(nextAt());
   else if (k === 'p') show(at - 1);
   /* Words keep the arrows, Space and Page keys for scrolling. */
   else if (is('text')) { if (k === 'w') setWrap(!wrap); else if (k === '+' || k === '=') setSize(size + 1); else if (k === '-') setSize(size - 1); else return; }
@@ -308,14 +546,19 @@ addEventListener('keydown', (e) => {
   else if (k === 'arrowleft') skip(-5);
   else if (k === 'l') skip(10);
   else if (k === 'j') skip(-10);
-  else if (k === 'arrowup') { volume(v.volume + 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
-  else if (k === 'arrowdown') { volume(v.volume - 0.05); hint('Volume ' + Math.round(v.volume * 100) + '%'); }
+  else if (k === 'arrowup') { volume(level + 5); hint('Volume ' + level + '%'); }
+  else if (k === 'arrowdown') { volume(level - 5); hint('Volume ' + level + '%'); }
   else if (k === 'm') $('mute').click();
   else if (k === 'c') cycleClarity();
   else if (k === 'r') $('loop').click();
+  else if (k === 'b') parts();
+  else if (k === 's') shot();
+  else if (k === 'v') $('subs').click();
   else if (k === 'i') $('pip').click();
   else if (k === ']') speed(1);
   else if (k === '[') speed(-1);
+  else if (k === ',') frame(-1);
+  else if (k === '.') frame(1);
   else if (/^[0-9]$/.test(k) && v.duration) v.currentTime = v.duration * (+k) / 10;
   else return;
   e.preventDefault();
@@ -323,14 +566,19 @@ addEventListener('keydown', (e) => {
 
 /* ---- controls hide while a video plays and the pointer rests */
 let idle = 0;
-function wake() { document.body.classList.remove('chromeless'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && is('video')) document.body.classList.add('chromeless'); }, 2600); }
+function wake() { document.body.classList.remove('chromeless'); clearTimeout(idle); idle = setTimeout(() => { if (!v.paused && is('video') && !anyOpen()) document.body.classList.add('chromeless'); }, 2600); }
 addEventListener('pointermove', wake); addEventListener('keydown', wake); addEventListener('pointerdown', wake);
 
-/* ---- another file dropped on the viewer: letting the drop through opens it here */
+/* ---- another file dropped on the viewer: subtitles go onto the video; anything else is let through
+   and opens here */
+const onlySubs = (files) => files.length === 1 && /\.(srt|vtt)$/i.test(files[0].name) && is('video');
 addEventListener('dragover', (e) => { if (e.dataTransfer && e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('drop').classList.add('on'); } });
 addEventListener('dragleave', (e) => { if (!e.relatedTarget) $('drop').classList.remove('on'); });
-addEventListener('drop', () => $('drop').classList.remove('on'));
+addEventListener('drop', (e) => {
+  $('drop').classList.remove('on');
+  if (e.dataTransfer && onlySubs(e.dataTransfer.files)) { e.preventDefault(); subtitles(e.dataTransfer.files[0]); }
+});
 
-sharpen(); volume(1); show(0); wake();
+speedTo(1); volume(level); apply(); show(0); wake();
 </script>
 </body></html>

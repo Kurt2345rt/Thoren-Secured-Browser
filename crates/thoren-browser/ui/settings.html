@@ -19,9 +19,8 @@ main { flex: 1; align-self: flex-start; min-width: 0; padding: 26px 40px 80px 12
 /* A section just opened: its parts arrive one after another. Only the first showing has the class, so
    a switch flipped later never replays it. */
 .sec.in { animation: none; }
-.sec.in > * { animation: fadeUp .34s var(--ease) backwards; }
-.sec.in > :nth-child(2) { animation-delay: 30ms; } .sec.in > :nth-child(3) { animation-delay: 60ms; } .sec.in > :nth-child(4) { animation-delay: 90ms; }
-.sec.in > :nth-child(5) { animation-delay: 120ms; } .sec.in > :nth-child(6) { animation-delay: 150ms; } .sec.in > :nth-child(n+7) { animation-delay: 180ms; }
+.sec.in > * { animation: fadeUp .22s var(--ease) backwards; }
+.sec.in > :nth-child(2) { animation-delay: 15ms; } .sec.in > :nth-child(3) { animation-delay: 30ms; } .sec.in > :nth-child(n+4) { animation-delay: 45ms; }
 @media (prefers-reduced-motion: reduce) { .sec, .sec.in > * { animation: none !important; } }
 .sec > h1 { margin: 0 0 4px; font-size: 24px; font-weight: 700; letter-spacing: -.3px; }
 .sec > p.lead { margin: 0 0 20px; color: var(--muted); }
@@ -35,7 +34,7 @@ h2 { margin: 26px 0 10px; font-size: 13px; text-transform: uppercase; letter-spa
 .dot.warn { background: var(--amber); }
 .row .t span { display: block; color: var(--muted); font-size: 12.5px; margin-top: 1px; }
 .sw { position: relative; width: 42px; height: 24px; border-radius: 12px; background: var(--hover); flex: none; cursor: pointer; transition: background .22s ease; touch-action: none; user-select: none; }
-.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sub); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .26s cubic-bezier(.3, 1.35, .5, 1), background .22s ease ; }
+.sw::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--sub); box-shadow: 0 1px 3px rgba(0, 0, 0, .35); transition: transform .2s var(--ease), background .2s var(--ease); }
 /* While the knob is dragged it follows the pointer; --p is how far across it is (0 to 1). */
 .sw.sw.drag { transition: none; background: color-mix(in srgb, var(--accent) calc(var(--p, 0) * 100%), var(--hover)); }
 .sw.sw.drag::after { transition: none; transform: translateX(calc(var(--p, 0) * 18px)); background: color-mix(in srgb, #fff calc(var(--p, 0) * 100%), var(--sub)); }
@@ -102,8 +101,8 @@ input[type=range]::-webkit-slider-thumb:hover { transform: scale(1.15); }
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 18px 14px; padding: 6px 0 16px; }
 .th { min-width: 0; cursor: pointer; outline: 0; }
 .eng.lit, .level.lit { --lit-in: -2px; }
-.th .pv { position: relative; display: flex; flex-direction: column; height: 100px; border-radius: 10px; overflow: hidden; background: var(--t-bg); box-shadow: 0 0 0 1px var(--line); transition: box-shadow var(--dur), transform var(--dur) var(--ease); }
-.th:hover .pv { box-shadow: 0 0 0 1px var(--muted), 0 8px 18px #0005; transform: translateY(-2px); }
+.th .pv { position: relative; display: flex; flex-direction: column; height: 100px; border-radius: 10px; overflow: hidden; background: var(--t-bg); transition: box-shadow var(--dur), transform var(--dur) var(--ease); }
+.th:hover .pv { box-shadow: 0 8px 18px #0005; transform: translateY(-2px); }
 .th:focus-visible .pv { box-shadow: 0 0 0 2px var(--text); }
 .th.on .pv { box-shadow: 0 0 0 2px var(--accent); }
 /* A small picture of the browser in that theme: tabs, the toolbar and a page. */
@@ -178,8 +177,8 @@ input[type=color]::-webkit-color-swatch { border: 2px dashed var(--muted); borde
 .row.key .t { flex-basis: 150px; }
 .row > .btn { flex: none; justify-content: center; min-width: 148px; }
 .engines { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px 0; }
-.eng { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid var(--line-soft); border-radius: 12px; cursor: pointer; transition: border-color var(--dur); }
-.eng:hover { border-color: var(--line); }
+.eng { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 2px solid transparent; background: var(--panel); border-radius: 12px; cursor: pointer; transition: border-color var(--dur); }
+.eng:hover { background: var(--hover); }
 .eng.on { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
 .eng i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--muted); }
 .eng.on i { border-color: var(--accent-2); background: var(--accent-2); }
@@ -239,8 +238,8 @@ input[data-colour] { width: 40px; height: 28px; padding: 2px; border: 1px solid 
 input[data-colour] ~ .val { width: auto; }
 .levels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
 @media (max-width: 900px) { .levels { grid-template-columns: 1fr; } }
-.level { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel); border: 2px solid var(--line-soft); color: var(--text); transition: border-color var(--dur), transform var(--dur); }
-.level:hover { border-color: var(--line); }
+.level { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; padding: 14px; border-radius: 14px; background: var(--panel); border: 2px solid transparent; color: var(--text); transition: border-color var(--dur), transform var(--dur); }
+.level:hover { transform: translateY(-2px); }
 .level.on { border-color: var(--accent); background: var(--accent-soft); }
 .level b { font-size: 14.5px; }
 .level span { color: var(--sub); font-size: 12px; line-height: 1.45; }
@@ -481,6 +480,7 @@ let HZ = 60;
 const hzNow = () => S.screenHz || HZ;
 const SNAPS = {
   wallpaper_fps: { stops: () => [15, 30, 60, 90, 120, 144, 165, 240].filter((r) => r < hzNow() - 1).map((r) => [String(r), String(r)]).concat([['max', 'Match screen']]), get: () => String(S.settings.wallpaper_fps), set: (v) => setv('wallpaper_fps', v) },
+  clarity: { stops: () => [['off', 'Off'], ['soft', 'Soft'], ['sharp', 'Sharp'], ['ultra', 'Ultra']], get: () => String(S.settings.clarity), set: (v) => setv('clarity', v) },
   ad_level: { stops: () => [['off', 'Off'], ['standard', 'Standard'], ['strict', 'Strict']], get: () => (S.settings.block_ads ? S.settings.block_strength : 'off'), set: (v) => { setv('block_ads', v !== 'off'); if (v !== 'off') setv('block_strength', v); } },
 };
 const snap = (k, title, text) => {
@@ -874,7 +874,7 @@ const discordSection = () => {
         S.win ? row('While casting, this PC', 'Casting sends only the sound of Thoren to the TV or speaker, not other programs. Windows cannot keep that sound for the TV and silence just Thoren, so Quiet turns this PC\'s speakers down while you cast (every program on this PC), and puts them back when you stop', seg('cast_mute', [['pc', 'Quiet'], ['off', 'Keep playing']])) : '',
         row('Cast delay', 'How far behind the TV plays. Lowest and Fast react quickest but can stutter on weak Wi-Fi, and a TV may not follow the lowest. Smooth is steadier but a little later. Applies the next time you start casting', seg('cast_delay', [['lowest', 'Lowest'], ['fast', 'Fast'], ['balanced', 'Balanced'], ['smooth', 'Smooth']])),
         S.win ? row('Screenshot to text', 'Press Ctrl+Shift and this letter, then drag a box around the words to copy them. Thoren reads them on this PC with the text reader in Windows, so nothing is sent anywhere', seg('ocr_key', [['X', 'X'], ['E', 'E'], ['S', 'S'], ['Y', 'Y'], ['Z', 'Z'], ['K', 'K'], ['U', 'U'], ['M', 'M']])) : '',
-        S.win ? row('Clarity', 'Sharpens videos and large pictures on websites. Stronger settings make the graphics card work harder', seg('clarity', [['off', 'Off'], ['soft', 'Soft'], ['sharp', 'Sharp'], ['ultra', 'Ultra']])) : '',
+        S.win ? snap('clarity', 'Clarity', 'Sharpens videos and large pictures on websites. Stronger settings make the graphics card work harder') : '',
         tog('autoplay_block', 'Block autoplay', 'Videos and audio wait until you click. Needs a restart'),
         tog('disable_webgl', 'Turn off WebGL and 3D', 'Saves GPU memory and removes a fingerprinting source. Some games and maps stop working. Needs a restart'));
   },
