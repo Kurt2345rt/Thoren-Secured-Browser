@@ -30,6 +30,13 @@ The standalone edition ships with Chromium and the Chromium Embedded Framework (
 not Thoren's. CEF is under the BSD licence (`LICENSE-CEF.txt`); everything Chromium includes,
 with each licence, is listed in `CREDITS-Chromium.html` beside the program.
 
+## The Edge edition
+
+The Edge edition draws pages with the Microsoft Edge WebView2 Runtime, which is Microsoft's and
+comes with Windows; it is not part of this program. It is reached through
+[wry](https://github.com/tauri-apps/wry) by the Tauri Programme (MIT or Apache-2.0) and
+[webview2-com](https://github.com/wravery/webview2-rs) (MIT), with Microsoft's WebView2 loader.
+
 ## Thoren Shields (ad, tracker and malware blocking)
 
 Thoren Shields is built on other people's open work, used under their licences:

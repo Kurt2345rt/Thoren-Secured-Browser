@@ -14,7 +14,7 @@ use thoren_core::{fileio, log, updater};
 use crate::{multiwindow::Request, store, App, Ev, Mode};
 
 /// This browser's version, as on the Releases page. Raise it with every release.
-pub const VERSION: &str = "3.0.0.6";
+pub const VERSION: &str = "3.0.0.7";
 
 const LATEST: &str = "https://api.github.com/repos/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
 pub const PAGE: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/releases/latest";
@@ -26,6 +26,10 @@ const NEWEST: &str = "https://github.com/Kurt2345rt/Thoren-Secured-Browser/relea
 /// installs itself and the Update button opens the Releases page.
 const KEY: &str = include_str!("../update_key.xml");
 const INSTALLER: &str = crate::identity::INSTALLER;
+/// The signed description of that installer. Each edition has its own, so it only ever updates to
+/// itself: the standalone one keeps the names Thoren has always used.
+const MANIFEST: &str = if cfg!(feature = "edge") { "update-edge.txt" } else { "update.txt" };
+const SIGNATURE: &str = if cfg!(feature = "edge") { "update-edge.txt.sig" } else { "update.txt.sig" };
 /// The setup program carries the whole browser, Chromium included.
 const BIGGEST: u64 = 400 * 1024 * 1024;
 /// Where the browser's own setup records its folder.
@@ -87,7 +91,7 @@ pub(crate) fn newer(answer: &[u8], current: &str) -> Option<Release> {
     let file = |name: &str| {
         release.get("assets")?.as_array()?.iter().find(|a| a["name"] == name)?["browser_download_url"].as_str().filter(|u| u.starts_with(DOWNLOADS)).map(str::to_string)
     };
-    let files = || Some([file(INSTALLER)?, file("update.txt")?, file("update.txt.sig")?]);
+    let files = || Some([file(INSTALLER)?, file(MANIFEST)?, file(SIGNATURE)?]);
     Some(Release { version: latest.iter().map(|n| n.to_string()).collect::<Vec<_>>().join("."), files: files() })
 }
 
@@ -120,12 +124,12 @@ fn version_in(manifest: &[u8]) -> Option<String> {
 /// school or office network shares, and then says no. The newest release's own files have no such
 /// limit, and the signed description names the version, so they are read instead.
 fn latest_from_files(current: &str, fetch: impl Fn(&str) -> Result<Vec<u8>, String>, key: &str) -> Result<Option<Release>, String> {
-    let manifest = fetch(&format!("{NEWEST}update.txt"))?;
+    let manifest = fetch(&format!("{NEWEST}{MANIFEST}"))?;
     let version = version_in(&manifest).ok_or("The newest release has no update description.")?;
     if numbers(&version) <= numbers(current) {
         return Ok(None);
     }
-    let files = [INSTALLER, "update.txt", "update.txt.sig"].map(|name| format!("{NEWEST}{name}"));
+    let files = [INSTALLER, MANIFEST, SIGNATURE].map(|name| format!("{NEWEST}{name}"));
     let release = Release { version, files: Some(files) };
     Ok(Some(release).filter(|r| trusted(r, key, &fetch)))
 }
@@ -396,8 +400,8 @@ mod tests {
     #[test]
     fn installer_files_come_only_from_our_own_releases() {
         let ours = |name: &str| format!("{DOWNLOADS}Security-Browser-(1.9.0)/{name}");
-        let (a, b, c) = (ours(INSTALLER), ours("update.txt"), ours("update.txt.sig"));
-        let all = [(INSTALLER, a.as_str()), ("update.txt", b.as_str()), ("update.txt.sig", c.as_str())];
+        let (a, b, c) = (ours(INSTALLER), ours(MANIFEST), ours(SIGNATURE));
+        let all = [(INSTALLER, a.as_str()), (MANIFEST, b.as_str()), (SIGNATURE, c.as_str())];
         let files = |assets: &[(&str, &str)]| newer(&release("v1.9.0", assets), "1.8.0").and_then(|r| r.files);
         assert!(files(&all).is_some());
         // Unsigned releases and files from elsewhere are only linked to, never installed.
@@ -415,7 +419,7 @@ mod tests {
         assert_eq!(version_in(b"something else\nversion 1.9.2\n"), None);
         assert_eq!(version_in(b"thoren-browser-update\nversion nonsense\n"), None);
         // No key built in: the description alone decides, and only a newer one is offered.
-        let serve = |url: &str| if url.ends_with("update.txt") { Ok(manifest.to_vec()) } else { Err("not here".to_string()) };
+        let serve = |url: &str| if url.ends_with(MANIFEST) { Ok(manifest.to_vec()) } else { Err("not here".to_string()) };
         let found = latest_from_files("1.9.1", serve, "").unwrap().unwrap();
         assert_eq!(found.version, "1.9.2");
         assert!(found.files.unwrap()[0].starts_with(NEWEST));
@@ -423,6 +427,6 @@ mod tests {
         assert!(latest_from_files("1.10.0", serve, "").unwrap().is_none(), "an older release is not news");
         assert!(latest_from_files("1.9.1", |_: &str| Err("offline".to_string()), "").is_err());
         // With a key built in, a description nobody signed is refused.
-        let unsigned = |url: &str| if url.ends_with("update.txt") { Ok(manifest.to_vec()) } else { Ok(b"not a signature".to_vec()) };
+        let unsigned = |url: &str| if url.ends_with(MANIFEST) { Ok(manifest.to_vec()) } else { Ok(b"not a signature".to_vec()) };
         assert!(latest_from_files("1.9.1", unsigned, include_str!("../update_key.xml")).unwrap().is_none());
     }}

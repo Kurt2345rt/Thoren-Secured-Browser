@@ -2,6 +2,8 @@
 //! has its notes, so a release cannot go out without them.
 
 pub const NOTES: &[&str] = &[
+    "New: an Edge edition. The same Thoren on the Edge engine that comes with Windows, much smaller, with its own installer on the Releases page.",
+    "On Netflix, the standalone edition offers to open the page in Microsoft Edge, which can play it.",
     "Open files with Thoren: drag them onto it, or pick Thoren under Open with. The new video player has speed, picture, subtitle, repeat and playlist controls, and volume up to 200%.",
     "Right-click Thoren on the taskbar for New window, private and Tor windows, and your recent pages and files.",
     "Small tabs show playing, muted and camera badges. The toolbar and sidebar no longer zoom with the page.",
@@ -30,7 +32,7 @@ pub const NOTES: &[&str] = &[
 
 /// The version these notes are for.
 #[cfg(test)]
-pub const FOR: &str = "3.0.0.6";
+pub const FOR: &str = "3.0.0.7";
 
 #[cfg(test)]
 mod tests {

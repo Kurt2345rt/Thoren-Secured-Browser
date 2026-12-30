@@ -30,7 +30,9 @@ pub fn browser_dir() -> PathBuf {
 /// Where the engine keeps this profile's sites' things (cookies, storage, cache). A Tor window's are
 /// in its own throwaway folder.
 pub fn engine_dir() -> PathBuf {
-    if crate::tor::is_window() { crate::tor::session_dir() } else { browser_dir() }.join("Engine")
+    // The Edge edition's is the folder WebView2 has always made, so sign-ins are where they were.
+    let name = if cfg!(feature = "edge") { "EBWebView" } else { "Engine" };
+    if crate::tor::is_window() { crate::tor::session_dir() } else { browser_dir() }.join(name)
 }
 
 /// The engine's profile itself.

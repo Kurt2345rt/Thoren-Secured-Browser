@@ -5,19 +5,95 @@
 #   .\package.ps1 -Debug   debug build (test profile folders allowed)
 #   -Name Thoren-Test      another folder under dist, to leave a running copy alone
 #   -Setup                 also makes the installer, dist\ThorenStandaloneSetup.exe
+#   -Engine Edge           the Edge edition: the same browser on the Edge engine that comes with
+#                          Windows (WebView2). One program file, no engine of its own to carry.
 #   -Official              the release build: ThorenBrowser.exe with the installed Thoren's names and
 #                          data (identity.rs). With -Setup it makes the files for a GitHub release in
 #                          dist\release-<version>: the small setup (which the WebView2 Thoren can
 #                          update itself with), the browser it downloads, and a full offline setup.
-param([switch]$Debug, [switch]$Setup, [switch]$Official, [string]$Name)
+param([switch]$Debug, [switch]$Setup, [switch]$Official, [string]$Name, [ValidateSet('Chromium', 'Edge')][string]$Engine = 'Chromium')
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
+# The full installer is the setup program with the packaged folder on its end (see main.rs).
+function Join-Payload($program, $packed, $installer) {
+    Copy-Item $program $installer -Force
+    $bytes = [IO.File]::ReadAllBytes($packed)
+    $stream = [IO.File]::Open($installer, 'Append')
+    try {
+        $stream.Write($bytes, 0, $bytes.Length)
+        $stream.Write([BitConverter]::GetBytes([uint64]$bytes.Length), 0, 8)
+        $stream.Write([Text.Encoding]::ASCII.GetBytes('THRNSET1'), 0, 8)
+    } finally { $stream.Close() }
+}
+
+if ($Engine -eq 'Edge') {
+    if (-not $Name) { $Name = if ($Official) { 'Thoren-Edge-Official' } else { 'Thoren-Edge' } }
+    $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+    $features = if ($Official) { 'official,edge' } else { 'edge' }
+    # Its own build folder, so that switching editions does not rebuild everything each time.
+    $target = "$root\target\edge"
+    Push-Location $root
+    try {
+        $mode = @(if (-not $Debug) { '--release' })
+        cargo build @mode -p thoren-browser --no-default-features --features $features --target-dir $target
+        if ($LASTEXITCODE -ne 0) { throw "the build failed" }
+    } finally { Pop-Location }
+    $program = if ($Official) { 'ThorenBrowser' } else { 'thoren-browser' }
+    $out = "$root\dist\$Name"
+    if (Get-CimInstance Win32_Process -Filter "Name='$program.exe'" | Where-Object { $_.ExecutablePath -like "$out\*" }) {
+        throw "Thoren is running from $out. Close it, or pick another folder with -Name."
+    }
+    if (Test-Path $out) { Remove-Item -Recurse -Force $out }
+    New-Item -ItemType Directory -Force $out | Out-Null
+    $built = "$target\$(if ($Debug) { 'debug' } else { 'release' })"
+    Copy-Item "$built\thoren-browser.exe" "$out\$program.exe"
+    Copy-Item "$root\LICENSE", "$root\NOTICE.md" $out
+    $size = (Get-ChildItem -Recurse -File $out | Measure-Object Length -Sum).Sum / 1MB
+    "Ready: $out  ({0:N0} MB)" -f $size
+    if ($Setup) {
+        # One installer that carries the whole browser: there is no engine to download.
+        $env:THOREN_SIZE_MB = [int][math]::Ceiling($size / 10) * 10
+        $env:THOREN_PAYLOAD_URL = $env:THOREN_PAYLOAD_SHA256 = ''
+        $version = (Select-String -Path "$root\crates\thoren-browser\src\updates.rs" -Pattern 'pub const VERSION: &str = "([^"]+)"').Matches[0].Groups[1].Value
+        $packed = "$target\setup-payload.tar.gz"
+        & "$env:SystemRoot\System32\tar.exe" -czf $packed -C $out .
+        if ($LASTEXITCODE -ne 0) { throw "packing failed" }
+        $names = @(if ($Official) { '--features'; 'official' })
+        Push-Location $root
+        try {
+            cargo build --release -p thoren-browser-setup --bin thoren-browser-uninstall @names --target-dir $target
+            if ($LASTEXITCODE -ne 0) { throw "the uninstaller build failed" }
+            cargo build --release -p thoren-browser-setup --bin thoren-browser-setup @names --target-dir $target
+            if ($LASTEXITCODE -ne 0) { throw "the setup build failed" }
+        } finally { Pop-Location }
+        if ($Official) {
+            $release = "$root\dist\release-$version\edge"
+            New-Item -ItemType Directory -Force $release | Out-Null
+            $installer = "$release\ThorenBrowserSetup-Edge.exe"
+        } else {
+            $installer = "$root\dist\ThorenStandaloneSetup-Edge.exe"
+        }
+        # The setup program must have the uninstaller inside it: a piece of one is looked for in the other.
+        $latin = [Text.Encoding]::GetEncoding(28591)
+        $inner = [IO.File]::ReadAllBytes("$target\release\thoren-browser-uninstall.exe")
+        $piece = $latin.GetString($inner, [int]($inner.Length / 2), 4096)
+        if ($latin.GetString([IO.File]::ReadAllBytes("$target\release\thoren-browser-setup.exe")).IndexOf($piece, [StringComparison]::Ordinal) -lt 0) { throw "the setup program does not carry its uninstaller" }
+        Join-Payload "$target\release\thoren-browser-setup.exe" $packed $installer
+        Remove-Item $packed
+        "Installer: $installer  ({0:N0} MB)" -f ((Get-Item $installer).Length / 1MB)
+        if ($Official) {
+            "Sign it (asks for the key's password), then upload it with the two files renamed to update-edge.txt and update-edge.txt.sig:"
+            "  FeedTool release `"$env:USERPROFILE\ThorenKeys\updates\private.key`" `"$installer`" $version"
+        }
+    }
+    return
+}
 if (-not $Name) { $Name = if ($Official) { 'Thoren-Official' } else { 'Thoren-Standalone' } }
 $features = if ($Official) { @('--features', 'official') } else { @() }
 $program = if ($Official) { 'ThorenBrowser' } else { 'thoren-browser' }
 # Thoren's own engine build (with H.264 and AAC) once it is there, else the official download.
-$engine = if (Test-Path "$root\cef-codecs\*\cef_windows_x86_64\libcef.dll") { "$root\cef-codecs" } else { "$root\cef" }
-$env:CEF_PATH = $engine
+$cefHome = if (Test-Path "$root\cef-codecs\*\cef_windows_x86_64\libcef.dll") { "$root\cef-codecs" } else { "$root\cef" }
+$env:CEF_PATH = $cefHome
 $env:CMAKE = "$root\tools\cmake\bin\cmake.exe"
 $env:PATH = "$root\tools\cmake\bin;$env:USERPROFILE\.cargo\bin;$env:PATH"
 $built = if ($Debug) { "$root\target\debug" } else { "$root\target\release" }
@@ -29,7 +105,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "the build failed" }
 } finally { Pop-Location }
 
-$cef = (Get-ChildItem $engine -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName + "\cef_windows_x86_64"
+$cef = (Get-ChildItem $cefHome -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName + "\cef_windows_x86_64"
 $out = "$root\dist\$Name"
 # A folder in use is never touched: deleting it part way would break the copy that is running.
 if (Get-CimInstance Win32_Process -Filter "Name='$program.exe'" | Where-Object { $_.ExecutablePath -like "$out\*" }) {
@@ -127,20 +203,9 @@ if ($Setup) {
         cargo build --release -p thoren-browser-setup --bin thoren-browser-setup @features
         if ($LASTEXITCODE -ne 0) { throw "the setup build failed" }
     } finally { Pop-Location }
-    # The full installer is the setup program with the packaged folder on its end (see main.rs).
-    function Join-Payload($installer) {
-        Copy-Item "$built\thoren-browser-setup.exe" $installer -Force
-        $bytes = [IO.File]::ReadAllBytes($packed)
-        $stream = [IO.File]::Open($installer, 'Append')
-        try {
-            $stream.Write($bytes, 0, $bytes.Length)
-            $stream.Write([BitConverter]::GetBytes([uint64]$bytes.Length), 0, 8)
-            $stream.Write([Text.Encoding]::ASCII.GetBytes('THRNSET1'), 0, 8)
-        } finally { $stream.Close() }
-    }
     if ($Official) {
         Copy-Item "$built\thoren-browser-setup.exe" "$release\ThorenBrowserSetup.exe" -Force
-        Join-Payload "$release\ThorenBrowserSetup-offline.exe"
+        Join-Payload "$built\thoren-browser-setup.exe" $packed "$release\ThorenBrowserSetup-offline.exe"
         "Release files in $release"
         "Sign the small setup (asks for the key's password):"
         "  FeedTool release `"$env:USERPROFILE\ThorenKeys\updates\private.key`" `"$release\ThorenBrowserSetup.exe`" $version"
@@ -148,7 +213,7 @@ if ($Setup) {
         "ThorenBrowserSetup-offline.exe to a release tagged Thoren-Browser-($version)."
     } else {
         $installer = "$root\dist\ThorenStandaloneSetup.exe"
-        Join-Payload $installer
+        Join-Payload "$built\thoren-browser-setup.exe" $packed $installer
         "Installer: $installer  ({0:N0} MB)" -f ((Get-Item $installer).Length / 1MB)
     }
     Remove-Item $packed

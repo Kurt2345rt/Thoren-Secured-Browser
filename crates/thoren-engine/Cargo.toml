@@ -5,9 +5,12 @@ edition.workspace = true
 license.workspace = true
 publish = false
 
-# Thoren's own Chromium engine (CEF), with the small web-view interface the browser already uses.
+# Two engines behind the small web-view interface the browser uses: Thoren's own Chromium (CEF,
+# the standalone edition) or the Edge engine that comes with Windows (WebView2, the Edge edition).
 [dependencies]
-cef = "=158.1.1"
+cef = { version = "=158.1.1", optional = true }
+wry = { version = "0.58.2", features = ["devtools"], optional = true }
+webview2-com = { version = "0.39", optional = true }
 dpi = "0.1"
 http = "1"
 raw-window-handle = "0.6"
@@ -24,9 +27,11 @@ windows = { version = "0.62", features = [
     "Win32_Security",
     "Win32_UI_Controls",
     "Win32_System_Com",
+    "Win32_System_DataExchange",
     "Win32_System_Environment",
-    "Win32_System_LibraryLoader",
     "Win32_System_Threading",
+    "Win32_UI_Shell_Common",
+    "Win32_System_LibraryLoader",
     "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
@@ -36,7 +41,10 @@ windows = { version = "0.62", features = [
 tao = { version = "0.38", optional = true }
 
 [features]
-demo = ["dep:tao"]
+default = ["cef"]
+cef = ["dep:cef"]
+edge = ["dep:wry", "dep:webview2-com"]
+demo = ["cef", "dep:tao"]
 
 [[bin]]
 name = "engine-demo"

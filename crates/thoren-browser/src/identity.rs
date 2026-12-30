@@ -17,6 +17,11 @@ pub const APPS_NAME: &str = if OFFICIAL { "ThorenBrowser" } else { "ThorenStanda
 pub const UNINSTALLER: &str = if OFFICIAL { "Uninstall Thoren Browser.exe" } else { "Uninstall Thoren Standalone.exe" };
 /// The setup program a release carries. The official one is small (it downloads the browser), so
 /// the WebView2 Thoren, which takes only small installers, can update to this one by itself.
-pub const INSTALLER: &str = if OFFICIAL { "ThorenBrowserSetup.exe" } else { "ThorenStandaloneSetup.exe" };
+pub const INSTALLER: &str = match (OFFICIAL, cfg!(feature = "edge")) {
+    (true, false) => "ThorenBrowserSetup.exe",
+    (true, true) => "ThorenBrowserSetup-Edge.exe",
+    (false, false) => "ThorenStandaloneSetup.exe",
+    (false, true) => "ThorenStandaloneSetup-Edge.exe",
+};
 /// Names of the locks and windows that keep one copy per profile.
 pub const LOCKS: &str = if OFFICIAL { "ThorenBrowser" } else { "ThorenStandalone" };

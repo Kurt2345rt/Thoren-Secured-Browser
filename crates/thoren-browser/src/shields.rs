@@ -161,7 +161,8 @@ impl Shared {
     pub fn early_fixes(&self, url: &str) -> String {
         let first = self.page_fixes(url);
         let embedded: String = ["https://www.youtube.com/embed/", "https://www.youtube-nocookie.com/embed/"].iter().map(|u| self.page_fixes(u)).collect();
-        format!("if (window.top === window) {{\nif (history.length <= 1 && performance.navigation.type !== 1) {{\n{first}\n}}\n}} else {{\n{embedded}\n}}")
+        let first_page = crate::guard::FIRST_PAGE;
+        format!("if (window.top === window) {{\nif (history.length <= {first_page} && performance.navigation.type !== 1) {{\n{first}\n}}\n}} else {{\n{embedded}\n}}")
     }
 
     /// May this page be fetched before its link is clicked? Only one on the site you are on (a link

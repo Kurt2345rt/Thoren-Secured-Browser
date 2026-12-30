@@ -425,8 +425,7 @@ impl Download {
 
     /// True when the engine gives a reason that means the file was held back as unsafe.
     fn refused(&self) -> bool {
-        use thoren_engine::cef::DownloadInterruptReason as Why;
-        [Why::FILE_VIRUS_INFECTED, Why::FILE_BLOCKED, Why::FILE_SECURITY_CHECK_FAILED].iter().any(|w| w.get_raw() == self.op.reason())
+        thoren_engine::held_as_unsafe(self.op.reason())
     }
 
     /// After its last retry the engine can leave a download "in progress" for ever, carrying the

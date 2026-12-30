@@ -500,6 +500,7 @@ impl Windows {
             verdict_cache: Default::default(),
             lock: Default::default(),
             translate_offer: None,
+            edge_offers: Default::default(),
             translate_no: Default::default(),
             translate_from: String::new(),
             media_ask: None,

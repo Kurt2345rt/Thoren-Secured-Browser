@@ -6,6 +6,23 @@ The same Thoren Browser, drawing pages with its own copy of Chromium (CEF 158, C
 (`package.ps1 -Official`) is the next Thoren Browser itself: it takes the installed names and data
 folder, and the WebView2 Thoren updates to it.
 
+## The two editions (2026-12-30)
+
+One browser, two engines underneath, so every feature and design change reaches both.
+
+- **Standalone** (default): Thoren's own Chromium (CEF). `thoren-engine` feature `cef`.
+- **Edge**: the Edge engine that comes with Windows (WebView2). Feature `edge`; the backend is
+  `crates/thoren-engine/src/edge/` (built on `wry` 0.58). About 18 MB instead of 444 MB.
+  `.\package.ps1 -Engine Edge` (add `-Debug`, `-Official`, `-Setup`); it builds in `target\edge`.
+  Tests: add `--no-default-features --features edge` (also for `-p thoren-engine`).
+- Anything new that touches the engine goes through the `thoren-engine` interface, in both backends.
+- The Edge edition updates from `ThorenBrowserSetup-Edge.exe` with `update-edge.txt` and `.sig`
+  (sign the Edge installer with FeedTool in `dist\release-<v>\edge`, then rename the two files).
+- Both install to the same place under the same names: installing one replaces the other.
+  Bookmarks, passwords and settings stay; website sign-ins are kept per engine.
+- Differences: no Netflix card (Netflix plays there), SmartScreen instead of the Safe Browsing key,
+  pop-up windows are the engine's own (the block lists do not run inside them), and the tab's
+  camera and microphone badge is read from the page, not from the engine.
 ## Build
 
 | What | Command |

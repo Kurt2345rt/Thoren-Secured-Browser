@@ -1,6 +1,6 @@
 # Thoren Privacy Policy
 
-Updated 22 December 2026.
+Updated 30 December 2026.
 
 ## The short version
 
@@ -43,9 +43,10 @@ Each service below sees your internet address, as any website does.
 - Search suggestions (off unless you turn it on): what you type goes to your search engine as you type.
 - Password leak check (off unless you turn it on): only the first 5 characters of a scrambled form of a password go to Have I Been Pwned.
 - New website warning (off unless you turn it on): the site's name goes to rdap.org.
-- Secure DNS (off unless you turn it on): the names of sites go to Quad9 or Cloudflare.
+- Secure DNS (Quad9 unless you turn it off or pick another): the names of sites go to Quad9 or Cloudflare.
 - Discord status (off unless you turn it on): what you are on is shown to Discord.
 - Casting: what you cast goes to the device you pick on your network.
+- "Open in Edge" on Netflix (standalone edition), only when you press it: the page opens in Microsoft Edge, which follows Microsoft's own privacy terms.
 - Voice typing uses Windows voice typing, from Microsoft.
 - Preload pages (on unless you turn it off): when you point at a link, the next page on the same site may start loading before you click. When you press the mouse on a link to another site, Thoren connects to it a moment early. While this is on, sites can also ask for early connections, ad servers included: nothing is downloaded from them, but they see your internet address.
 - "Search this picture with Google Lens", only when you pick it: the picture's address goes to Google.
@@ -62,12 +63,19 @@ The AI is off unless you turn it on.
 
 ## The engine that draws pages
 
-Pages are drawn by Thoren's own copy of Chromium (through the Chromium Embedded Framework). On its own, that engine may contact:
+Thoren comes in two editions. The standalone edition is the main one.
+
+**Standalone edition.** Pages are drawn by Thoren's own copy of Chromium (through the Chromium Embedded Framework). On its own, that engine may contact:
 
 - Google, to update parts of itself, such as the list of revoked certificates and the video protection module. No addresses you visit are sent.
 - The provider of your DNS server, to look up site names over an encrypted connection, when that provider supports it.
 
 Its other Google services, such as sync, suggestions, Safe Browsing, its own translation and its built-in Gemini add-on, are switched off.
+
+**Edge edition.** Pages are drawn by the Edge engine that comes with Windows (Microsoft Edge WebView2). It is Microsoft's, Windows keeps it up to date, and on its own it may contact Microsoft:
+
+- Microsoft Defender SmartScreen sends the addresses of pages you open, and details of files you download, to Microsoft to warn you about dangerous ones. This also happens in a Tor window, where it goes through Tor.
+- The engine sends Microsoft some diagnostic data about itself. How much follows your Windows diagnostic data setting.
 
 ## Deleting your data
 

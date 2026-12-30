@@ -144,7 +144,7 @@ impl App {
     /// What the Security Center page shows.
     pub(crate) fn protection_json(&self) -> Value {
         let secure: Vec<Value> = self.tabs.iter().filter(|t| !t.private && t.url.starts_with("https://") && !crate::pages::is_internal(&t.url)).map(|t| json!({"id": t.id, "site": shields::host_of(&t.url)})).collect();
-        json!({"allowed": self.allowed_sites(), "activity": activity(), "secureTabs": secure, "mainBrowser": crate::mainbrowser::is_main(), "level": crate::levels::current(&self.settings), "safeBrowsingKey": crate::safebrowsing::has_key()})
+        json!({"allowed": self.allowed_sites(), "activity": activity(), "secureTabs": secure, "mainBrowser": crate::mainbrowser::is_main(), "level": crate::levels::current(&self.settings), "safeBrowsingKey": crate::safebrowsing::has_key(), "edge": cfg!(feature = "edge")})
     }
 
     /// Every site you let through, by what you let it do.

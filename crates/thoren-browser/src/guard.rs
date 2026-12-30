@@ -766,8 +766,12 @@ pub type ScriptSlot = Rc<RefCell<(String, String)>>;
 /// traps stayed). It runs once per page. Later pages get only the developer tools' copy, which
 /// follows changes of the settings.
 pub fn early_script(script: &str) -> String {
-    format!("if (window.top !== window || (history.length <= 1 && performance.navigation.type !== 1)) {{\n{script}\n}}")
+    format!("if (window.top !== window || (history.length <= {FIRST_PAGE} && performance.navigation.type !== 1)) {{\n{script}\n}}")
 }
+
+/// How long a view's history is as its first page starts. The Edge engine counts the empty page it
+/// starts with.
+pub const FIRST_PAGE: u32 = if cfg!(feature = "edge") { 2 } else { 1 };
 
 /// Puts the script into every page the tab loads from now on, replacing the one from before.
 pub fn set_script(view: &View, slot: &ScriptSlot, text: String) {

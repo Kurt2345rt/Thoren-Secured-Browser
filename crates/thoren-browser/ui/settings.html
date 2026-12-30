@@ -733,10 +733,10 @@ const discordSection = () => {
         tog('scare_guard', 'Block fake virus warnings', 'Recognises scare pages that tell you to call a number or install a cleaner. Checked on this PC'),
         tog('defender_downloads', 'Ask Microsoft Defender about downloaded programs', 'A second look by the antivirus already in Windows, after Thoren\'s own check'),
         tog('report_offer', 'Offer to report dangerous sites', 'A button on the warning page opens Google\'s report form. Only the address is in it, and you press send')) +
-      '<h2>Google Safe Browsing</h2>' + card(p.safeBrowsingKey
+      (p.edge ? '<h2>Microsoft SmartScreen</h2>' + card(row('Dangerous sites and downloads are checked', 'This edition runs on the Edge engine, whose SmartScreen looks up pages and files with Microsoft', '')) : '<h2>Google Safe Browsing</h2>' + card(p.safeBrowsingKey
         ? row('Your key is saved', 'Locked to your Windows account. After a restart, pages are checked against Google\'s list of dangerous sites. Google cannot guarantee the list is complete or free of errors', '<button class="btn" data-act="sb-forget">Remove key</button>')
         : row('Warn about dangerous sites with Google\'s list', 'Needs your own free Google key (non-commercial use only). Google is asked only about addresses that may be on its list, as short fingerprints. It cannot guarantee the list is complete or free of errors', '<input class="inp" id="sbKey" type="password" autocomplete="off" spellcheck="false" maxlength="80" placeholder="Paste your key"><button class="btn primary" data-act="sb-save">Save</button>'),
-        row('How to get a key', 'Google\'s own steps, in a new tab', '<button class="btn" data-act="sb-help">Show me</button>')) +
+        row('How to get a key', 'Google\'s own steps, in a new tab', '<button class="btn" data-act="sb-help">Show me</button>'))) +
       '<h2>Certificates</h2>' + card(
         ...(p.secureTabs.length ? p.secureTabs.slice(0, 8).map((t) => row(esc(t.site), 'Who the certificate was issued to, by whom and until when', '<button class="btn" data-cert="' + t.id + '">View certificate</button>')) : [row('No encrypted page is open', 'Open a website, then come back to see its certificate', '')]),
         row('Certificates this PC trusts', 'Windows\' own certificate manager', '<button class="btn" data-act="cert-manager">Open</button>')) +
@@ -928,7 +928,7 @@ const discordSection = () => {
   about() {
     const c = /Chrome\/([\d.]+)/.exec(navigator.userAgent);
     return head('About Thoren', 'The wolf never sleeps.') +
-      '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>Chromium engine ' + esc(c ? c[1] : 'unknown') + '</p></div></div>' +
+      '<div class="hero"><img src="/logo.png"><div><h3>Thoren Browser ' + esc(S.version) + '</h3><p>' + ((S.protection || {}).edge ? 'Edge engine ' : 'Chromium engine ') + esc(c ? c[1] : 'unknown') + '</p></div></div>' +
       (S.win ? '<h2>Updates</h2>' + card(row('Check for updates', 'See whether a newer Thoren Browser is out', '<button class="btn primary" data-act="check-update">Check now</button>'),
         tog('check_updates', 'Tell me about new versions', 'Asks GitHub for the latest release now and then, and shows an Update button when there is one'),
         tog('auto_update', 'Update automatically', 'Off unless you turn it on. Downloads new versions and installs them when you close Thoren, only if its maker signed them')) + '<h2>About</h2>' : '') +

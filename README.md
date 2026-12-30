@@ -1,6 +1,6 @@
 # Thoren Browser
 
-**This is the standalone edition**, which draws pages with its own copy of Chromium instead of Microsoft's WebView2. Read [STANDALONE.md](STANDALONE.md) first: how to build it, what works and what does not yet. The rest of this file describes the features it shares with the WebView2 edition.
+**Two editions from one source.** The **standalone** edition (the main one) draws pages with its own copy of Chromium. The **Edge** edition uses the Edge engine that comes with Windows (WebView2) and is much smaller. Read [STANDALONE.md](STANDALONE.md) first: how to build each, what works and what does not yet.
 
 A private, secure browser for Windows, with ad and tracker blocking, protection against dangerous sites and a gaming mode with limiters and a sidebar. A test version for Android is in `android/`, and an early version for Linux is in `linux/` (both below). All of it is [open source](#licence).
 
@@ -8,7 +8,7 @@ The interface, tabs, Shields, HTTPS upgrades and Site Watch checks are Thoren's 
 
 ## Install
 
-Download `ThorenBrowserSetup.exe` from this repository's **Releases** page and run it. It can then be chosen as your default browser in Windows Settings. It installs for the current user, with no administrator rights, in `%LOCALAPPDATA%\Programs\Thoren Browser`, with Start menu and optional desktop shortcuts and an entry in Windows Settings, Apps. Uninstalling there lets you keep or delete your data. `--quiet` installs or uninstalls without a window.
+From this repository's **Releases** page, download `ThorenBrowserSetup.exe` (standalone) or `ThorenBrowserSetup-Edge.exe` (Edge edition) and run it. Installing one replaces the other; bookmarks, passwords and settings stay, website sign-ins do not carry across. It can then be chosen as your default browser in Windows Settings. It installs for the current user, with no administrator rights, in `%LOCALAPPDATA%\Programs\Thoren Browser`, with Start menu and optional desktop shortcuts and an entry in Windows Settings, Apps. Uninstalling there lets you keep or delete your data. `--quiet` installs or uninstalls without a window.
 
 The program is not code-signed, so Windows may warn before running it.
 

@@ -1,7 +1,7 @@
 //! Embeds the Windows resources of Thoren Browser: icon, version information and a manifest
 //! (per-monitor DPI awareness, normal user rights: the browser never runs as administrator).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 fn main() {
     // Setup runs from the Downloads folder: every DLL it needs comes from Windows' own folder,
@@ -110,7 +110,10 @@ END
     println!("cargo::rustc-check-cfg=cfg(has_uninstaller)");
     let profile = std::env::var("PROFILE").unwrap_or_else(|_| "debug".into());
     let clean = |p: PathBuf| p.canonicalize().unwrap_or(p).display().to_string().replace(r"\\?\", "");
-    let uninstaller = root.join("target").join(&profile).join("thoren-browser-uninstall.exe");
+    // Beside this build's own programs, whatever folder cargo builds into (the Edge edition has its
+    // own). OUT_DIR is somewhere under <that folder>/<profile>/build, how deep depends on cargo.
+    let built = out.ancestors().find(|a| a.file_name().is_some_and(|n| n == "build")).and_then(Path::parent);
+    let uninstaller = built.map_or_else(|| root.join("target").join(&profile), Path::to_path_buf).join("thoren-browser-uninstall.exe");
     if uninstaller.is_file() {
         println!("cargo:rustc-cfg=has_uninstaller");
         println!("cargo:rustc-env=THOREN_UNINSTALL_BIN={}", clean(uninstaller.clone()));

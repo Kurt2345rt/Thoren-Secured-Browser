@@ -93,8 +93,11 @@ END
 
     // The page engine is loaded when it is first used, not with this library, so that the window a
     // click shows comes before Windows has checked the engine file (splash.rs).
-    println!("cargo:rustc-link-arg-cdylib=/DELAYLOAD:libcef.dll");
-    println!("cargo:rustc-link-arg-cdylib=delayimp.lib");
+    // Only the standalone edition has that file.
+    if std::env::var_os("CARGO_FEATURE_EDGE").is_none() {
+        println!("cargo:rustc-link-arg-cdylib=/DELAYLOAD:libcef.dll");
+        println!("cargo:rustc-link-arg-cdylib=delayimp.lib");
+    }
 
     println!("cargo:rerun-if-changed=ui");
     println!("cargo:rerun-if-changed=../../assets/thoren.ico");

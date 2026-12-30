@@ -107,6 +107,7 @@ mod multiwindow;
 mod protect;
 mod splash;
 mod jumplist;
+mod elsewhere;
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -727,6 +728,7 @@ struct App {
     lock: hello::Lock,
     /// The page waiting for an answer to "Translate?": tab, address, language.
     translate_offer: Option<(u32, String, String)>,
+    edge_offers: elsewhere::Offers,
     /// Sites you said not to translate, until the browser closes.
     translate_no: HashSet<String>,
     /// The language of the page being translated (empty when not known).
@@ -4133,6 +4135,7 @@ impl App {
                 self.hide_overlay(true);
             }
             "tr-yes" | "tr-always" | "tr-no" if self.mode == Mode::Notice => self.translate_answer(&s("cmd")),
+            "edge-open" | "edge-no" if self.mode == Mode::Notice => self.edge_answer(&s("cmd")),
             "site-yes" | "site-no" if self.mode == Mode::Notice => self.site_answer(&s("cmd")),
             "forget-yes" | "forget-no" if self.mode == Mode::Notice => self.forget_answer(&s("cmd")),
             "perm-yes" | "perm-once" | "perm-no" if self.mode == Mode::Notice => self.permission_answer(&s("cmd")),
@@ -4851,6 +4854,7 @@ impl App {
             // Sites like YouTube change the address without loading a new page.
             self.note_visit(i);
         }
+        self.edge_offer_tick();
         self.gaming_tick();
         self.watch_audio();
         if at.front {
@@ -5027,8 +5031,13 @@ fn splash_look() -> splash::Look {
     }
 }
 
+/// The Edge engine is part of Windows: there is nothing to load.
+#[cfg(feature = "edge")]
+fn load_engine() {}
+
 /// Loads the page engine (libcef.dll) from beside this program, by its full path. It is not loaded
 /// along with this program's own library (build.rs), so that the splash window is up first.
+#[cfg(not(feature = "edge"))]
 fn load_engine() {
     use windows::core::HSTRING;
     use windows::Win32::System::LibraryLoader::{LoadLibraryExW, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR};
@@ -5147,7 +5156,8 @@ pub fn run() {
     let event_loop = EventLoopBuilder::<multiwindow::Msg>::with_user_event().build();
     let events = event_loop.create_proxy();
     // Coming from the WebView2 Thoren: sign-ins and site data move over before the engine starts.
-    if !tor::is_window() {
+    // The Edge edition keeps them where the engine left them.
+    if !tor::is_window() && !cfg!(feature = "edge") {
         migrate::move_sites_data(&store::browser_dir());
     }
     // Written where the engine reads it as it starts.
